@@ -5,6 +5,7 @@
     <Project Path="src/Attendance.Application/Attendance.Application.csproj" />
     <Project Path="src/Attendance.Domain/Attendance.Domain.csproj" />
     <Project Path="src/Attendance.Infrastructure/Attendance.Infrastructure.csproj" />
+    <Project Path="src/Attendance.MigrationService/Attendance.MigrationService.csproj" />
     <Project Path="src/Attendance.ServiceDefaults/Attendance.ServiceDefaults.csproj" />
     <Project Path="src/Attendance.Worker/Attendance.Worker.csproj" />
   </Folder>

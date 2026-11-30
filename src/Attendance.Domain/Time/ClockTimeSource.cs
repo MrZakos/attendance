@@ -2,6 +2,6 @@ namespace Attendance.Domain.Time;
 
 public enum ClockTimeSource
 {
-    External,
-    Manual,
+    External = 0,
+    Manual = 1,
 }
