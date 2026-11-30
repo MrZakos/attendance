@@ -1,0 +1,18 @@
+name: Install Aspire CLI
+description: >-
+  Installs the Aspire CLI at the Aspire.Hosting.AppHost version pinned in Directory.Packages.props. An Aspire 17 AppHost
+  build takes the dashboard and DCP from the CLI bundle, so this runs before any build of the AppHost.
+runs:
+  using: composite
+  steps:
+    - name: Install Aspire CLI at the AppHost version
+      shell: bash
+      run: |
+        version=$(grep -oE '<PackageVersion Include="Aspire\.Hosting\.AppHost" Version="[0-9]+\.[0-9]+\.[0-9]+"' Directory.Packages.props | grep -oE '[0-9]+\.[0-9]+\.[0-9]+')
+        if [ -z "$version" ]; then
+          echo "::error file=Directory.Packages.props::Aspire.Hosting.AppHost PackageVersion not found"
+          exit 1
+        fi
+        echo "Aspire CLI $version"
+        dotnet tool install -g Aspire.Cli --version "$version"
+        aspire --version
