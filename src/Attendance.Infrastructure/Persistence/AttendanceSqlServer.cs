@@ -22,7 +22,7 @@ public static class AttendanceSqlServer
         };
         options.UseSqlServer(connection.ConnectionString, sqlServer => sqlServer
             .UseCompatibilityLevel(CompatibilityLevel)
-            .EnableRetryOnFailure(MaxRetryCount, MaxRetryDelay, errorNumbersToAdd: null));
+            .ExecutionStrategy(dependencies => new AttendanceExecutionStrategy(dependencies, MaxRetryCount, MaxRetryDelay)));
         return options;
     }
 }
