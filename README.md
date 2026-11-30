@@ -26,6 +26,9 @@ The Aspire dashboard shows `sql`, `redis`, `api` and `worker`. The API's health 
 dotnet test -c Release
 ```
 
+- `tests/Attendance.Domain.Tests`: shift rules, the missing clock-out limit, DST cases for 2026 and 2027, manual times in the skipped and repeated hours, month lengths.
+- `tests/Attendance.Application.Tests`: `TrustedClock`: validation, failover, provider health, server-clock skew, metrics.
+- `tests/Attendance.Infrastructure.Tests`: the time.now and time.foo adapters against recorded bodies, timeouts, cancellation and the no-retry registration. Their live contract tests run only with `ATTENDANCE_LIVE_TESTS=1`.
 - `tests/Attendance.Architecture.Tests`: the layer rules (Domain, then Application, then Infrastructure; no layer depends on a host).
 - `tests/Attendance.EndToEnd.Tests`: starts the whole AppHost through Aspire.Hosting.Testing, with real SQL Server and Redis containers. Needs Docker.
 
@@ -43,4 +46,4 @@ dotnet test -c Release
 
 ## Status
 
-Phase 0, the foundation. The phases and their gates are in section 7 of the specification.
+Phase 1, domain rules and trusted time. The phases and their gates are in section 7 of the specification.
