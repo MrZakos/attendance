@@ -23,7 +23,7 @@ STRIDE review of the agreed design (specification sections 3 to 5), made in Phas
 | STRIDE | Threat | Mitigation | Phase |
 | --- | --- | --- | --- |
 | Spoofing | An employee clocks in for a colleague | Personal accounts only; MFA for managers and admins; session cookie bound to the person | P3 |
-| Spoofing | A forged time-source answer | HTTPS only; offset checked against the IANA rules; 2-minute plausibility window; a second provider | P1 |
+| Spoofing | A forged or stale time-source answer | HTTPS only; zone, IANA offset and local-against-UTC checks; cached answers rejected; 2-minute window against the server clock; a second, independent provider (time.now, then time.foo) | P1 |
 | Tampering | An employee sends their own clock time | The clock API accepts no time from the client | P4 |
 | Tampering | A manager rewrites history | Corrections need a reason and keep the original; clock events are insert-only for the app's database user | P2, P5 |
 | Tampering | A record changes after payroll | Month lock; reopening needs an admin and a reason | P6 |
@@ -31,7 +31,7 @@ STRIDE review of the agreed design (specification sections 3 to 5), made in Phas
 | Information disclosure | Company A reads company B's data | Company taken from the session only; EF Core filter plus SQL Server row-level security; 404 for foreign ids; cross-company tests on every endpoint | P2 |
 | Information disclosure | Secrets leak through the repository or logs | User secrets and deployment secrets only; gitleaks in CI; logs carry ids, not names | P0 |
 | Information disclosure | Redis traffic read in transit | Redis holds lock keys only, no personal data; the connection has no TLS today, so its password can be read on the path; rotate it and enable TLS or replace the instance before go-live | P0 (checked), P9 |
-| Denial of service | A time source is down or slow | Two providers, 1.5 s timeouts, circuit breakers; refuse with a retry message | P1 |
+| Denial of service | A time source is down, slow or rate-limiting | Two providers, 1.5 s timeouts, provider health that rests a failing or rate-limited provider and still asks it last; refuse with a retry message | P1 |
 | Denial of service | One company floods the API | Rate limits per user and per company | P4 |
 | Elevation of privilege | An employee calls manager or admin endpoints | Role policies at the endpoint and resource checks in the handler; operator endpoints in their own group | P3 |
 | Elevation of privilege | SQL injection | EF Core parameterised queries; least-privilege database users | P2 |

@@ -20,6 +20,16 @@ public sealed class LayerDependencyTests
     }
 
     [Fact]
+    public void DomainDependsOnlyOnNodaTimeBesidesTheBaseLibrary()
+    {
+        var references = ReferencedAssemblies(DomainAssembly);
+
+        Assert.All(references, reference => Assert.True(
+            reference.StartsWith("System", StringComparison.Ordinal) || reference is "NodaTime" or "netstandard",
+            $"Domain references {reference}"));
+    }
+
+    [Fact]
     public void ApplicationDependsOnlyOnDomainAndOnNoInfrastructureFramework()
     {
         var references = ReferencedAssemblies(ApplicationAssembly);

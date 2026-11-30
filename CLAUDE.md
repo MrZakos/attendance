@@ -25,6 +25,15 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
 - The provided production Redis (Redis Cloud, Azure East US) does not accept TLS on its port (checked 2026-11-30).
 - Local launch profiles use http, so the end-to-end tests and CI need no developer certificate.
 - Microsoft.Data.SqlClient refuses invariant globalization (`NotSupportedException`), so globalization stays on in every project; container images need ICU.
+- On .NET 11 the logging abstractions come with the platform: an explicit `Microsoft.Extensions.Logging.Abstractions` reference fails the build (NU1510).
+- `RemoveAllResilienceHandlers` is experimental (EXTEXP0001); the warning is off for `TimeSourceRegistration.cs` only, because the time-source clients must not carry the default resilience handler's retries.
+
+## Time sources
+
+- Order: time.now, then time.foo (owner choice 2026-11-30, replacing Azure Maps). Both are free and need no key; time.foo allows 120 requests a minute per IP.
+- `TrustedClock` (Application) accepts a reading only if the zone, the IANA offset, local against UTC, no cache and the 2-minute server check all hold; two providers that agree outvote a drifting server clock.
+- Provider health replaces circuit breakers: 3 failures in a row rest a provider for 30 s, a 429 rests it for its Retry-After, and resting providers are still asked last.
+- Live contract tests run with `ATTENDANCE_LIVE_TESTS=1` (`.github/workflows/live-time-sources.yml`, nightly); the time.now attribution link belongs on the app's About screen.
 
 ## Layout
 

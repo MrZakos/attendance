@@ -60,6 +60,9 @@ dotnet_diagnostic.MA0004.severity = none
 dotnet_diagnostic.AV0029.severity = none
 dotnet_diagnostic.AV0030.severity = none
 
+[src/Attendance.Infrastructure/TimeSources/TimeSourceRegistration.cs]
+dotnet_diagnostic.EXTEXP0001.severity = none
+
 [tests/**.cs]
 dotnet_diagnostic.CA1515.severity = none
 dotnet_diagnostic.CA1707.severity = none

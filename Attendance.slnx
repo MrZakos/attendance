@@ -9,7 +9,10 @@
     <Project Path="src/Attendance.Worker/Attendance.Worker.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Attendance.Application.Tests/Attendance.Application.Tests.csproj" />
     <Project Path="tests/Attendance.Architecture.Tests/Attendance.Architecture.Tests.csproj" />
+    <Project Path="tests/Attendance.Domain.Tests/Attendance.Domain.Tests.csproj" />
     <Project Path="tests/Attendance.EndToEnd.Tests/Attendance.EndToEnd.Tests.csproj" />
+    <Project Path="tests/Attendance.Infrastructure.Tests/Attendance.Infrastructure.Tests.csproj" />
   </Folder>
 </Solution>
