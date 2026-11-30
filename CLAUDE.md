@@ -30,6 +30,7 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
 - In Aspire 17, `EndpointProperty.Host` of the SQL Server container resolves to `host.docker.internal` when a project reads it, and the proxy does not listen there. The API's connection string uses `EndpointProperty.IPV4Host`, as Aspire's own SQL connection string does.
 - EF Core 11 names migration classes with their timestamp (`_20261130210213_InitialSchema`). Do not pass `--namespace` to `dotnet ef migrations add`: it moves the model snapshot into a stray folder.
 - The SQL Server container is 2022 (`2022-latest`), so the model pins compatibility level 160 (`AttendanceSqlServer`) and never uses the SQL Server 2025 `json` type.
+- On Linux, SqlClient reports a connection the server closed as error 0 with severity 20, which EF Core's transient list leaves out (Windows reports 10054). `AttendanceExecutionStrategy` therefore also retries severity 20 and above.
 
 ## Database
 
