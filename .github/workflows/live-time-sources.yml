@@ -1,0 +1,27 @@
+name: Live time sources
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  live:
+    name: Call time.now and time.foo
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Live provider contract tests
+        env:
+          ATTENDANCE_LIVE_TESTS: "1"
+        run: dotnet test --project tests/Attendance.Infrastructure.Tests/Attendance.Infrastructure.Tests.csproj --configuration Release

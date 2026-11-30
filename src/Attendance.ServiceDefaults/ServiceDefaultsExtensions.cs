@@ -19,6 +19,7 @@ public static class ServiceDefaultsExtensions
     private const string HealthPath = "/health";
     private const string AlivePath = "/alive";
     private const string OtlpEndpointKey = "OTEL_EXPORTER_OTLP_ENDPOINT";
+    private const string AttendanceMeters = "Attendance.*";
     private const double DevelopmentTraceRatio = 1.0;
     private const double ProductionTraceRatio = 0.1;
     private static readonly string[] LiveTags = [LiveTag];
@@ -64,7 +65,8 @@ public static class ServiceDefaultsExtensions
             .WithMetrics(metrics => metrics
                 .AddAspNetCoreInstrumentation()
                 .AddHttpClientInstrumentation()
-                .AddRuntimeInstrumentation());
+                .AddRuntimeInstrumentation()
+                .AddMeter(AttendanceMeters));
 
         if (string.IsNullOrWhiteSpace(builder.Configuration[OtlpEndpointKey]))
         {
