@@ -1,0 +1,27 @@
+using Attendance.Domain.Employees;
+using Attendance.Domain.Tenants;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+namespace Attendance.Infrastructure.Persistence.Configurations;
+
+internal sealed class EmployeeConfiguration : IEntityTypeConfiguration<Employee>
+{
+    public void Configure(EntityTypeBuilder<Employee> builder)
+    {
+        builder.ToTable("Employees", table => table.RequireTenant());
+
+        builder.HasKey(employee => new { employee.TenantId, employee.Id });
+        builder.Property(employee => employee.TenantId);
+        builder.Property(employee => employee.Id);
+        builder.Property(employee => employee.PersonnelNumber).HasMaxLength(50);
+        builder.Property(employee => employee.Status);
+        builder.Ignore(employee => employee.CanClock);
+        builder.Property<byte[]>("RowVersion").IsRowVersion();
+
+        builder.HasIndex(employee => new { employee.TenantId, employee.PersonnelNumber })
+            .IsUnique()
+            .HasDatabaseName("UX_Employees_PersonnelNumber");
+        builder.HasOne<Tenant>().WithMany().HasForeignKey(employee => employee.TenantId).OnDelete(DeleteBehavior.NoAction);
+    }
+}

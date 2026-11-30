@@ -8,7 +8,7 @@ public sealed class LayerDependencyTests
     private const string DomainAssembly = "Attendance.Domain";
     private const string ApplicationAssembly = "Attendance.Application";
     private const string InfrastructureAssembly = "Attendance.Infrastructure";
-    private static readonly string[] HostAssemblies = ["Attendance.Api", "Attendance.Worker", "Attendance.AppHost"];
+    private static readonly string[] HostAssemblies = ["Attendance.Api", "Attendance.Worker", "Attendance.MigrationService", "Attendance.AppHost"];
     private static readonly string[] FrameworksKeptOutOfApplication = ["Microsoft.EntityFrameworkCore", "Microsoft.AspNetCore"];
 
     [Fact]

@@ -28,7 +28,8 @@ STRIDE review of the agreed design (specification sections 3 to 5), made in Phas
 | Tampering | A manager rewrites history | Corrections need a reason and keep the original; clock events are insert-only for the app's database user | P2, P5 |
 | Tampering | A record changes after payroll | Month lock; reopening needs an admin and a reason | P6 |
 | Repudiation | "I never changed that" | Append-only audit log with actor, time and correlation id | P5 |
-| Information disclosure | Company A reads company B's data | Company taken from the session only; EF Core filter plus SQL Server row-level security; 404 for foreign ids; cross-company tests on every endpoint | P2 |
+| Information disclosure | Company A reads company B's data | Company taken from the session only; EF Core filter plus SQL Server row-level security on every company table and on the companies table, its session value set read-only on every connection open, no silent reconnects and serial plans (`MAXDOP` 1); 404 for foreign ids; cross-company tests on every endpoint | P2 |
+| Tampering | The API's database user changes the schema or the evidence | The API connects as `attendance_api`: no schema rights, insert-only on clock and audit events; only the migrator connects as owner | P2 |
 | Information disclosure | Secrets leak through the repository or logs | User secrets and deployment secrets only; gitleaks in CI; logs carry ids, not names | P0 |
 | Information disclosure | Redis traffic read in transit | Redis holds lock keys only, no personal data; the connection has no TLS today, so its password can be read on the path; rotate it and enable TLS or replace the instance before go-live | P0 (checked), P9 |
 | Denial of service | A time source is down, slow or rate-limiting | Two providers, 1.5 s timeouts, provider health that rests a failing or rate-limited provider and still asks it last; refuse with a retry message | P1 |

@@ -3,7 +3,7 @@ using Aspire.Hosting.Testing;
 
 namespace Attendance.EndToEnd.Tests;
 
-public sealed class HealthTests(AppHostFixture fixture) : IClassFixture<AppHostFixture>
+public sealed class HealthTests(AppHostFixture fixture)
 {
     [Fact]
     public async Task ApiReportsHealthyOnceTheDatabaseAndWorkerRun()
@@ -14,7 +14,7 @@ public sealed class HealthTests(AppHostFixture fixture) : IClassFixture<AppHostF
         using var response = await client.GetAsync(new Uri("/health", UriKind.Relative), cancellationToken);
         var body = await response.Content.ReadAsStringAsync(cancellationToken);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal("Healthy", body);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        body.ShouldBe("Healthy");
     }
 }

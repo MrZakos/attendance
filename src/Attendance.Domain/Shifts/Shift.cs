@@ -15,6 +15,11 @@ public sealed class Shift
         Status = ShiftStatus.Open;
     }
 
+    private Shift()
+    {
+        Start = ClockTime.External(default, string.Empty);
+    }
+
     public ShiftId Id { get; }
 
     public TenantId TenantId { get; }

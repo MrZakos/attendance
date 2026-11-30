@@ -2,6 +2,6 @@ namespace Attendance.Domain.Employees;
 
 public enum EmployeeStatus
 {
-    Active,
-    Inactive,
+    Active = 0,
+    Inactive = 1,
 }
