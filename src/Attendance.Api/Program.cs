@@ -1,12 +1,16 @@
 using Asp.Versioning;
+using Attendance.Infrastructure.Persistence;
 using Attendance.ServiceDefaults;
 using Scalar.AspNetCore;
 
 const string VersionOneDocument = "v1";
+const string DatabaseConnectionName = "attendance-api";
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.AddServiceDefaults();
+builder.Services.AddPersistence(builder.Configuration.GetConnectionString(DatabaseConnectionName)
+    ?? throw new InvalidOperationException($"ConnectionStrings:{DatabaseConnectionName} is missing."));
 builder.Services.AddProblemDetails();
 builder.Services
     .AddApiVersioning(options =>

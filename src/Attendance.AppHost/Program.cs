@@ -1,23 +1,51 @@
-var builder = DistributedApplication.CreateBuilder(args);
+const string DatabaseName = "attendance";
+const string ApiConnectionName = "attendance-api";
+const string ApiLoginName = "attendance_api";
 
-var database = builder.AddAzureSqlServer("sql")
-    .RunAsContainer()
-    .AddDatabase("attendance");
+var builder = DistributedApplication.CreateBuilder(args);
 
 IResourceBuilder<IResourceWithConnectionString> redis = builder.ExecutionContext.IsPublishMode
     ? builder.AddConnectionString("redis")
     : builder.AddRedis("redis");
 
-builder.AddDotnetProject("api", "../Attendance.Api/Attendance.Api.csproj")
+IResourceBuilder<SqlServerServerResource>? localSqlServer = null;
+var database = builder.AddAzureSqlServer("sql")
+    .RunAsContainer(container => localSqlServer = container)
+    .AddDatabase(DatabaseName);
+
+var migrations = builder.AddDotnetProject("migrations", "../Attendance.MigrationService/Attendance.MigrationService.csproj")
     .WithReference(database)
-    .WaitFor(database)
+    .WaitFor(database);
+
+var api = builder.AddDotnetProject("api", "../Attendance.Api/Attendance.Api.csproj")
+    .WaitForCompletion(migrations)
     .WithHttpHealthCheck("/health")
     .WithExternalHttpEndpoints();
 
+if (localSqlServer is { Resource: var sqlServer })
+{
+    var apiPassword = builder.AddParameter(
+        "sql-api-password",
+        new GenerateParameterDefault { MinLength = 24, Special = false, MinLower = 1, MinUpper = 1, MinNumeric = 1 },
+        secret: true,
+        persist: true);
+
+    migrations
+        .WithEnvironment("Database__ApiLogin__Name", ApiLoginName)
+        .WithEnvironment("Database__ApiLogin__Password", apiPassword);
+    var sqlEndpoint = sqlServer.PrimaryEndpoint;
+    api.WithEnvironment(
+        $"ConnectionStrings__{ApiConnectionName}",
+        ReferenceExpression.Create(
+            $"Server={sqlEndpoint.Property(EndpointProperty.IPV4Host)},{sqlEndpoint.Property(EndpointProperty.Port)};Database={DatabaseName};User ID={ApiLoginName};Password={apiPassword};TrustServerCertificate=true"));
+}
+else
+{
+    api.WithReference(builder.AddConnectionString(ApiConnectionName));
+}
+
 builder.AddDotnetProject("worker", "../Attendance.Worker/Attendance.Worker.csproj")
-    .WithReference(database)
     .WithReference(redis)
-    .WaitFor(database)
     .WaitFor(redis);
 
 await builder.Build().RunAsync();

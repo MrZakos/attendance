@@ -63,6 +63,9 @@ dotnet_diagnostic.AV0030.severity = none
 [src/Attendance.Infrastructure/TimeSources/TimeSourceRegistration.cs]
 dotnet_diagnostic.EXTEXP0001.severity = none
 
+[src/Attendance.Infrastructure/Persistence/Migrations/**.cs]
+generated_code = true
+
 [tests/**.cs]
 dotnet_diagnostic.CA1515.severity = none
 dotnet_diagnostic.CA1707.severity = none
