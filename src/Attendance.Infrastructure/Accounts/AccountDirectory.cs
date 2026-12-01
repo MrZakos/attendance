@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Attendance.Application.Accounts;
 using Attendance.Application.Audit;
 using Attendance.Application.Identity;
@@ -7,6 +8,7 @@ using Attendance.Infrastructure.Audit;
 using Attendance.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Query;
 
 namespace Attendance.Infrastructure.Accounts;
 
@@ -17,6 +19,8 @@ internal sealed class AccountDirectory(
     IIdGenerator ids,
     TimeProvider clock) : IAccountDirectory
 {
+    private const int SecurityStampBytes = 20;
+
     public async Task<CreateAccountResult> CreateAsync(NewAccount account, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(account);
@@ -174,6 +178,68 @@ internal sealed class AccountDirectory(
         {
             await db.AuthSessions.Where(session => session.UserId == user.Value).ExecuteDeleteAsync(cancellationToken);
         }
+    }
+
+    public async Task<IssuedActivationCode?> ResetPasswordAsync(TenantId company, UserId user, CancellationToken cancellationToken)
+    {
+        EnsureLocked();
+        var reset = await EndAccessAsync(
+            company,
+            user,
+            setters => setters
+                .SetProperty(account => account.PasswordHash, (string?)null)
+                .SetProperty(account => account.AccessFailedCount, 0)
+                .SetProperty(account => account.LockoutEnd, (DateTimeOffset?)null),
+            cancellationToken);
+        return reset ? await codes.IssueNewWithinTransactionAsync(user.Value, cancellationToken) : null;
+    }
+
+    public async Task<SecondFactorRemoval?> ResetSecondFactorAsync(TenantId company, UserId user, CancellationToken cancellationToken)
+    {
+        EnsureLocked();
+        var authenticator = await db.Users
+            .Where(account => account.Id == user.Value && account.TenantId == company.Value)
+            .Select(account => account.TwoFactorEnabled)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (!await EndAccessAsync(company, user, setters => setters.SetProperty(account => account.TwoFactorEnabled, false), cancellationToken))
+        {
+            return null;
+        }
+
+        await db.UserTokens
+            .Where(token => token.UserId == user.Value
+                && ((token.LoginProvider == AttendanceUserStore.IdentityTokenProvider
+                        && (token.Name == AttendanceUserStore.AuthenticatorKeyToken || token.Name == AttendanceUserStore.RecoveryCodesToken))
+                    || (token.LoginProvider == TotpReplay.StateProvider && token.Name == AuthenticatorEnrollment.PendingKeyToken)))
+            .ExecuteDeleteAsync(cancellationToken);
+        var passkeys = await db.UserPasskeys.Where(passkey => passkey.UserId == user.Value).ExecuteDeleteAsync(cancellationToken);
+        return new SecondFactorRemoval(authenticator, passkeys);
+    }
+
+    private async Task<bool> EndAccessAsync(
+        TenantId company,
+        UserId user,
+        Action<UpdateSettersBuilder<AttendanceUser>> change,
+        CancellationToken cancellationToken)
+    {
+        var securityStamp = Base32.Encode(RandomNumberGenerator.GetBytes(SecurityStampBytes));
+        var changed = await db.Users
+            .Where(account => account.Id == user.Value && account.TenantId == company.Value && account.IsActive)
+            .ExecuteUpdateAsync(
+                setters =>
+                {
+                    change(setters);
+                    setters
+                        .SetProperty(account => account.SecurityStamp, securityStamp)
+                        .SetProperty(account => account.ConcurrencyStamp, Guid.NewGuid().ToString());
+                },
+                cancellationToken) == 1;
+        if (changed)
+        {
+            await db.AuthSessions.Where(session => session.UserId == user.Value).ExecuteDeleteAsync(cancellationToken);
+        }
+
+        return changed;
     }
 
     private void EnsureLocked()

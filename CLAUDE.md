@@ -123,7 +123,8 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
   - `GET` lists in pages by personnel number: `after` is the previous page's `next`, `limit` runs from 1 to 200 (default 50), and `teamId` and `status` filter;
   - `GET /{id}`;
   - `PUT /{id}` sets the display name and the team (null means no team);
-  - `POST /{id}/deactivate` and `POST /{id}/reactivate`.
+  - `POST /{id}/deactivate` and `POST /{id}/reactivate`;
+  - `POST /{id}/activation-code` (password reset) and `POST /{id}/second-factor/reset`.
 
   PUT rather than PATCH: both fields are always sent, so "no team" needs no rule for absent against null.
 - An employee's version is `{employee row version}.{account concurrency stamp}` (`EmployeeVersion`), so a change on either side changes it. A sign-in that updates the account row (a failed attempt, a TOTP step) changes it too.
@@ -134,6 +135,9 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
   3. The company's Manager roles are synced.
 
   Answers carry `accountActive` beside `status`, so a deactivation that stopped half way shows, and repeating it finishes. Adding a pending employee again while a deactivation lands between its two locked steps can answer 201 with a code the inactive account cannot use. Reactivation restores the employee and the account, not the manager links. A clock-in racing a deactivation can still open a shift afterwards; the Phase 5e sweep flags it.
+- Both resets run under the company lock and need an active employee and account (409 `employee-inactive`). Each rotates the security stamp and deletes every session at once. ASP.NET Core 11 checks the stamp in the two-step sign-in cookie, so a sign-in waiting for its second step fails too. Each is audited after the account commits (`employee.password-reset`, `employee.second-factor-reset`), never with a code.
+  - The password reset clears the password and any lockout, revokes earlier codes and issues a new one (`no-store`). The answer is `ActivationCodeResponse`. The account shows `activated: false` until the code is used; the authenticator and passkeys stay.
+  - The second-factor reset turns `TwoFactorEnabled` off and deletes the authenticator key, the recovery codes, a pending enrolment and every passkey. The person signs in with the password and enrols again where MFA is required. The answer is the employee with its new version.
 
 ## Teams and managers
 

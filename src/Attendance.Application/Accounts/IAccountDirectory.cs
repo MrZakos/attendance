@@ -28,6 +28,10 @@ public interface IAccountDirectory
 
     Task SetActiveAsync(TenantId company, UserId user, bool active, CancellationToken cancellationToken);
 
+    Task<IssuedActivationCode?> ResetPasswordAsync(TenantId company, UserId user, CancellationToken cancellationToken);
+
+    Task<SecondFactorRemoval?> ResetSecondFactorAsync(TenantId company, UserId user, CancellationToken cancellationToken);
+
     Task<CompanyAdminInvitation> InviteCompanyAdminAsync(
         TenantId company,
         SignInName signInName,

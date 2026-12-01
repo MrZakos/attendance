@@ -1,12 +1,15 @@
 using System.Net;
 using System.Text.Json;
 using Attendance.Domain.Shifts;
+using Microsoft.Data.SqlClient;
 
 namespace Attendance.EndToEnd.Tests;
 
 [Collection(SerialClocking.Name)]
 public sealed class EmployeeManagementTests(AppHostFixture fixture)
 {
+    private const string ChosenAfterReset = "Quartz-Meadow-Lantern-73";
+
     [Fact]
     public async Task AdminListsEmployeesPageByPageAndByTeam()
     {
@@ -97,6 +100,135 @@ public sealed class EmployeeManagementTests(AppHostFixture fixture)
         reactivated.GetProperty("status").GetString().ShouldBe("Active");
         reactivated.GetProperty("accountActive").GetBoolean().ShouldBeTrue();
         (await browser.SignInAsync(employee.SignInName, People.Password, cancellationToken)).ShouldBe(BrowserClient.SignedIn);
+    }
+
+    [Fact]
+    public async Task APasswordResetEndsSessionsTheOldPasswordAndAHalfDoneSignIn()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var company = await People.CompanyWithAdminAsync(fixture, cancellationToken);
+        var employee = await People.ClockingEmployeeAsync(fixture, company, "erin", cancellationToken);
+        var employeeId = await fixture.EmployeeIdAsync(employee.SignInName, cancellationToken);
+        await employee.Browser.EnrolAuthenticatorAsync(cancellationToken);
+        using var passkey = new SoftwarePasskey();
+        await employee.Browser.AddPasskeyAsync(passkey, cancellationToken);
+        using var halfway = fixture.NewBrowser();
+        (await halfway.SignInAsync(employee.SignInName, People.Password, cancellationToken)).ShouldBe(BrowserClient.Authenticator);
+
+        var code = await ResetPasswordAsync(company, employeeId, cancellationToken);
+
+        using (var status = await employee.Browser.GetAsync("/api/v1/me/status", cancellationToken))
+        {
+            status.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        }
+
+        using (var finished = await halfway.PostAsync("/auth/sign-in/authenticator", new { code = employee.Browser.CurrentCode(1) }, cancellationToken))
+        {
+            finished.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        }
+
+        (await halfway.SessionAsync(cancellationToken)).GetProperty("signedIn").GetBoolean().ShouldBeFalse();
+        using (var passkeyBrowser = fixture.NewBrowser())
+        {
+            (await passkeyBrowser.PasskeySignInAsync(passkey, cancellationToken)).ShouldBe(BrowserClient.SignedIn);
+        }
+
+        using var browser = fixture.NewBrowser();
+        (await CodeAsync(browser.PostAsync("/auth/sign-in", new { signInName = employee.SignInName, password = People.Password }, cancellationToken), HttpStatusCode.Unauthorized))
+            .ShouldBe("invalid-credentials");
+        (await Employees.ReadAsync(company, $"{Employees.Path}/{employeeId}", cancellationToken)).GetProperty("activated").GetBoolean().ShouldBeFalse();
+        var audit = (string)(await fixture.AuditAsync(company.Id, "employee.password-reset", cancellationToken)).ShouldHaveSingleItem()[0];
+        audit.ShouldContain("\"WasActivated\":true");
+        audit.ShouldNotContain(code);
+        audit.ShouldNotContain(code.Replace("-", string.Empty, StringComparison.Ordinal));
+
+        await browser.ActivateAsync(employee.SignInName, code, ChosenAfterReset, cancellationToken);
+
+        (await browser.SignInAsync(employee.SignInName, ChosenAfterReset, cancellationToken)).ShouldBe(BrowserClient.Authenticator);
+    }
+
+    [Fact]
+    public async Task ALostCodeIsReplacedAndADeactivatedEmployeeIsNotReset()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var company = await People.CompanyWithAdminAsync(fixture, cancellationToken);
+        var hired = await People.HiredEmployeeAsync(company, "hana", cancellationToken);
+        var employeeId = await fixture.EmployeeIdAsync(hired.SignInName, cancellationToken);
+
+        var code = await ResetPasswordAsync(company, employeeId, cancellationToken);
+
+        using var browser = fixture.NewBrowser();
+        (await CodeAsync(browser.PostAsync("/auth/activate", new { signInName = hired.SignInName, code = hired.Code, password = People.Password }, cancellationToken), HttpStatusCode.BadRequest))
+            .ShouldBe("activation-code-invalid");
+        await browser.ActivateAsync(hired.SignInName, code, People.Password, cancellationToken);
+        ((string)(await fixture.AuditAsync(company.Id, "employee.password-reset", cancellationToken)).ShouldHaveSingleItem()[0]).ShouldContain("\"WasActivated\":false");
+        await AnsweredAsync(company.Admin.PostAsync($"{Employees.Path}/{employeeId}/deactivate", null, cancellationToken));
+
+        (await CodeAsync(company.Admin.PostAsync($"{Employees.Path}/{employeeId}/activation-code", null, cancellationToken), HttpStatusCode.Conflict))
+            .ShouldBe("employee-inactive");
+        (await CodeAsync(company.Admin.PostAsync($"{Employees.Path}/{employeeId}/second-factor/reset", null, cancellationToken), HttpStatusCode.Conflict))
+            .ShouldBe("employee-inactive");
+    }
+
+    [Fact]
+    public async Task ASecondFactorResetRemovesTheAuthenticatorAndPasskeys()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var company = await People.CompanyWithAdminAsync(fixture, cancellationToken);
+        var employee = await People.ClockingEmployeeAsync(fixture, company, "fritz", cancellationToken);
+        var employeeId = await fixture.EmployeeIdAsync(employee.SignInName, cancellationToken);
+        await employee.Browser.EnrolAuthenticatorAsync(cancellationToken);
+        using var passkey = new SoftwarePasskey();
+        await employee.Browser.AddPasskeyAsync(passkey, cancellationToken);
+        var version = await Employees.VersionAsync(company, employeeId, cancellationToken);
+        (await SecondFactorsAsync(employee.SignInName, cancellationToken)).Select(row => (string)row[0]).Order(StringComparer.Ordinal)
+            .ShouldBe(["AuthenticatorKey", "Passkey", "RecoveryCodes"]);
+
+        var reset = await AnsweredAsync(company.Admin.PostAsync($"{Employees.Path}/{employeeId}/second-factor/reset", null, cancellationToken));
+
+        string.Equals(reset.GetProperty("version").GetString(), version, StringComparison.Ordinal).ShouldBeFalse();
+        (await SecondFactorsAsync(employee.SignInName, cancellationToken)).ShouldBeEmpty();
+        using (var status = await employee.Browser.GetAsync("/api/v1/me/status", cancellationToken))
+        {
+            status.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        }
+
+        using var passkeyBrowser = fixture.NewBrowser();
+        using (var refused = await passkeyBrowser.PasskeySignInResponseAsync(passkey, cancellationToken))
+        {
+            refused.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        }
+
+        var audit = (string)(await fixture.AuditAsync(company.Id, "employee.second-factor-reset", cancellationToken)).ShouldHaveSingleItem()[0];
+        audit.ShouldContain("\"Authenticator\":true");
+        audit.ShouldContain("\"Passkeys\":1");
+        using var browser = fixture.NewBrowser();
+
+        (await browser.SignInAsync(employee.SignInName, People.Password, cancellationToken)).ShouldBe(BrowserClient.SignedIn);
+
+        (await browser.SessionAsync(cancellationToken)).GetProperty("mfaEnrolled").GetBoolean().ShouldBeFalse();
+    }
+
+    private Task<List<object[]>> SecondFactorsAsync(string signInName, CancellationToken cancellationToken) =>
+        fixture.QueryAsync(
+            """
+            SELECT t.[Name] FROM [AspNetUserTokens] t JOIN [AspNetUsers] u ON u.[Id] = t.[UserId]
+            WHERE u.[UserName] = @name AND t.[Name] IN (N'AuthenticatorKey', N'RecoveryCodes', N'PendingAuthenticatorKey')
+            UNION ALL
+            SELECT N'Passkey' FROM [AspNetUserPasskeys] p JOIN [AspNetUsers] u ON u.[Id] = p.[UserId] WHERE u.[UserName] = @name;
+            """,
+            cancellationToken,
+            new SqlParameter("@name", signInName));
+
+    private static async Task<string> ResetPasswordAsync(People.Company company, Guid employee, CancellationToken cancellationToken)
+    {
+        using var response = await company.Admin.PostAsync($"{Employees.Path}/{employee}/activation-code", null, cancellationToken);
+        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, body);
+        response.Headers.CacheControl!.NoStore.ShouldBeTrue();
+        var issued = JsonSerializer.Deserialize<JsonElement>(body);
+        issued.GetProperty("employeeId").GetGuid().ShouldBe(employee);
+        return issued.GetProperty("activationCode").GetString()!;
     }
 
     private static string?[] Numbers(JsonElement page) =>
