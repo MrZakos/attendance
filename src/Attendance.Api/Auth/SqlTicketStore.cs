@@ -112,6 +112,12 @@ public sealed class SqlTicketStore(
         await db.AuthSessions.Where(session => session.Key == sessionKey).ExecuteDeleteAsync(cancellationToken);
     }
 
+    public async Task EndAllAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        await using var db = await contexts.CreateDbContextAsync(cancellationToken);
+        await db.AuthSessions.Where(session => session.UserId == userId).ExecuteDeleteAsync(cancellationToken);
+    }
+
     private static Guid UserOf(AuthenticationTicket ticket) =>
         Guid.Parse(ticket.Principal.FindFirstValue(ClaimTypes.NameIdentifier) ?? throw new InvalidOperationException("The session has no user."));
 

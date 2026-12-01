@@ -26,8 +26,11 @@ var migrations = builder.AddDotnetProject("migrations", "../Attendance.Migration
     .WithEnvironment("Platform__Operator__ActivationCode", operatorActivationCode)
     .WaitFor(database);
 
+var passkeyServerDomain = builder.AddParameter("passkey-server-domain", "localhost");
+
 var api = builder.AddDotnetProject("api", "../Attendance.Api/Attendance.Api.csproj")
     .WaitForCompletion(migrations)
+    .WithEnvironment("Auth__PasskeyServerDomain", passkeyServerDomain)
     .WithHttpHealthCheck("/health")
     .WithExternalHttpEndpoints();
 

@@ -23,7 +23,7 @@ The Aspire dashboard shows `sql`, `redis`, `migrations`, `api` and `worker`. `mi
 The first operator is created by `migrations`.
 1. Its activation code is the secret parameter `operator-activation-code` on the dashboard.
 2. Activate `operator@platform` with `POST /auth/activate`.
-3. Sign in with `POST /auth/sign-in`, then enrol an authenticator app through `/auth/mfa/authenticator`.
+3. Sign in with `POST /auth/sign-in`, then enrol an authenticator app through `/auth/mfa/authenticator`, or a passkey through `/auth/passkeys`.
 
 Every POST needs the token from `GET /auth/antiforgery` in the `X-XSRF-TOKEN` header. The Scalar page at `/scalar` lists the endpoints.
 
@@ -51,7 +51,8 @@ dotnet test -c Release
 - `tests/Attendance.EndToEnd.Tests` needs Docker. It starts the whole AppHost once through Aspire.Hosting.Testing, with real SQL Server and Redis containers, and checks:
   - company isolation: the query filter and row-level security;
   - pooled and killed connections, insert-only evidence, shift constraints, DST round trips and the idempotency store;
-  - activation, sign-in, lockout, both second factors, sessions and sign-out, antiforgery, roles, operator actions and company settings, through a browser-like client.
+  - activation, sign-in, lockout, authenticator and recovery codes, sessions and sign-out, antiforgery, roles, operator actions and company settings, through a browser-like client;
+  - passkeys, through a software authenticator: P-256, `none` attestation, CBOR.
 
 ## Layout
 
@@ -68,4 +69,4 @@ dotnet test -c Release
 
 ## Status
 
-Phase 3a: accounts, sessions, password and authenticator MFA, and the operator flows. Passkeys follow in Phase 3b. The phases and their gates are in section 7 of the specification.
+Phase 3, identity and access: accounts, sessions, authenticator and passkey MFA, and the operator flows. The phases and their gates are in section 7 of the specification.

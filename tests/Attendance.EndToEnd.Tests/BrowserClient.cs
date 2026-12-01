@@ -27,6 +27,8 @@ public sealed class BrowserClient : IDisposable
 
     public CookieContainer Cookies { get; }
 
+    public Uri Address => _client.BaseAddress!;
+
     public string? AuthenticatorKey { get; private set; }
 
     public IReadOnlyList<string> RecoveryCodes { get; private set; } = [];
@@ -87,6 +89,34 @@ public sealed class BrowserClient : IDisposable
         using var enable = await PostAsync("/auth/mfa/authenticator/enable", new { code = CurrentCode(0) }, cancellationToken);
         enable.StatusCode.ShouldBe(HttpStatusCode.OK, await enable.Content.ReadAsStringAsync(cancellationToken));
         RecoveryCodes = [.. (await enable.Content.ReadFromJsonAsync<JsonElement>(cancellationToken)).GetProperty("recoveryCodes").EnumerateArray().Select(code => code.GetString()!)];
+    }
+
+    public async Task AddPasskeyAsync(SoftwarePasskey passkey, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(passkey);
+
+        using var options = await PostAsync("/auth/passkeys/creation-options", null, cancellationToken);
+        options.StatusCode.ShouldBe(HttpStatusCode.OK, await options.Content.ReadAsStringAsync(cancellationToken));
+        var credential = JsonElement.Parse(passkey.Create(await options.Content.ReadFromJsonAsync<JsonElement>(cancellationToken), Address));
+        using var added = await PostAsync("/auth/passkeys", new { credential, name = "Test passkey" }, cancellationToken);
+        added.StatusCode.ShouldBe(HttpStatusCode.NoContent, await added.Content.ReadAsStringAsync(cancellationToken));
+    }
+
+    public async Task<HttpResponseMessage> PasskeySignInResponseAsync(SoftwarePasskey passkey, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(passkey);
+
+        using var options = await PostAsync("/auth/passkey/request-options", null, cancellationToken);
+        options.StatusCode.ShouldBe(HttpStatusCode.OK, await options.Content.ReadAsStringAsync(cancellationToken));
+        var credential = JsonElement.Parse(passkey.Get(await options.Content.ReadFromJsonAsync<JsonElement>(cancellationToken), Address));
+        return await PostAsync("/auth/sign-in/passkey", new { credential }, cancellationToken);
+    }
+
+    public async Task<string> PasskeySignInAsync(SoftwarePasskey passkey, CancellationToken cancellationToken)
+    {
+        using var response = await PasskeySignInResponseAsync(passkey, cancellationToken);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(cancellationToken));
+        return (await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken)).GetProperty("next").GetString()!;
     }
 
     public string CurrentCode(int stepsAhead) =>

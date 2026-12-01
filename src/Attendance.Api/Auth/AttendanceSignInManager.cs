@@ -1,5 +1,7 @@
+using System.Buffers.Text;
 using System.Globalization;
 using System.Security.Claims;
+using System.Text.Json;
 using Attendance.Domain.Accounts;
 using Attendance.Infrastructure.Accounts;
 using Microsoft.AspNetCore.Authentication;
@@ -18,6 +20,7 @@ public sealed class AttendanceSignInManager(
     IUserConfirmation<AttendanceUser> confirmation,
     MfaPolicy mfa,
     SessionStarter sessions,
+    SqlTicketStore tickets,
     TimeProvider clock)
     : SignInManager<AttendanceUser>(users, contextAccessor, claimsFactory, options, logger, schemes, confirmation)
 {
@@ -134,8 +137,124 @@ public sealed class AttendanceSignInManager(
         return new SignedIn(user, SecondFactorPending: false);
     }
 
-    public Task UpgradeToMfaAsync(AttendanceUser user) =>
-        SignInWithClaimsAsync(user, authenticationProperties: null, [new Claim(AuthClaims.AuthenticationMethod, AuthClaims.Mfa)]);
+    public Task<string> PasskeyRequestOptionsAsync() => MakePasskeyRequestOptionsAsync(user: null);
+
+    public Task<string> PasskeyCreationOptionsAsync(AttendanceUser user)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+
+        return MakePasskeyCreationOptionsAsync(new PasskeyUserEntity
+        {
+            Id = user.Id.ToString(),
+            Name = user.UserName ?? string.Empty,
+            DisplayName = user.DisplayName,
+        });
+    }
+
+    public async Task<bool> AddPasskeyAsync(AttendanceUser user, string? credentialJson, string? name)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+
+        if (string.IsNullOrWhiteSpace(credentialJson) || credentialJson.Length > PasskeyRules.LongestCredentialJson)
+        {
+            return false;
+        }
+
+        var attestation = await UseChallengeAsync(() => PerformPasskeyAttestationAsync(credentialJson));
+        if (attestation is not { Succeeded: true } || !string.Equals(attestation.UserEntity?.Id, user.Id.ToString(), StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var passkey = attestation.Passkey;
+        passkey.Name = string.IsNullOrWhiteSpace(name) ? null : name.Trim()[..Math.Min(name.Trim().Length, PasskeyRules.LongestName)];
+        return (await UserManager.AddOrUpdatePasskeyAsync(user, passkey)).Succeeded;
+    }
+
+    public async Task<SignInStep> PasskeyStepAsync(string? credentialJson)
+    {
+        if (string.IsNullOrWhiteSpace(credentialJson) || credentialJson.Length > PasskeyRules.LongestCredentialJson)
+        {
+            return new CredentialsRejected(null);
+        }
+
+        var assertion = await UseChallengeAsync(() => PerformPasskeyAssertionAsync(credentialJson));
+        if (assertion is not { Succeeded: true, User: { } user })
+        {
+            return new CredentialsRejected(assertion?.User);
+        }
+
+        if (ChallengeOf(credentialJson) is not { } challenge || !await PasskeyReplay.TryConsumeAsync(UserManager, user, challenge, clock.GetUtcNow()))
+        {
+            return new CredentialsRejected(user);
+        }
+
+        if (!user.IsActive)
+        {
+            return new AccountInactive(user);
+        }
+
+        if (!await mfa.CompanyAllowsSignInAsync(user))
+        {
+            return new CompanySuspended(user);
+        }
+
+        if (!(await UserManager.AddOrUpdatePasskeyAsync(user, assertion.Passkey)).Succeeded)
+        {
+            return new CredentialsRejected(user);
+        }
+
+        await UserManager.ResetAccessFailedCountAsync(user);
+        await SignInWithClaimsAsync(user, authenticationProperties: null, [new Claim(AuthClaims.AuthenticationMethod, AuthClaims.Mfa)]);
+        return new SignedIn(user, SecondFactorPending: false);
+    }
+
+    public async Task RestartWithMfaAsync(AttendanceUser user, ClaimsPrincipal current)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        ArgumentNullException.ThrowIfNull(current);
+
+        if (!(await UserManager.UpdateSecurityStampAsync(user)).Succeeded)
+        {
+            throw new InvalidOperationException("The security stamp could not be renewed.");
+        }
+
+        await tickets.EndAllAsync(user.Id, CancellationToken.None);
+        var claims = current.Claims
+            .Where(claim => string.Equals(claim.Type, AuthClaims.AuthenticatedAt, StringComparison.Ordinal))
+            .Select(claim => new Claim(claim.Type, claim.Value))
+            .Append(new Claim(AuthClaims.AuthenticationMethod, AuthClaims.Mfa));
+        await SignInWithClaimsAsync(user, authenticationProperties: null, claims);
+    }
+
+    private static string? ChallengeOf(string credentialJson)
+    {
+        var credential = JsonElement.Parse(credentialJson);
+        return credential.TryGetProperty("response", out var response)
+            && response.TryGetProperty("clientDataJSON", out var encoded)
+            && encoded.GetString() is { } text
+            && Base64Url.IsValid(text)
+            && JsonElement.Parse(Base64Url.DecodeFromChars(text)).TryGetProperty("challenge", out var challenge)
+                ? challenge.GetString()
+                : null;
+    }
+
+    private async Task<TResult?> UseChallengeAsync<TResult>(Func<Task<TResult>> verify)
+        where TResult : class
+    {
+        try
+        {
+            return await verify();
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
+        finally
+        {
+            await Context.SignOutAsync(IdentityConstants.TwoFactorUserIdScheme);
+        }
+    }
 
     private void BurnPasswordCheck(string? password) =>
         UserManager.PasswordHasher.VerifyHashedPassword(new AttendanceUser(), DummyPasswordHash.Value, password ?? string.Empty);

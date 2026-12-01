@@ -33,6 +33,8 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
 - On Linux, SqlClient reports a connection the server closed as error 0 with severity 20, which EF Core's transient list leaves out (Windows reports 10054). `AttendanceExecutionStrategy` therefore also retries severity 20 and above.
 - Identity's schema version 3 (with the passkeys table) comes from `IdentityOptions` in the context's application service provider. `AccountsDesignTimeDbContextFactory` supplies it; without it, `migrations add` silently drops `AspNetUserPasskeys`.
 - `UserStoreBase.RedeemCodeAsync` hands the remaining stored codes back through the virtual `ReplaceCodesAsync`. A store that hashes recovery codes must therefore override `RedeemCodeAsync` whole, as `AttendanceUserStore` does.
+- `PerformPasskeyAssertionAsync` and `PerformPasskeyAttestationAsync` throw `InvalidOperationException` when no challenge is stored. `AttendanceSignInManager` treats that as a failed attempt.
+- gitleaks in CI scans every commit of the branch and flags `password = "<literal>"` (rule `generic-api-key`). Keep deliberately weak test passwords in constants with neutral names. A flagged commit must leave the branch (amend it); a later fix commit is not enough.
 - The cookie handler reuses the session key a request already carries when it signs in (aspnetcore issue 22135). `SessionStarter` therefore signs that session out and signs in through a fresh handler, so every sign-in gets a new key.
 
 ## Database
@@ -56,6 +58,7 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
   - Azure Container Apps does not honour `WaitForCompletion`, so migrations run as a job there. The predicate exempts the migrator only if its identity maps to `dbo`.
   - Turn on forwarded headers behind the ingress, trusting only the ingress. Without them, `__Host-` cookies and antiforgery fail over the internal http hop, and every client shares one rate-limit partition.
   - Wrap the data protection key ring with Key Vault, then store authenticator keys protected. Until then, a database copy holds everything needed to forge a session.
+  - Set `passkey-server-domain` to the production domain. The browser's Origin header must reach the API unchanged, because passkeys are checked against it.
   - Set a non-default `operator-sign-in-name`. Anyone who knows the name can keep the account locked out.
 
 ## Sign-in and sessions
@@ -74,6 +77,17 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
   - Replacing the authenticator or renewing recovery codes needs `amr=mfa` and a sign-in within the last 10 minutes.
 - Lockout comes after 5 failures and lasts 15 minutes. A correct password does not reset the count while a second step is pending.
 - TOTP accepts the current step plus or minus one, and never a step already used: the save of the last used step must succeed. Recovery codes are stored one by one with the password hasher, which uses PBKDF2 with a salt, and each works once.
+- Passkeys:
+  - user verification and discoverable credentials are required, and attestation is `none`;
+  - the RP ID is the AppHost parameter `passkey-server-domain`, `localhost` locally;
+  - outside Development the API refuses to start without a real host name there, and origins must match it exactly over https;
+  - request options name no account;
+  - each challenge works once: its cookie is cleared after every attempt, and a used challenge is recorded on the account for 10 minutes, because synced passkeys keep a sign count of 0;
+  - a passkey sign-in counts as MFA, and a password lockout does not block it;
+  - at most 10 per person; `/auth` request bodies are capped at 64 KB, and credential JSON at 16 KB;
+  - adding one follows the enrolment rule;
+  - removing one needs a fresh two-step sign-in, and is refused for the last factor of someone who needs MFA.
+- Enrolling or removing a second factor rotates the security stamp and ends all of the person's sessions. The device that made the change gets a new session with its original sign-in time.
 - Anonymous `/auth` POSTs are limited per IPv4 address or IPv6 /64: `Auth:SignInAttemptsPerMinute`, 60 by default.
 - Operator bootstrap:
   - the AppHost parameter `operator-sign-in-name` (default `operator@platform`) names the account;

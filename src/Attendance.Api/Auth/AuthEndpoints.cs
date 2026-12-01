@@ -1,4 +1,6 @@
+using System.Buffers.Text;
 using System.Security.Claims;
+using System.Text.Json;
 using Attendance.Infrastructure.Accounts;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -14,20 +16,28 @@ public static class AuthEndpoints
     private const string NextEnrolMfa = "enrol-mfa";
     private const string NextAuthenticator = "authenticator";
     private const string NextPasskey = "passkey";
+    private const string JsonContent = "application/json";
+    private const long LargestBody = 64 * 1024;
 
     public static IEndpointRouteBuilder MapAuthEndpoints(this IEndpointRouteBuilder app)
     {
-        var auth = app.MapGroup("/auth").AddEndpointFilter<AntiforgeryFilter>().WithTags("Auth");
+        var auth = app.MapGroup("/auth").AddEndpointFilter<AntiforgeryFilter>().WithTags("Auth").WithMetadata(new BodySizeLimit(LargestBody));
         auth.MapGet("/antiforgery", Antiforgery).AllowAnonymous();
         auth.MapGet("/session", SessionAsync).AllowAnonymous();
         auth.MapPost("/activate", ActivateAsync).AllowAnonymous().RequireRateLimiting(SignInRateLimit);
         auth.MapPost("/sign-in", SignInAsync).AllowAnonymous().RequireRateLimiting(SignInRateLimit);
         auth.MapPost("/sign-in/authenticator", AuthenticatorAsync).AllowAnonymous().RequireRateLimiting(SignInRateLimit);
         auth.MapPost("/sign-in/recovery-code", RecoveryCodeAsync).AllowAnonymous().RequireRateLimiting(SignInRateLimit);
+        auth.MapPost("/passkey/request-options", PasskeyRequestOptionsAsync).AllowAnonymous().RequireRateLimiting(SignInRateLimit);
+        auth.MapPost("/sign-in/passkey", PasskeySignInAsync).AllowAnonymous().RequireRateLimiting(SignInRateLimit);
         auth.MapPost("/sign-out", SignOutAsync).RequireAuthorization(Policies.SignedIn);
         auth.MapPost("/mfa/authenticator", StartAuthenticatorAsync).RequireAuthorization(Policies.SignedIn);
         auth.MapPost("/mfa/authenticator/enable", EnableAuthenticatorAsync).RequireAuthorization(Policies.SignedIn);
         auth.MapPost("/mfa/recovery-codes", NewRecoveryCodesAsync).RequireAuthorization(Policies.SignedIn);
+        auth.MapPost("/passkeys/creation-options", PasskeyCreationOptionsAsync).RequireAuthorization(Policies.SignedIn);
+        auth.MapPost("/passkeys", AddPasskeyAsync).RequireAuthorization(Policies.SignedIn);
+        auth.MapGet("/passkeys", ListPasskeysAsync);
+        auth.MapDelete("/passkeys/{id}", RemovePasskeyAsync);
         return app;
     }
 
@@ -102,6 +112,129 @@ public static class AuthEndpoints
         return Answer(step);
     }
 
+    private static async Task<ContentHttpResult> PasskeyRequestOptionsAsync(AttendanceSignInManager signIn) =>
+        TypedResults.Content(await signIn.PasskeyRequestOptionsAsync(), JsonContent);
+
+    private static async Task<IResult> PasskeySignInAsync(PasskeyRequest request, AttendanceSignInManager signIn, AuthAudit audit, CancellationToken cancellationToken)
+    {
+        var step = await signIn.PasskeyStepAsync(request.CredentialJson());
+        await audit.RecordAsync(step, "passkey sign-in", typedSignInName: null, cancellationToken);
+        return Answer(step);
+    }
+
+    private static async Task<IResult> PasskeyCreationOptionsAsync(
+        ClaimsPrincipal principal,
+        UserManager<AttendanceUser> users,
+        MfaPolicy mfa,
+        AttendanceSignInManager signIn,
+        IOptions<AuthSettings> settings,
+        TimeProvider clock)
+    {
+        if (await users.GetUserAsync(principal) is not { } user)
+        {
+            return TypedResults.Unauthorized();
+        }
+
+        if (!await MayEnrolAsync(principal, user, mfa, settings.Value, clock))
+        {
+            return Problems.ReauthenticationRequired();
+        }
+
+        return (await users.GetPasskeysAsync(user)).Count >= PasskeyRules.MostPerPerson
+            ? Problems.PasskeyLimit()
+            : TypedResults.Content(await signIn.PasskeyCreationOptionsAsync(user), JsonContent);
+    }
+
+    private static async Task<IResult> AddPasskeyAsync(
+        PasskeyRequest request,
+        ClaimsPrincipal principal,
+        UserManager<AttendanceUser> users,
+        MfaPolicy mfa,
+        AttendanceSignInManager signIn,
+        AuthAudit audit,
+        IOptions<AuthSettings> settings,
+        TimeProvider clock,
+        CancellationToken cancellationToken)
+    {
+        if (await users.GetUserAsync(principal) is not { } user)
+        {
+            return TypedResults.Unauthorized();
+        }
+
+        if (!await MayEnrolAsync(principal, user, mfa, settings.Value, clock))
+        {
+            return Problems.ReauthenticationRequired();
+        }
+
+        if ((await users.GetPasskeysAsync(user)).Count >= PasskeyRules.MostPerPerson)
+        {
+            return Problems.PasskeyLimit();
+        }
+
+        if (!await signIn.AddPasskeyAsync(user, request.CredentialJson(), request.Name)
+            || await users.FindByIdAsync(user.Id.ToString()) is not { } enrolled)
+        {
+            return Problems.PasskeyInvalid();
+        }
+
+        await signIn.RestartWithMfaAsync(enrolled, principal);
+        await audit.RecordAsync(enrolled, "auth.passkey-added", cancellationToken);
+        return TypedResults.NoContent();
+    }
+
+    private static async Task<IResult> ListPasskeysAsync(ClaimsPrincipal principal, UserManager<AttendanceUser> users)
+    {
+        if (await users.GetUserAsync(principal) is not { } user)
+        {
+            return TypedResults.Unauthorized();
+        }
+
+        var passkeys = await users.GetPasskeysAsync(user);
+        return TypedResults.Ok(passkeys.Select(passkey => new PasskeyView(Base64Url.EncodeToString(passkey.CredentialId), passkey.Name, passkey.CreatedAt)).ToList());
+    }
+
+    private static async Task<IResult> RemovePasskeyAsync(
+        string id,
+        ClaimsPrincipal principal,
+        UserManager<AttendanceUser> users,
+        MfaPolicy mfa,
+        AttendanceSignInManager signIn,
+        AuthAudit audit,
+        IOptions<AuthSettings> settings,
+        TimeProvider clock,
+        CancellationToken cancellationToken)
+    {
+        if (await users.GetUserAsync(principal) is not { } user)
+        {
+            return TypedResults.Unauthorized();
+        }
+
+        if (!SessionFacts.MfaPerformed(principal) || !SessionFacts.SignedInWithin(principal, settings.Value.FreshSignInWindow, clock.GetUtcNow()))
+        {
+            return Problems.ReauthenticationRequired();
+        }
+
+        if (!Base64Url.IsValid(id) || await users.GetPasskeyAsync(user, Base64Url.DecodeFromChars(id)) is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        if (await mfa.IsRequiredAsync(user) && !await users.GetTwoFactorEnabledAsync(user) && (await users.GetPasskeysAsync(user)).Count <= 1)
+        {
+            return Problems.Of(StatusCodes.Status409Conflict, "last-second-factor", "Add another passkey or an authenticator app before removing this one.");
+        }
+
+        if (!(await users.RemovePasskeyAsync(user, Base64Url.DecodeFromChars(id))).Succeeded
+            || await users.FindByIdAsync(user.Id.ToString()) is not { } remaining)
+        {
+            return Problems.Of(StatusCodes.Status409Conflict, "passkey-not-removed", "The passkey could not be removed; try again.");
+        }
+
+        await signIn.RestartWithMfaAsync(remaining, principal);
+        await audit.RecordAsync(remaining, "auth.passkey-removed", cancellationToken);
+        return TypedResults.NoContent();
+    }
+
     private static async Task<NoContent> SignOutAsync(
         ClaimsPrincipal principal,
         AttendanceSignInManager signIn,
@@ -169,7 +302,7 @@ public static class AuthEndpoints
             return Problems.SecondFactorInvalid();
         }
 
-        await signIn.UpgradeToMfaAsync(enrolled);
+        await signIn.RestartWithMfaAsync(enrolled, principal);
         await audit.RecordAsync(enrolled, "auth.authenticator-enabled", cancellationToken);
         return TypedResults.Ok(new RecoveryCodesView(recoveryCodes));
     }
@@ -223,6 +356,13 @@ public static class AuthEndpoints
     internal sealed record SignInRequest(string? SignInName, string? Password);
 
     internal sealed record CodeRequest(string? Code);
+
+    internal sealed record PasskeyRequest(JsonElement Credential, string? Name)
+    {
+        public string? CredentialJson() => Credential.ValueKind == JsonValueKind.Object ? Credential.GetRawText() : null;
+    }
+
+    internal sealed record PasskeyView(string Id, string? Name, DateTimeOffset CreatedAt);
 
     internal sealed record SignInView(string Next);
 
