@@ -18,13 +18,41 @@ public sealed class CrossCompanyTests(AppHostFixture fixture)
     public async Task EveryIdInTheContractIsNotFoundForAnotherCompany()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
+        var attempts = Attempts(await SetUpAsync(cancellationToken), cancellationToken);
+        var contract = IdsIn(JsonNode.Parse(await File.ReadAllTextAsync(RepositoryFiles.PathOf("docs", "openapi", "v1.json"), cancellationToken))!).ToList();
+
+        OperatorOnly.Where(id => !contract.Contains(id, StringComparer.Ordinal)).ShouldBeEmpty();
+        attempts.Select(attempt => attempt.Contract).Order(StringComparer.Ordinal)
+            .ShouldBe(contract.Except(OperatorOnly, StringComparer.Ordinal).Order(StringComparer.Ordinal));
+        foreach (var attempt in attempts)
+        {
+            using (var own = await attempt.Own())
+            {
+                own.IsSuccessStatusCode.ShouldBeTrue($"{attempt.Contract}: {await own.Content.ReadAsStringAsync(cancellationToken)}");
+            }
+
+            using var other = await attempt.Theirs();
+            other.StatusCode.ShouldBe(HttpStatusCode.NotFound, $"{attempt.Contract}: {await other.Content.ReadAsStringAsync(cancellationToken)}");
+            (await BrowserClient.ProblemCodeAsync(other, cancellationToken)).ShouldBe("not-found", attempt.Contract);
+        }
+    }
+
+    private async Task<Setting> SetUpAsync(CancellationToken cancellationToken)
+    {
         var mine = await People.CompanyWithAdminAsync(fixture, cancellationToken);
         var theirs = await People.CompanyWithAdminAsync(fixture, cancellationToken);
         var (myTeam, _) = await Teams.CreateAsync(mine, "Mine", cancellationToken);
         var (theirTeam, theirVersion) = await Teams.CreateAsync(theirs, "Theirs", cancellationToken);
         var myEmployee = await fixture.EmployeeIdAsync((await People.HiredEmployeeAsync(mine, "una", cancellationToken)).SignInName, cancellationToken);
         var theirEmployee = await fixture.EmployeeIdAsync((await People.HiredEmployeeAsync(theirs, "tim", cancellationToken)).SignInName, cancellationToken);
-        Attempt[] attempts =
+        var myPerson = await fixture.EmployeeIdAsync((await People.HiredEmployeeAsync(mine, "uli", cancellationToken)).SignInName, cancellationToken);
+        return new Setting(mine, theirs, myTeam, theirTeam, theirVersion, myEmployee, theirEmployee, myPerson);
+    }
+
+    private static Attempt[] Attempts(Setting setting, CancellationToken cancellationToken)
+    {
+        var (mine, _, myTeam, theirTeam, theirVersion, myEmployee, theirEmployee, myPerson) = setting;
+        return
         [
             new(
                 "PATCH /api/v1/teams/{id} path:id",
@@ -44,26 +72,34 @@ public sealed class CrossCompanyTests(AppHostFixture fixture)
                 async () => await Teams.SetManagersAsync(mine, myTeam, await Teams.VersionAsync(mine, myTeam, cancellationToken), [myEmployee], cancellationToken),
                 async () => await Teams.SetManagersAsync(mine, myTeam, await Teams.VersionAsync(mine, myTeam, cancellationToken), [theirEmployee], cancellationToken)),
             new(
+                "GET /api/v1/employees query:teamId",
+                () => mine.Admin.GetAsync($"{Employees.Path}?teamId={myTeam}", cancellationToken),
+                () => mine.Admin.GetAsync($"{Employees.Path}?teamId={theirTeam}", cancellationToken)),
+            new(
+                "GET /api/v1/employees/{id} path:id",
+                () => mine.Admin.GetAsync($"{Employees.Path}/{myPerson}", cancellationToken),
+                () => mine.Admin.GetAsync($"{Employees.Path}/{theirEmployee}", cancellationToken)),
+            new(
+                "PUT /api/v1/employees/{id} path:id",
+                async () => await Employees.EditAsync(mine, myPerson, "Uli Muster", null, await Employees.VersionAsync(mine, myPerson, cancellationToken), cancellationToken),
+                () => Employees.EditAsync(mine, theirEmployee, "Taken", null, "any", cancellationToken)),
+            new(
+                "PUT /api/v1/employees/{id} body:teamId",
+                async () => await Employees.EditAsync(mine, myPerson, "Uli Muster", myTeam, await Employees.VersionAsync(mine, myPerson, cancellationToken), cancellationToken),
+                async () => await Employees.EditAsync(mine, myPerson, "Uli Muster", theirTeam, await Employees.VersionAsync(mine, myPerson, cancellationToken), cancellationToken)),
+            new(
+                "POST /api/v1/employees/{id}/deactivate path:id",
+                () => mine.Admin.PostAsync($"{Employees.Path}/{myPerson}/deactivate", null, cancellationToken),
+                () => mine.Admin.PostAsync($"{Employees.Path}/{theirEmployee}/deactivate", null, cancellationToken)),
+            new(
+                "POST /api/v1/employees/{id}/reactivate path:id",
+                () => mine.Admin.PostAsync($"{Employees.Path}/{myPerson}/reactivate", null, cancellationToken),
+                () => mine.Admin.PostAsync($"{Employees.Path}/{theirEmployee}/reactivate", null, cancellationToken)),
+            new(
                 "POST /api/v1/employees body:teamId",
                 () => mine.Admin.PostAsync("/api/v1/employees", new { personnelNumber = "P-9001", displayName = "Ida", localName = "ida", teamId = myTeam }, cancellationToken),
                 () => mine.Admin.PostAsync("/api/v1/employees", new { personnelNumber = "P-9002", displayName = "Ivo", localName = "ivo", teamId = theirTeam }, cancellationToken)),
         ];
-        var contract = IdsIn(JsonNode.Parse(await File.ReadAllTextAsync(RepositoryFiles.PathOf("docs", "openapi", "v1.json"), cancellationToken))!).ToList();
-
-        OperatorOnly.Where(id => !contract.Contains(id, StringComparer.Ordinal)).ShouldBeEmpty();
-        attempts.Select(attempt => attempt.Contract).Order(StringComparer.Ordinal)
-            .ShouldBe(contract.Except(OperatorOnly, StringComparer.Ordinal).Order(StringComparer.Ordinal));
-        foreach (var attempt in attempts)
-        {
-            using (var own = await attempt.Own())
-            {
-                own.IsSuccessStatusCode.ShouldBeTrue($"{attempt.Contract}: {await own.Content.ReadAsStringAsync(cancellationToken)}");
-            }
-
-            using var other = await attempt.Theirs();
-            other.StatusCode.ShouldBe(HttpStatusCode.NotFound, $"{attempt.Contract}: {await other.Content.ReadAsStringAsync(cancellationToken)}");
-            (await BrowserClient.ProblemCodeAsync(other, cancellationToken)).ShouldBe("not-found", attempt.Contract);
-        }
     }
 
     private static IEnumerable<string> IdsIn(JsonNode document)
@@ -101,4 +137,14 @@ public sealed class CrossCompanyTests(AppHostFixture fixture)
     private static bool IsId(JsonNode? schema) => string.Equals((string?)schema?["format"], "uuid", StringComparison.Ordinal);
 
     private sealed record Attempt(string Contract, Func<Task<HttpResponseMessage>> Own, Func<Task<HttpResponseMessage>> Theirs);
+
+    private sealed record Setting(
+        People.Company Mine,
+        People.Company Theirs,
+        Guid MyTeam,
+        Guid TheirTeam,
+        string TheirVersion,
+        Guid MyEmployee,
+        Guid TheirEmployee,
+        Guid MyPerson);
 }

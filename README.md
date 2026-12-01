@@ -25,7 +25,7 @@ The first operator is created by `migrations`.
 2. Activate `operator@platform` with `POST /auth/activate`.
 3. Sign in with `POST /auth/sign-in`, then enrol an authenticator app through `/auth/mfa/authenticator`, or a passkey through `/auth/passkeys`.
 
-The company admin adds employees with `POST /api/v1/employees`. Each employee gets a one-time activation code to hand over. Teams come from `POST /api/v1/teams`; an employee joins one through `teamId` when added, and `PUT /api/v1/teams/{id}/managers`, with the team's `version` in `If-Match`, names a team's managers, who must then enrol a second factor.
+The company admin adds employees with `POST /api/v1/employees`. Each employee gets a one-time activation code to hand over. Teams come from `POST /api/v1/teams`; an employee joins one through `teamId` when added, and `PUT /api/v1/teams/{id}/managers`, with the team's `version` in `If-Match`, names a team's managers, who must then enrol a second factor. `GET /api/v1/employees` lists employees page by page, `PUT /api/v1/employees/{id}` changes a name or team, and `POST /api/v1/employees/{id}/deactivate` ends a person's access at once (`/reactivate` restores it).
 
 An activated employee clocks with `POST /api/v1/me/clock-in` and `POST /api/v1/me/clock-out`. Each call sends a new UUID in the `Idempotency-Key` header, and a retry sends the same one. `GET /api/v1/me/status` and `GET /api/v1/me/timesheet?from=2026-12-01&to=2026-12-31` read the results back. Every time comes from time.now, or from time.foo when time.now fails.
 
@@ -61,7 +61,7 @@ dotnet test -c Release
   - pooled and killed connections, insert-only evidence, shift constraints, DST round trips and the idempotency store;
   - activation, sign-in, lockout, authenticator and recovery codes, sessions and sign-out, antiforgery, roles, operator actions and company settings, through a browser-like client;
   - passkeys, through a software authenticator: P-256, `none` attestation, CBOR;
-  - adding employees; teams and managers: a new manager having to enrol a second factor, a manager of two teams keeping the role, a stray role removed at the next change; another company's ids answering 404 for every id in the contract; and the OpenAPI document against `docs/openapi/v1.json`;
+  - adding, listing, editing, deactivating and reactivating employees; teams and managers: a new manager having to enrol a second factor, a manager of two teams keeping the role, a stray role removed at the next change; another company's ids answering 404 for every id in the contract; and the OpenAPI document against `docs/openapi/v1.json`;
   - clocking against fake time providers: client times ignored, retries and parallel keys, a slow or wrong provider, both providers down, the 2026 and 2027 clock changes, status and timesheets, the missing clock-out limit, the per-user limit, and clocking with Redis stopped.
 
 ## Layout

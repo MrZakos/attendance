@@ -107,10 +107,7 @@ internal sealed class AccountDirectory(
     {
         ArgumentNullException.ThrowIfNull(managers);
 
-        if (db.Database.CurrentTransaction is null)
-        {
-            throw new InvalidOperationException("Manager roles change only under the company lock.");
-        }
+        EnsureLocked();
 
         var role = AccountRoles.Ids[AccountRoles.Manager];
         var wanted = managers.Select(manager => manager.Value).Distinct().ToList();
@@ -132,6 +129,59 @@ internal sealed class AccountDirectory(
 
         db.UserRoles.AddRange(wanted.Except(holders).Select(user => new IdentityUserRole<Guid> { UserId = user, RoleId = role }));
         await db.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyDictionary<UserId, AccountFacts>> DescribeAsync(
+        TenantId company,
+        IReadOnlyCollection<UserId> users,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(users);
+
+        var wanted = users.Select(user => user.Value).ToList();
+        var found = await db.Users.AsNoTracking()
+            .Where(user => user.TenantId == company.Value && wanted.Contains(user.Id))
+            .Select(user => new { user.Id, user.UserName, user.DisplayName, Activated = user.PasswordHash != null, user.IsActive, user.ConcurrencyStamp })
+            .ToListAsync(cancellationToken);
+        return found.ToDictionary(
+            user => new UserId(user.Id),
+            user => new AccountFacts(user.UserName ?? string.Empty, user.DisplayName, user.Activated, user.IsActive, user.ConcurrencyStamp ?? string.Empty));
+    }
+
+    public async Task RenameAsync(TenantId company, UserId user, string displayName, CancellationToken cancellationToken)
+    {
+        EnsureLocked();
+        await db.Users
+            .Where(account => account.Id == user.Value && account.TenantId == company.Value)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(account => account.DisplayName, displayName)
+                    .SetProperty(account => account.ConcurrencyStamp, Guid.NewGuid().ToString()),
+                cancellationToken);
+    }
+
+    public async Task SetActiveAsync(TenantId company, UserId user, bool active, CancellationToken cancellationToken)
+    {
+        EnsureLocked();
+        await db.Users
+            .Where(account => account.Id == user.Value && account.TenantId == company.Value && account.IsActive != active)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(account => account.IsActive, active)
+                    .SetProperty(account => account.ConcurrencyStamp, Guid.NewGuid().ToString()),
+                cancellationToken);
+        if (!active)
+        {
+            await db.AuthSessions.Where(session => session.UserId == user.Value).ExecuteDeleteAsync(cancellationToken);
+        }
+    }
+
+    private void EnsureLocked()
+    {
+        if (db.Database.CurrentTransaction is null)
+        {
+            throw new InvalidOperationException("Accounts of a company change only under the company lock.");
+        }
     }
 
     private async Task<bool> IsPendingEmployeeAsync(AttendanceUser account, TenantId company) =>
