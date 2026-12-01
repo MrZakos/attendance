@@ -44,6 +44,7 @@ public sealed class GatewayHost : IAsyncDisposable
             [Key(nameof(GatewayLimits.MaxRequestBodyBytes))] = Text(limits.MaxRequestBodyBytes),
             [Key(nameof(GatewayLimits.MinRequestBodyBytesPerSecond))] = Text(limits.MinRequestBodyBytesPerSecond),
             [Key(nameof(GatewayLimits.RequestTimeout))] = limits.RequestTimeout.ToString("c", CultureInfo.InvariantCulture),
+            [Key(nameof(GatewayLimits.ImportRequestTimeout))] = limits.ImportRequestTimeout.ToString("c", CultureInfo.InvariantCulture),
         });
         builder.AddServiceDefaults();
         builder.AddGateway();

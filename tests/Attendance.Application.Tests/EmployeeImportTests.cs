@@ -1,5 +1,8 @@
+using Attendance.Application.Accounts;
+using Attendance.Application.Employees;
 using Attendance.Application.Employees.AddEmployee;
 using Attendance.Application.Employees.ImportEmployees;
+using Attendance.Domain.Accounts;
 using Attendance.Domain.Identity;
 using Attendance.Domain.Teams;
 using Attendance.Domain.Tenants;
@@ -8,6 +11,7 @@ namespace Attendance.Application.Tests;
 
 public sealed class EmployeeImportTests
 {
+    private const string Header = "personnelNumber,displayName,localName,team\n";
     private static readonly UserId Admin = new(Guid.NewGuid());
     private readonly FakeCompanyRegistry _companies = new();
     private readonly FakeAccountDirectory _accounts = new();
@@ -28,7 +32,7 @@ public sealed class EmployeeImportTests
     [Fact]
     public async Task EachRowIsAddedWithItsOwnCode()
     {
-        var rows = (await ImportAsync("P-1;Anna Meier;anna;kitchen\nP-2;Ben Huber;ben\n")).ShouldBeOfType<EmployeesImported>().Rows;
+        var rows = (await ImportAsync("personnelNumber;displayName;localName;team\nP-1;Anna Meier;anna;kitchen\nP-2;Ben Huber;ben\n")).ShouldBeOfType<EmployeesImported>().Rows;
 
         rows.Select(row => row.Outcome).ShouldBe([ImportOutcome.Added, ImportOutcome.Added]);
         rows.Select(row => row.SignInName).ShouldBe(["anna@muster", "ben@muster"]);
@@ -40,7 +44,7 @@ public sealed class EmployeeImportTests
     [Fact]
     public async Task ImportingTheSameFileAgainChangesNothing()
     {
-        const string File = "P-1,Anna Meier,anna\nP-2,Ben Huber,ben";
+        const string File = Header + "P-1,Anna Meier,anna\nP-2,Ben Huber,ben";
         var first = (await ImportAsync(File)).ShouldBeOfType<EmployeesImported>().Rows;
         var codes = _accounts.Accounts.Values.Select(account => account.ActivationCode.Code).ToList();
 
@@ -55,32 +59,33 @@ public sealed class EmployeeImportTests
     [Fact]
     public async Task UnknownTeamsRejectTheWholeFileAndAreListed()
     {
-        var rejected = (await ImportAsync("P-1,Anna,anna,Bakery\nP-2,Ben,ben,Kitchen\nP-3,Cara,cara,bakery\nP-4,Dan,dan,Garden"))
+        var rejected = (await ImportAsync(Header + "P-1,Anna,anna,Bakery\nP-2,Ben,ben,Kitchen\nP-3,Cara,cara,bakery\nP-4,Dan,dan,Garden"))
             .ShouldBeOfType<EmployeeImportRejected>();
 
         rejected.UnknownTeams.ShouldBe(["Bakery", "Garden"]);
-        rejected.Problems.Select(problem => problem.Line).ShouldBe([1, 3, 4]);
+        rejected.Problems.Select(problem => problem.Line).ShouldBe([2, 4, 5]);
         _roster.Employees.ShouldBeEmpty();
     }
 
     [Fact]
     public async Task EveryRowProblemIsReportedAndNothingIsSaved()
     {
-        await ImportAsync("P-9,Owner,owner");
+        await ImportAsync(Header + "P-9,Owner,owner");
 
         var rejected = (await ImportAsync(
-                "P-1,Anna,anna\n,Ben,ben\nP-1,Cara,cara\nP-4,Dan,anna\nP-5,,eve\nP-6,Fay,f ay\nP-7,Gus\nP-9,Hal,hal"))
+                Header + "P-1,Anna,anna\n,Ben,ben\nP-1,Cara,cara\nP-4,Dan,anna\nP-5,,eve\nP-6,Fay,f ay\nP-7,Gus\nP-9,Hal,hal\nP-10,\"Ida\nIdeal\",ida"))
             .ShouldBeOfType<EmployeeImportRejected>();
 
         rejected.Problems.Select(problem => $"{problem.Line}:{problem.Field}:{problem.Code}").ShouldBe(
         [
-            "2:personnelNumber:required",
-            "3:personnelNumber:duplicate",
-            "4:localName:duplicate",
-            "5:displayName:invalid",
-            "6:localName:invalid",
-            "7:row:columns",
-            "8:personnelNumber:taken",
+            "3:personnelNumber:required",
+            "4:personnelNumber:duplicate",
+            "5:localName:duplicate",
+            "6:displayName:invalid",
+            "7:localName:invalid",
+            "8:row:columns",
+            "9:personnelNumber:taken",
+            "10:displayName:invalid",
         ]);
         _roster.Employees.Count.ShouldBe(1);
     }
@@ -91,12 +96,39 @@ public sealed class EmployeeImportTests
             .Problems.ShouldHaveSingleItem().ShouldBe(new ImportProblem(1, "file", "unterminated-quote"));
 
     [Fact]
+    public async Task AnAdminsOrActivatedNameIsTaken()
+    {
+        var created = (await _accounts.CreateAsync(new NewAccount(_company, Name("boss"), "Boss", AccountRole.CompanyAdmin), TestContext.Current.CancellationToken))
+            .ShouldBeOfType<AccountCreated>();
+        _accounts.ActivatedUsers.Add(created.UserId);
+
+        var rejected = (await ImportAsync(Header + "P-1,Boss,boss")).ShouldBeOfType<EmployeeImportRejected>();
+
+        rejected.Problems.ShouldHaveSingleItem().ShouldBe(new ImportProblem(2, "localName", "taken"));
+    }
+
+    [Fact]
+    public async Task ARaceBetweenTheCheckAndTheAddFailsOnlyThatRow()
+    {
+        _roster.NextSave = new PersonnelNumberConflict();
+
+        var row = (await ImportAsync(Header + "P-1,Anna,anna")).ShouldBeOfType<EmployeesImported>().Rows.ShouldHaveSingleItem();
+
+        row.Outcome.ShouldBe(ImportOutcome.Failed);
+        row.Problem.ShouldBe("personnel-number-taken");
+        row.ActivationCode.ShouldBeNull();
+    }
+
+    [Fact]
     public async Task ASuspendedCompanyImportsNothing()
     {
         _companies.Companies[_company].Suspend();
 
         (await ImportAsync("P-1,Anna,anna")).ShouldBeOfType<EmployeeImportCompanyInactive>();
     }
+
+    private static SignInName Name(string local) =>
+        SignInName.TryCreate(local, "muster", out var name) ? name : throw new InvalidOperationException(local);
 
     private Task<EmployeeImportResult> ImportAsync(string csv)
     {

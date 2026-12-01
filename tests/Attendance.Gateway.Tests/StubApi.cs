@@ -30,6 +30,8 @@ public sealed class StubApi : IAsyncDisposable
         return stub;
     }
 
+    public static TimeSpan ImportDelay { get; } = TimeSpan.FromSeconds(2);
+
     public ValueTask DisposeAsync() => _app.DisposeAsync();
 
     private async Task AnswerAsync(HttpContext context)
@@ -38,6 +40,11 @@ public sealed class StubApi : IAsyncDisposable
         if (context.Request.Path.StartsWithSegments("/slow", StringComparison.Ordinal))
         {
             await Gate.Task.WaitAsync(context.RequestAborted);
+        }
+
+        if (context.Request.Path.Value?.EndsWith("/employees/import", StringComparison.Ordinal) == true)
+        {
+            await Task.Delay(ImportDelay, context.RequestAborted);
         }
 
         await context.Response.WriteAsJsonAsync(

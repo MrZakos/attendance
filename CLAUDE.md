@@ -149,6 +149,24 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
   - The second-factor reset turns `TwoFactorEnabled` off and deletes the authenticator key, the recovery codes, a pending enrolment and every passkey. The person signs in with the password and enrols again where MFA is required. The answer is the employee with its new version.
   - When both the password and a device may be in someone else's hands, reset the password first, then the second factor. In the other order the other person can sign in between the two resets and set up an authenticator, which the password reset leaves in place, so the second-factor reset is needed again. Either order ends with the new code as the only way in.
 
+- The CSV import (`ImportEmployeesHandler`):
+  - Parsing (`EmployeeCsv`):
+    - the header `personnelNumber,displayName,localName,team` is required (the team column is optional), so a header in another language is refused instead of imported;
+    - `,` or `;`, whichever the first line with a separator has more of outside quotes;
+    - RFC 4180 quotes; LF, CRLF or CR line ends; strict UTF-8 with or without a byte-order mark;
+    - blank lines are skipped without being stored, reading stops just past 500 rows, and at most five fields of a row are kept.
+  - The whole file is validated first, with two batch lookups: `IAccountDirectory.FindManyAsync` on the indexed normalised name, and `IEmployeeRoster.FindManyAsync`. It checks:
+    - each field (display names, here as everywhere, may not contain control characters such as line breaks);
+    - duplicates inside the file (personnel numbers ignoring case);
+    - numbers or names held by someone else, including a sign-in name that belongs to an admin or an activated non-employee;
+    - unknown teams, matched by name ignoring case.
+
+    Any problem gives 400 `import-rejected` with every problem keyed `line N: field`, plus `unknownTeams`, and nothing is saved (owner decision 2). A pair that only the database collation treats as equal (for example `ß` and `ss`) passes this check and fails at the add.
+  - Then each row goes through `AddEmployeeHandler`. A row whose personnel number and sign-in name already belong to the same employee is `Unchanged` and gets no new code, so codes already handed out stay valid; a lost code is reissued with the password reset.
+  - Rows are added one by one, without the request's cancellation, so a disconnect does not stop a file half-way. A race between the check and the add is reported as a `Failed` row with its problem code. Two runs of the same file at once can make the later one reissue codes for rows the earlier one has just added.
+  - The answer is `no-store`, and the run is audited as `employees.imported` with the counts.
+  - The gateway gives the import route its own time limit (`Gateway:RateLimits:ImportRequestTimeout`, 5 minutes) instead of the 30 s of every other request.
+
 ## Demo accounts
 
 - Owner decision 2026-12-01 (demo proof of concept): the AppHost parameter `demo-accounts` (default `true`, also when published) makes the migrations job run `DemoAccounts.EnsureAsync`. It creates:
@@ -167,19 +185,6 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
 - The values live in `DemoCredentials`, the README and `.gitleaks.toml` (an exact allowlist); `DemoAccountTests` checks that the three agree.
 - Phase 9: set `demo-accounts` per environment. Once authenticator keys are stored protected, the migrator needs the API's data-protection setup to write the demo keys.
 
-- The CSV import (`ImportEmployeesHandler`):
-  - Parsing (`EmployeeCsv`): `,` or `;` (whichever the first line has more of outside quotes), RFC 4180 quotes, an optional header `personnelNumber,displayName,localName,team`, strict UTF-8 with or without a byte-order mark; blank lines are skipped.
-  - The whole file is validated first, with two batch lookups (`IAccountDirectory.FindManyAsync`, `IEmployeeRoster.FindManyAsync`):
-    - each field;
-    - duplicates inside the file (personnel numbers ignoring case, as the database does);
-    - numbers or names held by someone else, including a sign-in name that belongs to an admin or an activated non-employee;
-    - unknown teams, matched by name ignoring case.
-
-    Any problem gives 400 `import-rejected` with every problem keyed `line N: field`, plus `unknownTeams`, and nothing is saved (owner decision 2).
-  - Then each row goes through `AddEmployeeHandler`. A row whose personnel number and sign-in name already belong to the same employee is `Unchanged` and gets no new code, so codes already handed out stay valid; a lost code is reissued with the password reset.
-  - Rows are added one by one, without the request's cancellation, so a disconnect does not stop a file half-way. A race between the check and the add is reported as a `Failed` row with its problem code.
-  - The answer is `no-store`, and the run is audited as `employees.imported` with the counts.
-
 ## Teams and managers
 
 - `/api/v1/teams`, for company admins: `GET` (an array), `POST`, `PATCH /{id}` (rename) and `PUT /{id}/managers`, which replaces the list (at most 20 active employees of the company). Both changes need the team's version in `If-Match`, and a managers change bumps it. Names are trimmed, 1 to 100 characters, and unique per company, case-insensitively through the database collation. `POST /api/v1/employees` takes an optional `teamId`; adding a pending employee again moves them to that team.
@@ -195,7 +200,7 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
 - Its limits (`Gateway:RateLimits`), in order:
   - a token bucket per client address (IPv4, or IPv6 /64; 600 tokens refilling 10 a second);
   - 50 requests in flight per address and 1,000 in all;
-  - a 30 s timeout per request (504 `gateway-timeout`; YARP's own cancellation is handed to the timeout middleware), and uploads of at least 1 KB a second;
+  - a 30 s timeout per request, 5 minutes on the employee import route (504 `gateway-timeout`; YARP's own cancellation is handed to the timeout middleware), and uploads of at least 1 KB a second;
   - request bodies of at most 1 MB (413 `request-too-large`): by their `Content-Length` before proxying, and for chunked bodies by Kestrel while streaming, its error turned into the same answer; gRPC is refused (415).
 
   The per-user and per-company clock limits and the sign-in limit stay in the API, because only the API can read the session. The gateway's own `/health` and `/alive` endpoints are exempt from limits (`DisableRateLimiting` in service defaults); any other path, `/health/x` included, is limited and forwarded.

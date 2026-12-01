@@ -19,6 +19,10 @@ public static class GatewayRegistration
     private const string DefaultApiAddress = "https+http://api";
     private const string ApiRoute = "api";
     private const string ApiCluster = "api";
+    private const string ImportRoute = "api-import";
+    private const string ImportCluster = "api-import";
+    private const string ImportPath = "/api/{version}/employees/import";
+    private const string ImportTimeoutPolicy = "gateway-import";
     private const string EveryRequest = "all";
     private const string GrpcContent = "application/grpc";
     private const string TimeoutPolicy = "gateway";
@@ -39,12 +43,11 @@ public static class GatewayRegistration
             kestrel.Limits.MinRequestBodyDataRate = new MinDataRate(options.Value.MinRequestBodyBytesPerSecond, UploadGracePeriod);
         });
         builder.Services.AddProblemDetails();
-        builder.Services.AddRequestTimeouts(options => options.AddPolicy(TimeoutPolicy, new RequestTimeoutPolicy
+        builder.Services.AddRequestTimeouts(options =>
         {
-            Timeout = limits.RequestTimeout,
-            TimeoutStatusCode = StatusCodes.Status504GatewayTimeout,
-            WriteTimeoutResponse = WriteTimeoutAsync,
-        }));
+            options.AddPolicy(TimeoutPolicy, TimeoutAfter(limits.RequestTimeout));
+            options.AddPolicy(ImportTimeoutPolicy, TimeoutAfter(limits.ImportRequestTimeout));
+        });
         builder.Services.AddTrustedForwarding(builder.Configuration, TrustedNetworksKey, builder.Environment.IsDevelopment());
         builder.Services.AddRateLimiter(options =>
         {
@@ -56,7 +59,12 @@ public static class GatewayRegistration
                 PartitionedRateLimiter.Create<HttpContext, string>(InFlight));
         });
         builder.Services.AddReverseProxy()
-            .LoadFromMemory([ApiRoutes()], [ApiDestination(builder.Configuration[ApiAddressKey] ?? DefaultApiAddress, limits.RequestTimeout)])
+            .LoadFromMemory(
+                [Route(ApiRoute, ApiCluster, "{**path}", TimeoutPolicy), Route(ImportRoute, ImportCluster, ImportPath, ImportTimeoutPolicy)],
+                [
+                    Cluster(ApiCluster, builder.Configuration[ApiAddressKey] ?? DefaultApiAddress, limits.RequestTimeout),
+                    Cluster(ImportCluster, builder.Configuration[ApiAddressKey] ?? DefaultApiAddress, limits.ImportRequestTimeout),
+                ])
             .AddTransforms(transforms => transforms.AddXForwarded(ForwardedTransformActions.Set))
             .AddServiceDiscoveryDestinationResolver();
         return builder;
@@ -81,17 +89,24 @@ public static class GatewayRegistration
         return app;
     }
 
-    private static RouteConfig ApiRoutes() => new()
+    private static RequestTimeoutPolicy TimeoutAfter(TimeSpan timeout) => new()
     {
-        RouteId = ApiRoute,
-        ClusterId = ApiCluster,
-        Match = new RouteMatch { Path = "{**path}" },
-        TimeoutPolicy = TimeoutPolicy,
+        Timeout = timeout,
+        TimeoutStatusCode = StatusCodes.Status504GatewayTimeout,
+        WriteTimeoutResponse = WriteTimeoutAsync,
     };
 
-    private static ClusterConfig ApiDestination(string address, TimeSpan timeout) => new()
+    private static RouteConfig Route(string id, string cluster, string path, string timeoutPolicy) => new()
     {
-        ClusterId = ApiCluster,
+        RouteId = id,
+        ClusterId = cluster,
+        Match = new RouteMatch { Path = path },
+        TimeoutPolicy = timeoutPolicy,
+    };
+
+    private static ClusterConfig Cluster(string id, string address, TimeSpan timeout) => new()
+    {
+        ClusterId = id,
         HttpRequest = new ForwarderRequestConfig { ActivityTimeout = timeout },
         Destinations = new Dictionary<string, DestinationConfig>(StringComparer.Ordinal) { [ApiCluster] = new() { Address = address } },
     };

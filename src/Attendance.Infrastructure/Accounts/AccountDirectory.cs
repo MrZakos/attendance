@@ -51,10 +51,10 @@ internal sealed class AccountDirectory(
     {
         ArgumentNullException.ThrowIfNull(names);
 
-        var wanted = names.Select(name => name.ToString()).Distinct(StringComparer.Ordinal).ToList();
+        var wanted = names.Select(name => users.NormalizeName(name.ToString())).Distinct(StringComparer.Ordinal).ToList();
         var employeeRole = AccountRoles.Ids[AccountRoles.Employee];
         var found = await db.Users.AsNoTracking()
-            .Where(user => wanted.Contains(user.UserName!))
+            .Where(user => wanted.Contains(user.NormalizedUserName!))
             .Select(user => new
             {
                 user.Id,

@@ -18,7 +18,7 @@ public sealed class EmployeeImportTests(AppHostFixture fixture)
         var cancellationToken = TestContext.Current.CancellationToken;
         var company = await People.CompanyWithAdminAsync(fixture, cancellationToken);
         var (kitchen, _) = await Teams.CreateAsync(company, "Kitchen", cancellationToken);
-        const string File = "﻿personnelNumber;displayName;localName;team\r\nP-1;Anna Meier;anna;kitchen\r\nP-2;\"Huber; Ben\";ben;\r\n";
+        const string File = "\uFEFFpersonnelNumber;displayName;localName;team\r\nP-1;Anna Meier;anna;kitchen\r\nP-2;\"Huber; Ben\";ben;\r\n";
 
         var first = await ImportedAsync(company, File, cancellationToken);
         var again = await ImportedAsync(company, File, cancellationToken);
@@ -40,14 +40,19 @@ public sealed class EmployeeImportTests(AppHostFixture fixture)
         var cancellationToken = TestContext.Current.CancellationToken;
         var company = await People.CompanyWithAdminAsync(fixture, cancellationToken);
 
-        using var response = await company.Admin.PostTextAsync(Import, "P-1,Anna,anna,Bakery\nP-2,Ben,ben,Garden\n,Cara,cara\n", Csv, cancellationToken);
+        using var response = await company.Admin.PostTextAsync(
+            Import,
+            "personnelNumber,displayName,localName,team\nP-1,Anna,anna,Bakery\nP-2,Ben,ben,Garden\n,Cara,cara\nP-4,Dora,admin\n",
+            Csv,
+            cancellationToken);
 
         var body = await response.Content.ReadAsStringAsync(cancellationToken);
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest, body);
         var problem = JsonSerializer.Deserialize<JsonElement>(body);
         problem.GetProperty("code").GetString().ShouldBe("import-rejected");
         problem.GetProperty("unknownTeams").EnumerateArray().Select(team => team.GetString()).ShouldBe(["Bakery", "Garden"]);
-        problem.GetProperty("errors").GetProperty("line 3: personnelNumber")[0].GetString().ShouldBe("required");
+        problem.GetProperty("errors").GetProperty("line 4: personnelNumber")[0].GetString().ShouldBe("required");
+        problem.GetProperty("errors").GetProperty("line 5: localName")[0].GetString().ShouldBe("taken");
         (await Employees.ReadAsync(company, Employees.Path, cancellationToken)).GetProperty("items").GetArrayLength().ShouldBe(0);
     }
 
@@ -63,6 +68,12 @@ public sealed class EmployeeImportTests(AppHostFixture fixture)
             (await BrowserClient.ProblemCodeAsync(json, cancellationToken)).ShouldBe("unsupported-media-type");
         }
 
+        using (var notUtf8 = await company.Admin.PostContentAsync(Import, Bytes([0x70, 0xFF, 0xFE, 0x0A]), cancellationToken))
+        {
+            notUtf8.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+            (await BrowserClient.ProblemCodeAsync(notUtf8, cancellationToken)).ShouldBe("csv-not-utf8");
+        }
+
         using var large = await company.Admin.PostTextAsync(Import, new string('x', 1024 * 1024 + 1), Csv, cancellationToken);
         large.StatusCode.ShouldBe(HttpStatusCode.RequestEntityTooLarge);
     }
@@ -72,7 +83,7 @@ public sealed class EmployeeImportTests(AppHostFixture fixture)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         var company = await People.CompanyWithAdminAsync(fixture, cancellationToken);
-        var file = new StringBuilder();
+        var file = new StringBuilder("personnelNumber,displayName,localName\n");
         for (var number = 1; number <= 500; number++)
         {
             file.Append(CultureInfo.InvariantCulture, $"F-{number},Person {number},person{number}\n");
@@ -95,6 +106,13 @@ public sealed class EmployeeImportTests(AppHostFixture fixture)
         response.StatusCode.ShouldBe(HttpStatusCode.OK, body);
         response.Headers.CacheControl!.NoStore.ShouldBeTrue();
         return [.. JsonSerializer.Deserialize<JsonElement>(body).GetProperty("rows").EnumerateArray()];
+    }
+
+    private static ByteArrayContent Bytes(byte[] bytes)
+    {
+        var content = new ByteArrayContent(bytes);
+        content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(Csv);
+        return content;
     }
 
     private static string?[] Outcomes(JsonElement[] rows) => [.. rows.Select(row => row.GetProperty("result").GetString())];
