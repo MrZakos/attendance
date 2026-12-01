@@ -30,6 +30,8 @@ public sealed partial class DemoAccounts(
     ILogger<DemoAccounts> logger)
 {
     private const int MostAttempts = 3;
+    private const string CompanyCreated = "company.created";
+    private const string CompanyEntityPrefix = "Company/";
     private static readonly string Actor = AuditActors.System("demo-accounts");
     private static readonly TenantId Company = DemoCredentials.CompanyId;
     private readonly ILogger<DemoAccounts> _logger = logger;
@@ -52,6 +54,7 @@ public sealed partial class DemoAccounts(
     public async Task RetireAsync(CancellationToken cancellationToken)
     {
         var retired = new List<string>();
+        await SuspendVisitorCompaniesAsync(retired, cancellationToken);
         if (await SetOperatorActiveAsync(active: false, cancellationToken))
         {
             retired.Add(DemoCredentials.Operator.SignInName);
@@ -71,7 +74,7 @@ public sealed partial class DemoAccounts(
                 }
             }
 
-            if (record.Company.IsActive && await ChangeCompanyAsync(tenant => tenant.Suspend(), "demo.company-suspended", cancellationToken))
+            if (record.Company.IsActive && await ChangeCompanyAsync(Company, tenant => tenant.Suspend(), "demo.company-suspended", cancellationToken))
             {
                 retired.Add(DemoCredentials.CompanyCode);
             }
@@ -103,6 +106,7 @@ public sealed partial class DemoAccounts(
         if (!record.Company.IsActive || record.Company.Settings != TenantSettings.Default)
         {
             await ChangeCompanyAsync(
+                Company,
                 tenant =>
                 {
                     tenant.Resume();
@@ -113,19 +117,55 @@ public sealed partial class DemoAccounts(
         }
     }
 
-    private async Task<bool> ChangeCompanyAsync(Action<Tenant> change, string action, CancellationToken cancellationToken)
+    private async Task SuspendVisitorCompaniesAsync(List<string> retired, CancellationToken cancellationToken)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AccountsDbContext>();
+        var name = DemoCredentials.Operator.SignInName;
+        var demoOperator = await db.Users
+            .Where(user => user.UserName == name && user.TenantId == null)
+            .Select(user => (Guid?)user.Id)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (demoOperator is not { } id)
+        {
+            return;
+        }
+
+        var actor = AuditActors.Operator(new UserId(id));
+        var created = await db.PlatformAuditEvents
+            .Where(entry => entry.Actor == actor && entry.Action == CompanyCreated)
+            .Select(entry => entry.Entity)
+            .ToListAsync(cancellationToken);
+        foreach (var entity in created.Distinct(StringComparer.Ordinal))
+        {
+            if (!entity.StartsWith(CompanyEntityPrefix, StringComparison.Ordinal)
+                || !Guid.TryParseExact(entity[CompanyEntityPrefix.Length..], "N", out var value)
+                || new TenantId(value) == Company
+                || await companies.FindAsync(new TenantId(value), cancellationToken) is not { Company.IsActive: true } visitor)
+            {
+                continue;
+            }
+
+            if (await ChangeCompanyAsync(visitor.Company.Id, tenant => tenant.Suspend(), "demo.visitor-company-suspended", cancellationToken))
+            {
+                retired.Add(visitor.Company.Code);
+            }
+        }
+    }
+
+    private async Task<bool> ChangeCompanyAsync(TenantId company, Action<Tenant> change, string action, CancellationToken cancellationToken)
     {
         for (var attempt = 1; attempt <= MostAttempts; attempt++)
         {
-            var record = await companies.FindAsync(Company, cancellationToken)
-                ?? throw new InvalidOperationException("The demo company disappeared.");
+            var record = await companies.FindAsync(company, cancellationToken)
+                ?? throw new InvalidOperationException("A company disappeared while the demo changed it.");
             var result = await companies.ChangeAsync(
-                Company,
+                company,
                 record.Version,
                 tenant =>
                 {
                     change(tenant);
-                    return Entry(action, AuditActors.Company(Company), new { Status = tenant.Status.ToString() });
+                    return Entry(action, AuditActors.Company(company), new { Status = tenant.Status.ToString() });
                 },
                 cancellationToken);
             if (result is CompanyChangeSaved)
@@ -134,7 +174,7 @@ public sealed partial class DemoAccounts(
             }
         }
 
-        throw new InvalidOperationException("The demo company kept changing while it was repaired.");
+        throw new InvalidOperationException("A company kept changing while the demo changed it.");
     }
 
     private async Task EnsureTeamAsync(CancellationToken cancellationToken)
@@ -360,7 +400,7 @@ public sealed partial class DemoAccounts(
         }
 
         var keyMatches = user.TwoFactorEnabled && string.Equals(await account.Users.GetAuthenticatorKeyAsync(user), key, StringComparison.Ordinal);
-        if (keyMatches && extras == 0)
+        if (keyMatches && extras == 0 && !repaired.Contains("extra-factors", StringComparer.Ordinal))
         {
             return true;
         }

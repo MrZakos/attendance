@@ -37,7 +37,7 @@ The system is presented as a demo proof of concept, so `aspire run` and every de
 - **Signing in**: `POST /auth/sign-in` with the sign-in name and password, then `POST /auth/sign-in/authenticator` with the app's current code (not for the employee).
 - **One person per account at a time**: each code works once, so two people signing in as the same account close together refuse each other's codes for up to about a minute, and failed codes count towards the 15-minute lockout.
 - **Anyone who can read this README can sign in to a deployment while the demo is on**, also as a platform operator. That operator can create, suspend and resume any company, and invite an admin into any company whose own admin has not activated yet. Visitors can change or break the demo; running the migrations job again, or `aspire run` locally, puts the four accounts, Demo AG and its team back, and removes passkeys and recovery codes visitors added to them.
-- **Real customers start on a fresh database with the demo off**: deploy them with the AppHost parameter `demo-accounts` set to `false`, and never switch the demo on where real companies live. Setting `false` on a demo deployment deactivates the four accounts, ends their sessions and suspends Demo AG on the next migrations run, but it cannot undo what visitors did with them: companies they created, admins they invited, and the people those admins added. The real operator, `operator@platform`, is never a demo account. Setting it back to `true` restores the four.
+- **Real customers start on a fresh database with the demo off**: deploy them with the AppHost parameter `demo-accounts` set to `false`, and never switch the demo on where real companies live. Setting `false` on a demo deployment deactivates the four accounts, ends their sessions, and suspends Demo AG and every company the demo operator created, on the next migrations run. Admins it invited into other companies are out of its reach. The real operator, `operator@platform`, is never a demo account. Setting it back to `true` restores the four.
 
 ## Run locally
 
@@ -120,7 +120,7 @@ The system is **not ready for paying customers yet**. The core protections are b
 
 | Area | What is missing | Phase |
 | --- | --- | --- |
-| Demo accounts | Start real customers on a fresh database with `demo-accounts` set to `false`. While the demo runs its credentials are public, also for a platform operator, and switching it off does not undo what visitors created | Before real customers |
+| Demo accounts | Start real customers on a fresh database with `demo-accounts` set to `false`. While the demo runs its credentials are public, also for a platform operator, and switching it off cannot reach admins that operator invited into other companies | Before real customers |
 | Features | CSV import (5c-4); manual shifts, corrections and manager views (5d); the missing clock-out sweep, idempotency cleanup, worker login and audit query (5e) | 5 |
 | Payroll hand-off | Month lock and reopen, CSV and XLSX export, retention purge, one-person data export | 6 |
 | User interface | React app in German and English, installable on phones | 7 |

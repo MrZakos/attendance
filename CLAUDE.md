@@ -160,8 +160,8 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
   - the documented key with two-step sign-in on, and no passkeys or recovery codes; the employee has no second factor;
   - both employees are active in the team; the manager manages it, and the employee manages nothing.
 
-  A run with nothing to repair writes nothing. Audits use the actor `system:demo-accounts`. A failure of the demo step is logged and does not fail the migrations run; the next run repairs.
-- `demo-accounts=false` makes the job run `RetireAsync`: the four accounts are deactivated (sessions deleted) and Demo AG suspended. It cannot undo what visitors did with the demo operator (companies, invited admins, their people), so real customers start on a fresh database with the demo off, and the demo never runs where real companies live.
+  A run with nothing to repair writes nothing. Audits use the actor `system:demo-accounts`. A failed repair is logged and does not fail the migrations run; the next run tries again. A failed switch-off fails the run.
+- `demo-accounts=false` makes the job run `RetireAsync`: the four accounts are deactivated (sessions deleted), and Demo AG and every company whose `company.created` platform audit names the demo operator are suspended. Admins it invited into other companies stay out of reach, so real customers start on a fresh database with the demo off, and the demo never runs where real companies live.
 - `OperatorBootstrapper` ignores `demo@platform`, and the configured operator may not use that name.
 - The values live in `DemoCredentials`, the README and `.gitleaks.toml` (an exact allowlist); `DemoAccountTests` checks that the three agree.
 - Phase 9: set `demo-accounts` per environment. Once authenticator keys are stored protected, the migrator needs the API's data-protection setup to write the demo keys.

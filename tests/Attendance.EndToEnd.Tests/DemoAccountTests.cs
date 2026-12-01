@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using Attendance.Domain.Employees;
+using Attendance.Domain.Tenants;
 using Attendance.Infrastructure;
 using Attendance.Infrastructure.Accounts;
 using Attendance.Infrastructure.Demo;
@@ -20,10 +21,13 @@ public sealed class DemoAccountTests(AppHostFixture fixture)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         await TheDocsListEveryValueAsync(cancellationToken);
+        (await CountAsync(
+            $"SELECT (SELECT COUNT(*) FROM [AuditEvents] WHERE [Actor] = N'{Actor}' AND [Action] = N'demo.account-restored') + (SELECT COUNT(*) FROM [PlatformAuditEvents] WHERE [Actor] = N'{Actor}' AND [Action] = N'demo.account-restored');",
+            cancellationToken)).ShouldBe(DemoCredentials.All.Count);
         await using var services = DemoServices();
         var demo = services.GetRequiredService<DemoAccounts>();
 
-        var (resetCode, passkey) = await BreakAsVisitorsWouldAsync(cancellationToken);
+        var (resetCode, passkey, visitorCompany) = await BreakAsVisitorsWouldAsync(cancellationToken);
         using (passkey)
         {
             await demo.EnsureAsync(cancellationToken);
@@ -45,8 +49,10 @@ public sealed class DemoAccountTests(AppHostFixture fixture)
             }
 
             (await CountAsync($"SELECT COUNT(*) FROM [AuthSessions] s JOIN [AspNetUsers] u ON u.[Id] = s.[UserId] WHERE u.[UserName] IN {DemoNames};", cancellationToken)).ShouldBe(0);
+            (await StatusOfAsync(visitorCompany, cancellationToken)).ShouldBe(TenantStatus.Suspended);
             await ShouldAnswerAsync(signedIn[1], HttpStatusCode.Unauthorized, cancellationToken);
             await demo.EnsureAsync(cancellationToken);
+            (await StatusOfAsync(visitorCompany, cancellationToken)).ShouldBe(TenantStatus.Suspended);
             foreach (var browser in signedIn.Concat(await SignInAllAsync(cancellationToken)))
             {
                 browser.Dispose();
@@ -54,7 +60,7 @@ public sealed class DemoAccountTests(AppHostFixture fixture)
         }
     }
 
-    private async Task<(string ResetCode, SoftwarePasskey Passkey)> BreakAsVisitorsWouldAsync(CancellationToken cancellationToken)
+    private async Task<(string ResetCode, SoftwarePasskey Passkey, Guid VisitorCompany)> BreakAsVisitorsWouldAsync(CancellationToken cancellationToken)
     {
         var signedIn = await SignInAllAsync(cancellationToken);
         var (platform, admin, employee) = (signedIn[0], signedIn[1], signedIn[3]);
@@ -79,6 +85,7 @@ public sealed class DemoAccountTests(AppHostFixture fixture)
                 ifMatch: settings.Headers.ETag!.Tag));
         }
 
+        var (visitorCompany, _) = await People.NewCompanyAsync(platform, cancellationToken);
         var passkey = new SoftwarePasskey();
         await platform.AddPasskeyAsync(passkey, cancellationToken);
         await AnsweredAsync(platform.PostAsync("/auth/mfa/recovery-codes", null, cancellationToken));
@@ -105,8 +112,14 @@ public sealed class DemoAccountTests(AppHostFixture fixture)
             browser.Dispose();
         }
 
-        return (resetCode, passkey);
+        return (resetCode, passkey, visitorCompany);
     }
+
+    private async Task<TenantStatus> StatusOfAsync(Guid company, CancellationToken cancellationToken) =>
+        (TenantStatus)(byte)(await fixture.QueryAsync(
+            "SELECT [Status] FROM [Tenants] WHERE [Id] = @company;",
+            cancellationToken,
+            new SqlParameter("@company", company))).ShouldHaveSingleItem()[0];
 
     private async Task TheDemoIsBackAsync(string resetCode, SoftwarePasskey passkey, CancellationToken cancellationToken)
     {
