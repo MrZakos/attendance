@@ -17,7 +17,7 @@ partial class AttendanceDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261130213627_SerialPlans";
+    public override string LastMigrationId => "20261201082933_ReadCommittedSnapshot";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -271,6 +271,12 @@ partial class AttendanceDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("Id")
                     .HasColumnType("uniqueidentifier");
 
+                b.Property<string>("Code")
+                    .IsRequired()
+                    .HasMaxLength(30)
+                    .IsUnicode(false)
+                    .HasColumnType("varchar(30)");
+
                 b.Property<string>("Name")
                     .IsRequired()
                     .HasMaxLength(200)
@@ -298,6 +304,10 @@ partial class AttendanceDbContextModelSnapshot : ModelSnapshot
                             .HasColumnType("bigint")
                             .HasColumnName("MissingClockOutLimitTicks");
 
+                        b1.Property<bool>("RequireEmployeeMfa")
+                            .HasColumnType("bit")
+                            .HasColumnName("RequireEmployeeMfa");
+
                         b1.Property<int>("RetentionYears")
                             .HasColumnType("int")
                             .HasColumnName("RetentionYears");
@@ -305,8 +315,14 @@ partial class AttendanceDbContextModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id");
 
+                b.HasIndex("Code")
+                    .IsUnique()
+                    .HasDatabaseName("UX_Tenants_Code");
+
                 b.ToTable("Tenants", t =>
                     {
+                        t.HasCheckConstraint("CK_Tenants_Code", "LEN([Code]) >= 2 AND LEFT([Code], 1) <> '-' AND [Code] COLLATE Latin1_General_BIN2 NOT LIKE '%[^a-z0-9-]%' AND [Code] <> 'platform'");
+
                         t.HasCheckConstraint("CK_Tenants_Id", "[Id] <> '00000000-0000-0000-0000-000000000000'");
 
                         t.HasCheckConstraint("CK_Tenants_MissingClockOutLimit", "[MissingClockOutLimitTicks] > 0");

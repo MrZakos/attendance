@@ -1,5 +1,4 @@
-using Attendance.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
+using Attendance.Infrastructure;
 
 namespace Attendance.MigrationService;
 
@@ -12,14 +11,16 @@ internal static class MigrationRegistration
         var connectionString = configuration.GetConnectionString(AdminConnectionName)
             ?? throw new InvalidOperationException($"ConnectionStrings:{AdminConnectionName} is missing.");
 
-        services.AddDbContext<AttendanceDbContext>(options => options.UseAttendanceSqlServer(connectionString));
+        services.AddInfrastructure(connectionString);
         services.AddOptions<ApiLoginOptions>()
             .Bind(configuration.GetSection(ApiLoginOptions.SectionName))
             .Validate(
                 options => string.IsNullOrEmpty(options.Password) || !string.IsNullOrWhiteSpace(options.Name),
                 $"{ApiLoginOptions.SectionName}:Name is required when a password is set.")
             .ValidateOnStart();
+        services.AddOptions<OperatorOptions>().Bind(configuration.GetSection(OperatorOptions.SectionName));
         services.AddScoped<ApiLoginBootstrapper>();
+        services.AddScoped<OperatorBootstrapper>();
         services.AddScoped<DatabaseMigrator>();
 
         return services;

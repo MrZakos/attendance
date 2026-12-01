@@ -8,7 +8,7 @@ STRIDE review of the agreed design (specification sections 3 to 5), made in Phas
 - Employee accounts and their roles.
 - The boundary between companies.
 - The audit log.
-- Secrets: SQL credentials and the Redis connection string.
+- Secrets: SQL credentials, the Redis connection string, the data protection key ring, authenticator keys and the operator activation code.
 
 ## Trust boundaries
 
@@ -23,16 +23,26 @@ STRIDE review of the agreed design (specification sections 3 to 5), made in Phas
 | STRIDE | Threat | Mitigation | Phase |
 | --- | --- | --- | --- |
 | Spoofing | An employee clocks in for a colleague | Personal accounts only; MFA for managers and admins; session cookie bound to the person | P3 |
+| Spoofing | Password guessing or credential stuffing | Lockout after 5 failures for 15 minutes; failed second steps count, and a correct password does not reset them; 60 anonymous sign-in calls a minute per IPv4 address or IPv6 /64; 12 to 128 characters, none of the 10,000 most common passwords; PBKDF2 with 210,000 iterations | P3, P8 |
+| Spoofing | Session fixation or a stolen cookie | Sessions on the server; sign-out kills a copied cookie at once; every sign-in and every first enrolment issue a new session key and end the old one; HttpOnly, SameSite=Strict, `__Host-` and Secure outside Development; 12 hours idle, 7 days at most | P3 |
+| Spoofing | Getting past the second factor | MFA is the default policy; a password-only session may only enrol a first factor within 10 minutes; a TOTP step works once and only if saving it succeeds; recovery codes stored with a salted PBKDF2 hash, each works once; sensitive changes need a fresh two-step sign-in | P3 |
+| Spoofing | Cross-site request forgery | Antiforgery header on every POST, PUT, PATCH and DELETE, including JSON calls; SameSite=Strict cookies | P3 |
+| Information disclosure | Finding out which accounts exist | Unknown name, wrong password and locked account give the same answer after the same hashing work; activation answers the same for every failure. Residual: a known account costs one more database write, so response times differ slightly. Accepted at ASVS level 2 | P3 |
+| Elevation of privilege | The operator keeps a hidden admin account in a customer's company | One admin invitation pending per company, none once an admin is activated, and a new invitation cancels the pending one; invitations and activations take the same company lock; operator actions are audited on the platform and in the company | P3 |
+| Elevation of privilege | A bug moves an account to another company | `AspNetUsers.TenantId` is left out of updates and the app role is denied UPDATE on it | P3 |
 | Spoofing | A forged or stale time-source answer | HTTPS only; zone, IANA offset and local-against-UTC checks; cached answers rejected; 2-minute window against the server clock; a second, independent provider (time.now, then time.foo) | P1 |
 | Tampering | An employee sends their own clock time | The clock API accepts no time from the client | P4 |
 | Tampering | A manager rewrites history | Corrections need a reason and keep the original; clock events are insert-only for the app's database user | P2, P5 |
 | Tampering | A record changes after payroll | Month lock; reopening needs an admin and a reason | P6 |
-| Repudiation | "I never changed that" | Append-only audit log with actor, time and correlation id | P5 |
+| Repudiation | "I never changed that" | Append-only audit log with actor, time and correlation id; a company change commits with its audit event; sign-ins, failures with their lockout state, activations and enrolments are audited, and attempts on unknown accounts are logged | P3, P5 |
 | Information disclosure | Company A reads company B's data | Company taken from the session only; EF Core filter plus SQL Server row-level security on every company table and on the companies table, its session value set read-only on every connection open, no silent reconnects and serial plans (`MAXDOP` 1); 404 for foreign ids; cross-company tests on every endpoint | P2 |
 | Tampering | The API's database user changes the schema or the evidence | The API connects as `attendance_api`: no schema rights, insert-only on clock and audit events; only the migrator connects as owner | P2 |
 | Information disclosure | Secrets leak through the repository or logs | User secrets and deployment secrets only; gitleaks in CI; logs carry ids, not names | P0 |
+| Information disclosure | A database copy is enough to forge sessions or read authenticator keys | The data protection key ring sits in the same database today. Key Vault wraps it, and authenticator keys are then stored protected | P9 |
 | Information disclosure | Redis traffic read in transit | Redis holds lock keys only, no personal data; the connection has no TLS today, so its password can be read on the path; rotate it and enable TLS or replace the instance before go-live | P0 (checked), P9 |
 | Denial of service | A time source is down, slow or rate-limiting | Two providers, 1.5 s timeouts, provider health that rests a failing or rate-limited provider and still asks it last; refuse with a retry message | P1 |
 | Denial of service | One company floods the API | Rate limits per user and per company | P4 |
+| Denial of service | Someone keeps an account locked out | Lockout lasts 15 minutes; the operator's sign-in name is not the default in production | P9 |
+| Denial of service | An office behind one address hits the sign-in limit | 60 a minute per address by default, configurable; load-tested for the morning rush | P8 |
 | Elevation of privilege | An employee calls manager or admin endpoints | Role policies at the endpoint and resource checks in the handler; operator endpoints in their own group | P3 |
 | Elevation of privilege | SQL injection | EF Core parameterised queries; least-privilege database users | P2 |

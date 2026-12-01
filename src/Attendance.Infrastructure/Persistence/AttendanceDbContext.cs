@@ -12,6 +12,7 @@ namespace Attendance.Infrastructure.Persistence;
 public sealed class AttendanceDbContext(DbContextOptions<AttendanceDbContext> options) : DbContext(options)
 {
     public const string TenantFilter = "Tenant";
+    private const string AccountsNamespace = "Attendance.Infrastructure.Accounts";
 
     public TenantId TenantId { get; internal set; }
 
@@ -42,7 +43,9 @@ public sealed class AttendanceDbContext(DbContextOptions<AttendanceDbContext> op
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        modelBuilder.ApplyConfigurationsFromAssembly(typeof(AttendanceDbContext).Assembly);
+        modelBuilder.ApplyConfigurationsFromAssembly(
+            typeof(AttendanceDbContext).Assembly,
+            type => type.Namespace?.StartsWith(AccountsNamespace, StringComparison.Ordinal) != true);
 
         modelBuilder.Entity<Tenant>().HasQueryFilter(TenantFilter, tenant => tenant.Id == TenantId);
         modelBuilder.Entity<Employee>().HasQueryFilter(TenantFilter, employee => employee.TenantId == TenantId);

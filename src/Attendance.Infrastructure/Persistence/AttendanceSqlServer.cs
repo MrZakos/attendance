@@ -10,7 +10,7 @@ public static class AttendanceSqlServer
     private const int MaxRetryCount = 3;
     private static readonly TimeSpan MaxRetryDelay = TimeSpan.FromSeconds(5);
 
-    public static TBuilder UseAttendanceSqlServer<TBuilder>(this TBuilder options, string connectionString)
+    public static TBuilder UseAttendanceSqlServer<TBuilder>(this TBuilder options, string connectionString, string? migrationsHistoryTable = null)
         where TBuilder : DbContextOptionsBuilder
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -20,9 +20,16 @@ public static class AttendanceSqlServer
             ConnectRetryCount = 0,
             CurrentLanguage = MessageLanguage,
         };
-        options.UseSqlServer(connection.ConnectionString, sqlServer => sqlServer
-            .UseCompatibilityLevel(CompatibilityLevel)
-            .ExecutionStrategy(dependencies => new AttendanceExecutionStrategy(dependencies, MaxRetryCount, MaxRetryDelay)));
+        options.UseSqlServer(connection.ConnectionString, sqlServer =>
+        {
+            sqlServer
+                .UseCompatibilityLevel(CompatibilityLevel)
+                .ExecutionStrategy(dependencies => new AttendanceExecutionStrategy(dependencies, MaxRetryCount, MaxRetryDelay));
+            if (migrationsHistoryTable is not null)
+            {
+                sqlServer.MigrationsHistoryTable(migrationsHistoryTable);
+            }
+        });
         return options;
     }
 }

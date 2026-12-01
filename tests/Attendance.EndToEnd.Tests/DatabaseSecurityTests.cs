@@ -4,7 +4,42 @@ namespace Attendance.EndToEnd.Tests;
 
 public sealed class DatabaseSecurityTests(AppHostFixture fixture)
 {
-    private static readonly string[] TablesWithoutACompanyColumn = ["Tenants", "__EFMigrationsHistory"];
+    private static readonly string[] TablesWithoutACompanyColumn =
+    [
+        "Tenants",
+        "__EFMigrationsHistory",
+        "__AccountsMigrationsHistory",
+        "AspNetRoles",
+        "AspNetRoleClaims",
+        "AspNetUserClaims",
+        "AspNetUserLogins",
+        "AspNetUserRoles",
+        "AspNetUserTokens",
+        "AspNetUserPasskeys",
+        "ActivationCodes",
+        "AuthSessions",
+        "PlatformAuditEvents",
+        "DataProtectionKeys",
+    ];
+
+    private static readonly string[] GlobalTablesWithACompanyColumn = ["AspNetUsers"];
+
+    private static readonly Dictionary<string, string[]> AccountsGrants = new(StringComparer.Ordinal)
+    {
+        ["AspNetUsers"] = ["INSERT", "SELECT", "UPDATE"],
+        ["AspNetRoles"] = ["SELECT"],
+        ["AspNetUserRoles"] = ["DELETE", "INSERT", "SELECT"],
+        ["AspNetUserClaims"] = ["SELECT"],
+        ["AspNetRoleClaims"] = ["SELECT"],
+        ["AspNetUserLogins"] = ["SELECT"],
+        ["AspNetUserTokens"] = ["DELETE", "INSERT", "SELECT", "UPDATE"],
+        ["AspNetUserPasskeys"] = ["DELETE", "INSERT", "SELECT", "UPDATE"],
+        ["ActivationCodes"] = ["INSERT", "SELECT", "UPDATE"],
+        ["AuthSessions"] = ["DELETE", "INSERT", "SELECT", "UPDATE"],
+        ["PlatformAuditEvents"] = ["INSERT", "SELECT"],
+        ["DataProtectionKeys"] = ["INSERT", "SELECT"],
+        ["Tenants"] = ["INSERT", "SELECT", "UPDATE"],
+    };
 
     [Fact]
     public async Task EveryCompanyTableHasAFilterAndBothBlockPredicates()
@@ -31,8 +66,12 @@ public sealed class DatabaseSecurityTests(AppHostFixture fixture)
             """,
             cancellationToken);
 
-        tables.Count.ShouldBeGreaterThanOrEqualTo(5);
-        tables.ShouldAllBe(table => (int)table[1] == 1 && (int)table[2] == 1 && (int)table[3] == 1);
+        var companyTables = tables.Where(table => !GlobalTablesWithACompanyColumn.Contains((string)table[0], StringComparer.Ordinal)).ToList();
+        var globalTables = tables.Where(table => GlobalTablesWithACompanyColumn.Contains((string)table[0], StringComparer.Ordinal)).ToList();
+        companyTables.Count.ShouldBeGreaterThanOrEqualTo(5);
+        companyTables.ShouldAllBe(table => (int)table[1] == 1 && (int)table[2] == 1 && (int)table[3] == 1);
+        globalTables.Select(table => (string)table[0]).ShouldBe(GlobalTablesWithACompanyColumn);
+        globalTables.ShouldAllBe(table => (int)table[1] == 0 && (int)table[2] == 0 && (int)table[3] == 0);
     }
 
     [Fact]
@@ -57,14 +96,65 @@ public sealed class DatabaseSecurityTests(AppHostFixture fixture)
 
         var filters = await fixture.QueryAsync(
             """
-            SELECT p.[predicate_definition] FROM sys.security_predicates p
+            SELECT p.[predicate_type_desc] + ISNULL(N' ' + p.[operation_desc], N''), p.[predicate_definition] FROM sys.security_predicates p
                 JOIN sys.security_policies s ON s.[object_id] = p.[object_id]
-            WHERE p.[target_object_id] = OBJECT_ID(N'dbo.Tenants') AND s.[name] = N'TenantIsolation' AND s.[is_enabled] = 1
-                AND p.[predicate_type_desc] = N'FILTER';
+            WHERE p.[target_object_id] = OBJECT_ID(N'dbo.Tenants') AND s.[name] = N'TenantIsolation' AND s.[is_enabled] = 1;
             """,
             cancellationToken);
 
-        ((string)filters.ShouldHaveSingleItem()[0]).ShouldContain("[Id]");
+        filters.Select(row => (string)row[0]).ShouldBe(["FILTER", "BLOCK AFTER INSERT", "BLOCK AFTER UPDATE"], ignoreOrder: true);
+        filters.ShouldAllBe(row => ((string)row[1]).Contains("[Id]", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task ApiRoleHasExactlyThePlannedRightsOnGlobalTables()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+
+        var grants = await fixture.QueryAsync(
+            """
+            SELECT OBJECT_NAME(p.[major_id]), p.[permission_name] FROM sys.database_permissions p
+            WHERE p.[grantee_principal_id] = DATABASE_PRINCIPAL_ID(N'attendance_app') AND p.[class] = 1 AND p.[state] = 'G';
+            """,
+            cancellationToken);
+        var byTable = grants
+            .GroupBy(row => (string)row[0], StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.Select(row => (string)row[1]).Order(StringComparer.Ordinal).ToArray(), StringComparer.Ordinal);
+
+        foreach (var (table, expected) in AccountsGrants)
+        {
+            byTable.ShouldContainKey(table);
+            byTable[table].ShouldBe(expected, table);
+        }
+
+        byTable.ShouldNotContainKey("__AccountsMigrationsHistory");
+        byTable.ShouldNotContainKey("__EFMigrationsHistory");
+    }
+
+    [Fact]
+    public async Task ApiRoleCannotMoveAnAccountToAnotherCompany()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var connection = new SqlConnection(fixture.ApiConnectionString());
+        await connection.OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE [dbo].[AspNetUsers] SET [TenantId] = [TenantId] WHERE 1 = 0;";
+
+        var refused = await Should.ThrowAsync<SqlException>(() => command.ExecuteNonQueryAsync(cancellationToken));
+
+        refused.Number.ShouldBe(230);
+    }
+
+    [Fact]
+    public async Task ReadsUseRowVersionsAsOnAzureSql()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+
+        var snapshot = await fixture.QueryAsync(
+            "SELECT CAST([is_read_committed_snapshot_on] AS int) FROM sys.databases WHERE [database_id] = DB_ID();",
+            cancellationToken);
+
+        snapshot.ShouldHaveSingleItem()[0].ShouldBe(1);
     }
 
     [Fact]

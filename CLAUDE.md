@@ -31,6 +31,9 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
 - EF Core 11 names migration classes with their timestamp (`_20261130210213_InitialSchema`). Do not pass `--namespace` to `dotnet ef migrations add`: it moves the model snapshot into a stray folder.
 - The SQL Server container is 2022 (`2022-latest`), so the model pins compatibility level 160 (`AttendanceSqlServer`) and never uses the SQL Server 2025 `json` type.
 - On Linux, SqlClient reports a connection the server closed as error 0 with severity 20, which EF Core's transient list leaves out (Windows reports 10054). `AttendanceExecutionStrategy` therefore also retries severity 20 and above.
+- Identity's schema version 3 (with the passkeys table) comes from `IdentityOptions` in the context's application service provider. `AccountsDesignTimeDbContextFactory` supplies it; without it, `migrations add` silently drops `AspNetUserPasskeys`.
+- `UserStoreBase.RedeemCodeAsync` hands the remaining stored codes back through the virtual `ReplaceCodesAsync`. A store that hashes recovery codes must therefore override `RedeemCodeAsync` whole, as `AttendanceUserStore` does.
+- The cookie handler reuses the session key a request already carries when it signs in (aspnetcore issue 22135). `SessionStarter` therefore signs that session out and signs in through a fresh handler, so every sign-in gets a new key.
 
 ## Database
 
@@ -40,9 +43,43 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
 - Idempotency: a request that writes completes its claim with `StageCompletion`, so the completion commits in the same transaction as the writes; `CompleteWithoutChangesAsync` is only for outcomes that wrote nothing. A takeover happens inside one SQL statement and only for a stale claim of the same request or an expired key.
 - A new company table needs: `TenantId` first in its key, `RequireTenant()`, grants through `GrantToAppRole`, and the policy's three predicates (extend it with `ALTER SECURITY POLICY` in the same migration). `DatabaseSecurityTests` fails otherwise; global tables are listed there.
 - `ClockEvents` and `AuditEvents` are insert-only for the API. `MAXDOP` is 1, because SESSION_CONTEXT can give wrong results in parallel plans.
+- Reads use row versions (`READ_COMMITTED_SNAPSHOT`), as Azure SQL does by default. Under the container's default locking reads, two account transactions validating user names deadlocked on each other's rows.
 - Contexts come only from `TenantDbContextFactory` (pooled) or the scoped registration that uses it; never register `IDbContextFactory<AttendanceDbContext>`, because a pooled context would keep the previous company.
-- New migration: `dotnet tool run dotnet-ef migrations add <Name> --project src/Attendance.Infrastructure --startup-project src/Attendance.MigrationService --output-dir Persistence/Migrations`. Migrations are generated code; put hand-written SQL in helpers such as `SecurityMigrations`. A statement that cannot run in a transaction gets a migration of its own.
-- For Phase 9: Azure Container Apps does not honour `WaitForCompletion`, so migrations run as a job there; the predicate exempts the migrator only if its identity maps to `dbo`.
+- Two contexts. `AttendanceDbContext` holds the company tables. `AccountsDbContext` holds the global sign-in tables: Identity, `ActivationCodes`, `AuthSessions`, `PlatformAuditEvents` and `DataProtectionKeys`. These have no row-level security, because sign-in happens before the company is known. Its history table is `__AccountsMigrationsHistory`, and the migrator applies it after the attendance context. Links between the two contexts live only in accounts migrations.
+- New migration: `dotnet tool run dotnet-ef migrations add <Name> --context AttendanceDbContext --project src/Attendance.Infrastructure --startup-project src/Attendance.MigrationService --output-dir Persistence/Migrations`. For the accounts context, use `--context AccountsDbContext --output-dir Accounts/Migrations`. Migrations are generated code; put hand-written SQL in helpers such as `SecurityMigrations` and `AccountsMigrations`. A statement that cannot run in a transaction gets a migration of its own.
+- `AspNetUsers` is the one global table with a `TenantId`. `DatabaseSecurityTests` allow-lists it with no predicate and exactly the planned grants. The company of an account never changes: EF leaves `TenantId` out of updates, and the app role is denied UPDATE on that column.
+- Work on a company outside a company request goes through the Application ports `ICompanyRegistry` and `IAuditLog`, which use `TenantDbContextFactory.CreateFor(company)`.
+  - A company change and its company audit event commit in one `SaveChanges`; the platform audit event is written next.
+  - An admin invitation commits with its platform audit event.
+- Account changes inside one company serialise on the application lock `company-accounts:{id}` (`AccountLocks`). Admin invitations and activations both take it.
+- For Phase 9:
+  - Azure Container Apps does not honour `WaitForCompletion`, so migrations run as a job there. The predicate exempts the migrator only if its identity maps to `dbo`.
+  - Turn on forwarded headers behind the ingress, trusting only the ingress. Without them, `__Host-` cookies and antiforgery fail over the internal http hop, and every client shares one rate-limit partition.
+  - Wrap the data protection key ring with Key Vault, then store authenticator keys protected. Until then, a database copy holds everything needed to forge a session.
+  - Set a non-default `operator-sign-in-name`. Anyone who knows the name can keep the account locked out.
+
+## Sign-in and sessions
+
+- The sign-in name is `name@companycode`, for example `anna.meier@muster`. The company code `platform` is reserved for operators.
+- Cookies are HttpOnly and SameSite=Strict everywhere.
+  - Outside Development they use `__Host-` names and are always Secure.
+  - In Development, over http, the names drop the prefix. `AuthCookiesTests` pins the production settings.
+- Sessions live on the server (`SqlTicketStore`, table `AuthSessions`):
+  - they end after 12 hours idle, or 7 days after sign-in at most;
+  - sign-out deletes the row, so a copied cookie stops working at once;
+  - every sign-in, and enrolling a first factor, starts a new session key and ends the one the browser carried;
+  - a renewal for a different user or sign-in time deletes the row instead.
+- MFA is the default authorization policy, not a check per endpoint. `mfa_required` is set for Manager, CompanyAdmin and Operator, and for Employee when the company rule is on.
+  - A password-only session of such a user may only enrol a first factor, within 10 minutes of signing in.
+  - Replacing the authenticator or renewing recovery codes needs `amr=mfa` and a sign-in within the last 10 minutes.
+- Lockout comes after 5 failures and lasts 15 minutes. A correct password does not reset the count while a second step is pending.
+- TOTP accepts the current step plus or minus one, and never a step already used: the save of the last used step must succeed. Recovery codes are stored one by one with the password hasher, which uses PBKDF2 with a salt, and each works once.
+- Anonymous `/auth` POSTs are limited per IPv4 address or IPv6 /64: `Auth:SignInAttemptsPerMinute`, 60 by default.
+- Operator bootstrap:
+  - the AppHost parameter `operator-sign-in-name` (default `operator@platform`) names the account;
+  - the generated, persisted secret `operator-activation-code` is its code, which you read on the Aspire dashboard;
+  - the migrator creates the operator once, and issues a code only when the parameter value changes, so an expired code needs a new value.
+- An operator can have one admin invitation pending per company, and none once the company has an activated admin. A new invitation cancels the pending one: that account is deactivated and its codes are revoked.
 
 ## Time sources
 
