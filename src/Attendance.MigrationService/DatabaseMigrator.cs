@@ -1,6 +1,8 @@
 using Attendance.Infrastructure.Accounts;
+using Attendance.Infrastructure.Demo;
 using Attendance.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace Attendance.MigrationService;
 
@@ -9,6 +11,8 @@ internal sealed partial class DatabaseMigrator(
     IDbContextFactory<AccountsDbContext> accounts,
     ApiLoginBootstrapper apiLogin,
     OperatorBootstrapper operators,
+    DemoAccounts demo,
+    IOptions<DemoOptions> demoOptions,
     ILogger<DatabaseMigrator> logger)
 {
     private readonly ILogger<DatabaseMigrator> _logger = logger;
@@ -29,6 +33,15 @@ internal sealed partial class DatabaseMigrator(
 
             await apiLogin.EnsureAsync(cancellationToken);
             await operators.EnsureAsync(cancellationToken);
+            if (demoOptions.Value.Enabled)
+            {
+                await demo.EnsureAsync(cancellationToken);
+            }
+            else
+            {
+                await demo.RetireAsync(cancellationToken);
+            }
+
             return true;
         }
         catch (Exception exception) when (exception is not OperationCanceledException)

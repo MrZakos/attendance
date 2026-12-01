@@ -17,6 +17,28 @@ Not deployed yet. These links are filled in after the first deployment (Phase 9)
 | Production API (`/api/v1`) | _to be added after the first deployment_ |
 | Staging | _to be added after the first deployment_ |
 
+## Demo accounts
+
+The system is presented as a demo proof of concept, so `aspire run` and every deployment have one ready-made account per role (owner decision, 2026-12-01). The migrations job creates them, and on every run puts them back into the state below.
+
+| Role | Sign-in name | Password | Authenticator key |
+| --- | --- | --- | --- |
+| Platform operator | `demo@platform` | `Platform-Tour-2026` | `DEMOOPERATORDEMOOPERATORDEMOOPER` |
+| Company admin of Demo AG | `admin@demo` | `Company-Tour-2026` | `DEMOADMINDEMOADMINDEMOADMINDEMOA` |
+| Manager of "Demo team" | `manager@demo` | `Team-Tour-2026` | `DEMOMANAGERDEMOMANAGERDEMOMANAGE` |
+| Employee in "Demo team" | `employee@demo` | `Staff-Tour-2026` | none; the employee signs in with the password only |
+
+- **Authenticator app**: add each key once to an app such as Google Authenticator, Microsoft Authenticator or 1Password, by typing it or through its link:
+  - operator: `otpauth://totp/Attendance:demo%40platform?secret=DEMOOPERATORDEMOOPERATORDEMOOPER&issuer=Attendance&digits=6`
+  - admin: `otpauth://totp/Attendance:admin%40demo?secret=DEMOADMINDEMOADMINDEMOADMINDEMOA&issuer=Attendance&digits=6`
+  - manager: `otpauth://totp/Attendance:manager%40demo?secret=DEMOMANAGERDEMOMANAGERDEMOMANAGE&issuer=Attendance&digits=6`
+
+  The keys never change, so the app keeps working although the local database starts empty on every run.
+- **Signing in**: `POST /auth/sign-in` with the sign-in name and password, then `POST /auth/sign-in/authenticator` with the app's current code (not for the employee).
+- **One person per account at a time**: each code works once, so two people signing in as the same account within 30 seconds refuse each other's code, and failed codes count towards the 15-minute lockout.
+- **Anyone who can read this README can sign in to a deployment while the demo is on**, also as a platform operator, who can create, suspend and resume any company. Visitors can change or break the demo; running the migrations job again, or `aspire run` locally, puts the four accounts, Demo AG and its team back.
+- **Switch it off before real customers**: set the AppHost parameter `demo-accounts` to `false`. The next migrations run deactivates the four accounts, ends their sessions and suspends Demo AG. The real operator, `operator@platform`, is not affected. Setting it back to `true` restores them.
+
 ## Run locally
 
 1. **Install the prerequisites**:
@@ -39,12 +61,12 @@ Not deployed yet. These links are filled in after the first deployment (Phase 9)
    The first start pulls the container images and takes a few minutes. The terminal prints the link to the Aspire dashboard.
 
 3. **What starts**: the dashboard shows `sql`, `redis`, `migrations`, `api`, `gateway`, `worker`, `prometheus` and `grafana`.
-   - `migrations` applies the schema and prepares the API's own database login, then finishes. The API starts after it, and the gateway after the API.
+   - `migrations` applies the schema, prepares the API's own database login and the [demo accounts](#demo-accounts), then finishes. The API starts after it, and the gateway after the API.
    - Browsers and clients use the gateway, http://localhost:5080; the API itself is internal.
    - The API's health check, which includes the database, is at http://localhost:5180/health; the gateway's own `/health` on port 5080 checks only the gateway.
    - The Scalar page at http://localhost:5080/scalar lists the endpoints, and the published contract is [`docs/openapi/v1.json`](docs/openapi/v1.json).
 4. **Secrets**: the AppHost generates the SQL passwords, the operator's activation code (`operator-activation-code`) and Grafana's admin password (`grafana-admin-password`) as parameters. The dashboard shows them. Aspire keeps them in `%USERPROFILE%\.aspire\secrets\<UserSecretsId>\Development.json`, not in `dotnet user-secrets`.
-5. **Sign in as the first operator**: `migrations` creates it.
+5. **Sign in**: the [demo accounts](#demo-accounts) work at once. The real first operator is created by `migrations` too:
    1. Activate `operator@platform` with `POST /auth/activate` and the `operator-activation-code`.
    2. Sign in with `POST /auth/sign-in`, then enrol an authenticator app through `/auth/mfa/authenticator`, or a passkey through `/auth/passkeys`.
 
@@ -82,12 +104,13 @@ The system is **not ready for paying customers yet**. The core protections are b
 - **Accounts:** built-in ASP.NET Core Identity, server-side sessions, MFA with authenticator apps, passkeys and recovery codes, lockout, one-time activation codes, operator flows.
 - **Clocking:** two external Zurich time sources only, with validation, provider health, idempotency keys and correct DST handling. A forgotten clock-out is flagged at the person's next clock action.
 - **Management so far:** adding, listing, editing, deactivating and reactivating employees; password and authenticator resets; teams and managers.
+- **Demo:** one documented account per role, put back into its documented state by every migrations run, and switched off with one parameter.
 - **Audit:** an audit log for company changes, sign-ins and security events.
 - **Front door:** a YARP gateway as the only public endpoint, with rate limits per client address, limits on requests in flight, body size and time, and trusted forwarded headers.
 - **Observability:** health checks, OpenTelemetry to the Aspire dashboard, and a local Prometheus and Grafana dashboard.
 - **CI on every pull request:**
   - a build with analyzers and warnings as errors;
-  - about 450 tests, 141 of them end to end against real SQL Server and Redis;
+  - about 460 tests, 142 of them end to end against real SQL Server and Redis;
   - a secret scan.
 
   The live time-source contract tests are a separate workflow, scheduled nightly and runnable on demand.
@@ -97,6 +120,7 @@ The system is **not ready for paying customers yet**. The core protections are b
 
 | Area | What is missing | Phase |
 | --- | --- | --- |
+| Demo accounts | Switch `demo-accounts` off: while it is on, the README's credentials sign in, also as a platform operator | Before real customers |
 | Features | CSV import (5c-4); manual shifts, corrections and manager views (5d); the missing clock-out sweep, idempotency cleanup, worker login and audit query (5e) | 5 |
 | Payroll hand-off | Month lock and reopen, CSV and XLSX export, retention purge, one-person data export | 6 |
 | User interface | React app in German and English, installable on phones | 7 |
@@ -150,6 +174,7 @@ dotnet test -c Release
   - activation, sign-in, lockout, authenticator and recovery codes, sessions and sign-out, antiforgery, roles, operator actions and company settings, through a browser-like client;
   - passkeys, through a software authenticator: P-256, `none` attestation, CBOR;
   - adding, listing, editing, deactivating and reactivating employees;
+  - the demo accounts: the README's values sign in, the migrations job repairs what visitors break, a second run changes nothing, and switching off refuses all four;
   - password and authenticator resets: sessions, the old password, a lockout, a half-done two-step sign-in, passkeys, re-enrolment, and resets or factor changes from a session with an old security stamp;
   - teams and managers: a new manager having to enrol a second factor, a manager of two teams keeping the role, and a stray role removed at the next change;
   - another company's ids answering 404 for every id in the contract;
@@ -190,6 +215,7 @@ Phase 5, management, is in progress. Merged so far:
 - 5c-1: teams and managers;
 - 5c-2: employee list, edit, deactivation and reactivation;
 - 5c-3: password and authenticator resets;
+- the demo accounts;
 - a fix for a killed pooled connection.
 
 Next come 5c-4 (CSV import), 5d (corrections and manager views) and 5e (jobs and the audit query). The last step of Phase 5 turns this README into a welcome page with architecture diagrams. The phases and their gates are in section 7 of the specification.

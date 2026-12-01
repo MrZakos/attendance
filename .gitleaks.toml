@@ -1,0 +1,12 @@
+title = "Attendance secret scan"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Demo accounts published in the README on purpose (owner decision 2026-12-01); they stop working once demo-accounts is false"
+regexTarget = "secret"
+regexes = [
+  '''^(Platform-Tour-2026|Company-Tour-2026|Team-Tour-2026|Staff-Tour-2026)$''',
+  '''^(DEMOOPERATORDEMOOPERATORDEMOOPER|DEMOADMINDEMOADMINDEMOADMINDEMOA|DEMOMANAGERDEMOMANAGERDEMOMANAGE)$''',
+]
