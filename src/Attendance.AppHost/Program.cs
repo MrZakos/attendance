@@ -1,6 +1,7 @@
 const string DatabaseName = "attendance";
 const string ApiConnectionName = "attendance-api";
 const string ApiLoginName = "attendance_api";
+const string PrometheusSetting = "Observability__PrometheusOtlpEndpoint";
 
 var builder = DistributedApplication.CreateBuilder(args);
 
@@ -34,7 +35,7 @@ var api = builder.AddDotnetProject("api", "../Attendance.Api/Attendance.Api.cspr
     .WithHttpHealthCheck("/health")
     .DisableForwardedHeaders();
 
-builder.AddDotnetProject("gateway", "../Attendance.Gateway/Attendance.Gateway.csproj")
+var gateway = builder.AddDotnetProject("gateway", "../Attendance.Gateway/Attendance.Gateway.csproj")
     .WithReference(api)
     .WaitFor(api)
     .WithHttpHealthCheck("/health")
@@ -63,8 +64,46 @@ else
     api.WithReference(builder.AddConnectionString(ApiConnectionName));
 }
 
-builder.AddDotnetProject("worker", "../Attendance.Worker/Attendance.Worker.csproj")
+var worker = builder.AddDotnetProject("worker", "../Attendance.Worker/Attendance.Worker.csproj")
     .WithReference(redis)
     .WaitFor(redis);
+
+if (!builder.ExecutionContext.IsPublishMode)
+{
+    var prometheus = builder.AddContainer("prometheus", "prom/prometheus", "v3.16.0")
+        .WithBindMount("observability/prometheus", "/etc/prometheus", isReadOnly: true)
+        .WithArgs("--config.file=/etc/prometheus/prometheus.yml", "--web.enable-otlp-receiver", "--storage.tsdb.retention.time=7d")
+        .WithHttpEndpoint(targetPort: 9090, name: "http")
+        .WithHttpHealthCheck("/-/ready");
+    var metrics = ReferenceExpression.Create($"{prometheus.GetEndpoint("http")}/api/v1/otlp/v1/metrics");
+    api.WithEnvironment(PrometheusSetting, metrics);
+    gateway.WithEnvironment(PrometheusSetting, metrics);
+    worker.WithEnvironment(PrometheusSetting, metrics);
+
+    if (!string.Equals(builder.Configuration["Observability:Grafana"], "false", StringComparison.OrdinalIgnoreCase))
+    {
+        var grafanaPassword = builder.AddParameter(
+            "grafana-admin-password",
+            new GenerateParameterDefault { MinLength = 20, Special = false, MinLower = 1, MinUpper = 1, MinNumeric = 1 },
+            secret: true,
+            persist: true);
+        builder.AddContainer("grafana", "grafana/grafana", "13.3.1")
+            .WithBindMount("observability/grafana/provisioning/datasources", "/etc/grafana/provisioning/datasources", isReadOnly: true)
+            .WithBindMount("observability/grafana/provisioning/dashboards", "/etc/grafana/provisioning/dashboards", isReadOnly: true)
+            .WithBindMount("observability/grafana/dashboards", "/var/lib/grafana/dashboards", isReadOnly: true)
+            .WithEnvironment("PROMETHEUS_URL", prometheus.GetEndpoint("http"))
+            .WithEnvironment("GF_SECURITY_ADMIN_PASSWORD", grafanaPassword)
+            .WithEnvironment("GF_AUTH_ANONYMOUS_ENABLED", "true")
+            .WithEnvironment("GF_AUTH_ANONYMOUS_ORG_ROLE", "Viewer")
+            .WithEnvironment("GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH", "/var/lib/grafana/dashboards/attendance.json")
+            .WithEnvironment("GF_PLUGINS_PREINSTALL_DISABLED", "true")
+            .WithEnvironment("GF_ANALYTICS_REPORTING_ENABLED", "false")
+            .WithEnvironment("GF_ANALYTICS_CHECK_FOR_UPDATES", "false")
+            .WithEnvironment("GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES", "false")
+            .WithHttpEndpoint(targetPort: 3000, name: "http")
+            .WithHttpHealthCheck("/api/health")
+            .WaitFor(prometheus);
+    }
+}
 
 await builder.Build().RunAsync();

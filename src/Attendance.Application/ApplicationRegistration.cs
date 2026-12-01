@@ -26,6 +26,7 @@ public static class ApplicationRegistration
         services.AddQueryHandler<GetCompanySettingsQuery, CompanySettingsView?, GetCompanySettingsHandler>();
         services.AddCommandHandler<UpdateCompanySettingsCommand, UpdateSettingsResult, UpdateCompanySettingsHandler>();
         services.AddCommandHandler<AddEmployeeCommand, AddEmployeeResult, AddEmployeeHandler>();
+        services.AddSingleton<ClockMetrics>();
         services.AddScoped<ClockSteps>();
         services.AddCommandHandler<ClockInCommand, ClockOutcome, ClockInHandler>();
         services.AddCommandHandler<ClockOutCommand, ClockOutcome, ClockOutHandler>();

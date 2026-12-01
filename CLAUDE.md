@@ -126,6 +126,16 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
 - Every 429, from the gateway or the API, is the same problem (`rate-limited`, `Retry-After`), written by `RateLimitAnswers` in service defaults, which also holds `ClientAddress`.
 - Locally, Aspire's own proxy sits in front of each service, so the gateway sees one address for every client. The per-address tests therefore run in `tests/Attendance.Gateway.Tests` against a real Kestrel, with clients bound to 127.0.0.2 and 127.0.0.3. The end-to-end browser client reaches the API only through the gateway, whose limits the fixture raises; `HealthTests` alone reads the API's own health directly.
 
+## Metrics
+
+- `aspire run` (run mode only) adds Prometheus `v3.16.0` and Grafana `13.3.1` from `src/Attendance.AppHost/observability/`. Grafana shows the "Attendance core metrics" dashboard to anonymous viewers; the admin password is the generated secret parameter `grafana-admin-password`. Production monitoring is decided in Phase 9 (owner, 2026-12-01).
+- Metrics are pushed, not scraped. Service defaults export over OTLP per signal: everything to the Aspire dashboard, and metrics also to Prometheus's OTLP receiver when `Observability:PrometheusOtlpEndpoint` is set. The OpenTelemetry SDK refuses `UseOtlpExporter` next to a signal's own `AddOtlpExporter`, so every signal adds its own.
+- Meters: `Attendance.Clocking` (`attendance.clock.actions`, tags `action` and `outcome`: `recorded`, `replayed`, the problem code, `idempotency-key-required` from the endpoint, or `failed` when the request throws), `Attendance.TimeSources` (requests, round trip and skew per provider, with explicit buckets), plus ASP.NET Core, HttpClient and runtime metrics. Every clock answer carries its outcome, and `ClockSteps.CountAsync` records it exactly once, in a `finally`. Rate-limit refusals never reach the handler; they show through ASP.NET Core's limiter counter. Health endpoints are left out of HTTP metrics.
+- The Prometheus exporter sends no headers (the dashboard's API key stays with the dashboard) and pins cumulative temporality. Per-signal exporters ignore the `OTEL_EXPORTER_OTLP_{LOGS,METRICS,TRACES}_*` variables; only the general ones apply (a Phase 9 note).
+- Skew can be negative, so a histogram's `_sum` is no counter: the dashboard shows its median from the buckets. A counter series begins at its first event, which `rate()` cannot see; that is acceptable locally.
+- Prometheus names follow the OTLP translation: dots become underscores, seconds gain `_seconds`, counters gain `_total`, and `service.name` becomes the `job` label (`api`, `gateway`, `worker`).
+- The end-to-end fixture runs both (`Observability:Grafana=false` leaves Grafana out) and exports every second. `MetricsTests` checks that one clock-in raises the counter by exactly one, triggers a real rate-limit refusal and then requires data in every dashboard panel, and checks that Grafana's data source answers and the dashboard is provisioned.
+
 ## Clocking
 
 - `/api/v1/me`: `POST clock-in`, `POST clock-out`, `GET status`, `GET timesheet?from&to` (local dates, at most 31 days). A member may clock only with an active employee row in an active company; these 403s come before the key is claimed and are never stored.

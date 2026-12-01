@@ -20,12 +20,34 @@ public sealed class ClockSteps(
     IClockAnswers answers,
     IUnitOfWork unitOfWork,
     IIdGenerator ids,
-    TimeProvider time)
+    TimeProvider time,
+    ClockMetrics metrics)
 {
     private static readonly TimeSpan RetryShortly = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan RetryTimeSource = TimeSpan.FromSeconds(5);
 
     public IClockAnswers Answers => answers;
+
+    public async Task<ClockOutcome> CountAsync(string action, Func<Task<ClockOutcome>> decide)
+    {
+        ArgumentNullException.ThrowIfNull(decide);
+
+        var outcome = ClockCodes.Failed;
+        try
+        {
+            var decided = await decide();
+            outcome = decided switch
+            {
+                ClockAnswered answered => answered.Outcome,
+                ClockRejected rejected => rejected.Code,
+            };
+            return decided;
+        }
+        finally
+        {
+            metrics.Record(action, outcome);
+        }
+    }
 
     public static bool MayClock(
         [NotNullWhen(true)] ClockingState? state,
@@ -70,7 +92,7 @@ public sealed class ClockSteps(
         await idempotency.ClaimAsync(request, CancellationToken.None) switch
         {
             IdempotencyClaimed => null,
-            IdempotencyReplay replay => new ClockAnswered(replay.Response),
+            IdempotencyReplay replay => new ClockAnswered(replay.Response, ClockCodes.Replayed),
             IdempotencyInProgress => InProgress(),
             IdempotencyKeyReused => new ClockRejected(ClockCodes.Unprocessable, ClockCodes.IdempotencyKeyReused, "This Idempotency-Key was used for another action.", null),
         };
@@ -138,9 +160,9 @@ public sealed class ClockSteps(
 
     public ShiftId NewShiftId() => new(ids.NewId());
 
-    public async Task<ClockOutcome> AnswerAsync(IdempotencyRequest request, IdempotencyResponse answer) =>
+    public async Task<ClockOutcome> AnswerAsync(IdempotencyRequest request, IdempotencyResponse answer, string outcome) =>
         await idempotency.CompleteWithoutChangesAsync(request, answer, CancellationToken.None)
-            ? new ClockAnswered(answer)
+            ? new ClockAnswered(answer, outcome)
             : InProgress();
 
     public async Task<ClockOutcome> RejectAsync(IdempotencyRequest request, ClockRejected rejection)
@@ -154,14 +176,18 @@ public sealed class ClockSteps(
             ? null
             : await RejectAsync(request, ConcurrentChange());
 
-    public async Task<ClockOutcome> CommitAsync(IdempotencyRequest request, IdempotencyResponse answer, IdempotencyResponse? whenAnotherShiftIsOpen)
+    public async Task<ClockOutcome> CommitAsync(
+        IdempotencyRequest request,
+        IdempotencyResponse answer,
+        string outcome,
+        IdempotencyResponse? whenAnotherShiftIsOpen)
     {
         idempotency.StageCompletion(request, answer);
         return await unitOfWork.CommitAsync(CancellationToken.None) switch
         {
-            Committed => new ClockAnswered(answer),
+            Committed => new ClockAnswered(answer, outcome),
             UniqueConflict { IndexName: ClockingConstraints.OneOpenShiftPerEmployee } when whenAnotherShiftIsOpen is not null =>
-                await AnswerAsync(request, whenAnotherShiftIsOpen),
+                await AnswerAsync(request, whenAnotherShiftIsOpen, ClockCodes.AlreadyClockedIn),
             UniqueConflict or ConcurrencyConflict => await RejectAsync(request, ConcurrentChange()),
         };
     }

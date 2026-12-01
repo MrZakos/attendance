@@ -30,8 +30,18 @@ public sealed class TimeSourceMetrics
 
         var meter = meterFactory.Create(new MeterOptions(MeterName));
         _requests = meter.CreateCounter<long>(RequestsInstrument, "{request}", "Time-source requests by provider and outcome");
-        _duration = meter.CreateHistogram<double>(DurationInstrument, "s", "Round trip of each time-source request");
-        _skew = meter.CreateHistogram<double>(SkewInstrument, "s", "Provider time minus server time at the request midpoint");
+        _duration = meter.CreateHistogram(
+            DurationInstrument,
+            "s",
+            "Round trip of each time-source request",
+            tags: null,
+            advice: new InstrumentAdvice<double> { HistogramBucketBoundaries = [0.025, 0.05, 0.1, 0.25, 0.5, 0.75, 1, 1.5, 2.5, 5] });
+        _skew = meter.CreateHistogram(
+            SkewInstrument,
+            "s",
+            "Provider time minus server time at the request midpoint",
+            tags: null,
+            advice: new InstrumentAdvice<double> { HistogramBucketBoundaries = [-120, -10, -2, -1, -0.5, -0.1, 0, 0.1, 0.5, 1, 2, 10, 120] });
     }
 
     public void RecordOutcome(string provider, string outcome) =>

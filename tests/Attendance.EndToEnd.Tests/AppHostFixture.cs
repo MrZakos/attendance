@@ -23,6 +23,7 @@ public sealed class AppHostFixture : IAsyncLifetime
     private const int OperatorCodeRandomBytes = 12;
     private static readonly TimeSpan StartupTimeout = TimeSpan.FromMinutes(10);
     private readonly string _apiPassword = $"Aa1{Convert.ToHexString(RandomNumberGenerator.GetBytes(PasswordRandomBytes))}";
+    private readonly string _grafanaPassword = $"Gg1{Convert.ToHexString(RandomNumberGenerator.GetBytes(PasswordRandomBytes))}";
     private readonly SemaphoreSlim _operatorGate = new(1, 1);
     private DistributedApplication? _application;
     private string? _adminConnectionString;
@@ -47,6 +48,12 @@ public sealed class AppHostFixture : IAsyncLifetime
     public Uri ApiAddress => Application.GetEndpoint("api", "http");
 
     public Uri GatewayAddress => Application.GetEndpoint("gateway", "http");
+
+    public Uri PrometheusAddress => Application.GetEndpoint("prometheus", "http");
+
+    public Uri GrafanaAddress => Application.GetEndpoint("grafana", "http");
+
+    public string GrafanaAdminPassword => _grafanaPassword;
 
     public FakeTimeSources TimeSources => _timeSources ?? throw NotStarted();
 
@@ -99,7 +106,7 @@ public sealed class AppHostFixture : IAsyncLifetime
         using var startup = new CancellationTokenSource(StartupTimeout);
         _timeSources = await FakeTimeSources.StartAsync(startup.Token);
         var builder = await DistributedApplicationTestingBuilder.CreateAsync<Projects.Attendance_AppHost>(
-            [$"Parameters:sql-api-password={_apiPassword}", $"Parameters:operator-activation-code={OperatorActivationCode}"],
+            [$"Parameters:sql-api-password={_apiPassword}", $"Parameters:operator-activation-code={OperatorActivationCode}", $"Parameters:grafana-admin-password={_grafanaPassword}"],
             startup.Token);
         var api = (IResourceWithEnvironment)builder.Resources.Single(resource => string.Equals(resource.Name, "api", StringComparison.Ordinal));
         builder.CreateResourceBuilder(api)
@@ -109,12 +116,14 @@ public sealed class AppHostFixture : IAsyncLifetime
             .WithEnvironment("TimeSources__TimeFooBaseAddress", _timeSources.TimeFooBaseAddress.ToString())
             .WithEnvironment("TrustedClock__FailuresBeforeRest", "1000000")
             .WithEnvironment("Clocking__ActionsPerUserPerMinute", ClockActionsPerUserPerMinute.ToString(CultureInfo.InvariantCulture))
-            .WithEnvironment("Clocking__ActionsPerCompanyPerMinute", ClockActionsPerCompanyPerMinute.ToString(CultureInfo.InvariantCulture));
+            .WithEnvironment("Clocking__ActionsPerCompanyPerMinute", ClockActionsPerCompanyPerMinute.ToString(CultureInfo.InvariantCulture))
+            .WithEnvironment("OTEL_METRIC_EXPORT_INTERVAL", "1000");
         var gateway = (IResourceWithEnvironment)builder.Resources.Single(resource => string.Equals(resource.Name, "gateway", StringComparison.Ordinal));
         builder.CreateResourceBuilder(gateway)
             .WithEnvironment("Gateway__RateLimits__TokensPerAddress", "1000000")
             .WithEnvironment("Gateway__RateLimits__TokensPerPeriod", "1000000")
-            .WithEnvironment("Gateway__RateLimits__ConcurrentRequestsPerAddress", "100000");
+            .WithEnvironment("Gateway__RateLimits__ConcurrentRequestsPerAddress", "100000")
+            .WithEnvironment("OTEL_METRIC_EXPORT_INTERVAL", "1000");
         _application = await builder.BuildAsync(startup.Token);
         await _application.StartAsync(startup.Token);
 
@@ -131,6 +140,8 @@ public sealed class AppHostFixture : IAsyncLifetime
         await notifications.WaitForResourceHealthyAsync("api", startup.Token);
         await notifications.WaitForResourceHealthyAsync("worker", startup.Token);
         await notifications.WaitForResourceHealthyAsync("gateway", startup.Token);
+        await notifications.WaitForResourceHealthyAsync("prometheus", startup.Token);
+        await notifications.WaitForResourceHealthyAsync("grafana", startup.Token);
 
         _adminConnectionString = await _application.GetConnectionStringAsync("attendance", startup.Token)
             ?? throw new InvalidOperationException("The database has no connection string.");
