@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using Microsoft.Data.SqlClient;
 
@@ -19,14 +20,16 @@ public sealed class SecondFactorTests(AppHostFixture fixture)
             await employee.Browser.EnrolAuthenticatorAsync(cancellationToken);
         }
 
+        var issued = Stopwatch.GetTimestamp();
         await fixture.ExecuteAsync(
             "UPDATE [AspNetUsers] SET [SecurityStamp] = CONVERT(nvarchar(36), NEWID()) WHERE [UserName] = @name;",
             cancellationToken,
             new SqlParameter("@name", employee.SignInName));
+        var quick = Stopwatch.GetElapsedTime(issued) < BrowserClient.WellWithinTheStampInterval;
 
         using var refused = await employee.Browser.PostAsync(path, null, cancellationToken);
 
-        await BrowserClient.ShouldRefuseAStaleSessionAsync(refused, path, cancellationToken);
+        await BrowserClient.ShouldRefuseAStaleSessionAsync(refused, quick, path, cancellationToken);
     }
 
     [Fact]

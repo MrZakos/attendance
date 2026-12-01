@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Text.Json;
 using Attendance.Domain.Shifts;
@@ -234,12 +235,20 @@ public sealed class EmployeeManagementTests(AppHostFixture fixture)
     }
 
     [Fact]
-    public async Task AResetNeedsAFreshTwoStepSignIn()
+    public async Task AResetFromAnAdminSessionWithAnOldStampIsRefused()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         var company = await People.CompanyWithAdminAsync(fixture, cancellationToken);
         var hired = await People.HiredEmployeeAsync(company, "ivy", cancellationToken);
         var employeeId = await fixture.EmployeeIdAsync(hired.SignInName, cancellationToken);
+        using var admin = fixture.NewBrowser();
+        (await admin.SignInAsync(company.AdminSignInName, People.Password, cancellationToken)).ShouldBe(BrowserClient.Authenticator);
+        using (var step = await admin.PostAsync("/auth/sign-in/authenticator", new { code = company.Admin.CurrentCode(1) }, cancellationToken))
+        {
+            step.StatusCode.ShouldBe(HttpStatusCode.OK, await step.Content.ReadAsStringAsync(cancellationToken));
+        }
+
+        var issued = Stopwatch.GetTimestamp();
         await fixture.ExecuteAsync(
             "UPDATE [AspNetUsers] SET [SecurityStamp] = CONVERT(nvarchar(36), NEWID()) WHERE [UserName] = @name;",
             cancellationToken,
@@ -247,8 +256,9 @@ public sealed class EmployeeManagementTests(AppHostFixture fixture)
 
         foreach (var path in new[] { $"{Employees.Path}/{employeeId}/activation-code", $"{Employees.Path}/{employeeId}/second-factor/reset" })
         {
-            using var refused = await company.Admin.PostAsync(path, null, cancellationToken);
-            await BrowserClient.ShouldRefuseAStaleSessionAsync(refused, path, cancellationToken);
+            var quick = Stopwatch.GetElapsedTime(issued) < BrowserClient.WellWithinTheStampInterval;
+            using var refused = await admin.PostAsync(path, null, cancellationToken);
+            await BrowserClient.ShouldRefuseAStaleSessionAsync(refused, quick, path, cancellationToken);
         }
 
         (await fixture.AuditAsync(company.Id, "employee.password-reset", cancellationToken)).ShouldBeEmpty();

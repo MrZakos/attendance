@@ -168,11 +168,13 @@ public sealed class BrowserClient : IDisposable
         return body.Length > 0 && JsonElement.Parse(body).TryGetProperty("code", out var code) ? code.GetString() : null;
     }
 
-    public static async Task ShouldRefuseAStaleSessionAsync(HttpResponseMessage response, string what, CancellationToken cancellationToken)
+    public static readonly TimeSpan WellWithinTheStampInterval = TimeSpan.FromMilliseconds(500);
+
+    public static async Task ShouldRefuseAStaleSessionAsync(HttpResponseMessage response, bool sentWellWithinTheStampInterval, string what, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(response);
 
-        if (response.StatusCode == HttpStatusCode.Unauthorized)
+        if (response.StatusCode == HttpStatusCode.Unauthorized && !sentWellWithinTheStampInterval)
         {
             return;
         }

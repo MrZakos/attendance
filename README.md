@@ -141,7 +141,7 @@ dotnet test -c Release
   - the SQL Server id order and the company carried by a pooled context;
   - TOTP against the RFC 6238 vectors, activation-code and recovery-code formats, and the password rules.
   - The live contract tests run only with `ATTENDANCE_LIVE_TESTS=1`.
-- `tests/Attendance.Api.Tests`: the production cookie settings, the MFA and passkey rules, problem codes, the JSON context and the Idempotency-Key header.
+- `tests/Attendance.Api.Tests`: the production cookie settings, the MFA and passkey rules (the 10-minute rule for sensitive changes included), problem codes, the JSON context and the Idempotency-Key header.
 - `tests/Attendance.Gateway.Tests`: the gateway on a real Kestrel against a stub API: the per-address allowance, requests in flight, body size, its own health, and the client address it forwards; plus the address grouping and the trusted forwarded headers shared with the API.
 - `tests/Attendance.Architecture.Tests`: the layer rules (Domain, then Application, then Infrastructure; no layer depends on a host).
 - `tests/Attendance.EndToEnd.Tests` needs Docker. It starts the whole AppHost once through Aspire.Hosting.Testing, with real SQL Server and Redis containers, and checks:
@@ -150,7 +150,7 @@ dotnet test -c Release
   - activation, sign-in, lockout, authenticator and recovery codes, sessions and sign-out, antiforgery, roles, operator actions and company settings, through a browser-like client;
   - passkeys, through a software authenticator: P-256, `none` attestation, CBOR;
   - adding, listing, editing, deactivating and reactivating employees;
-  - password and authenticator resets: sessions, the old password, a lockout, a half-done two-step sign-in, passkeys, re-enrolment, an admin without a fresh two-step sign-in, and factor changes from a session with an old security stamp;
+  - password and authenticator resets: sessions, the old password, a lockout, a half-done two-step sign-in, passkeys, re-enrolment, and resets or factor changes from a session with an old security stamp;
   - teams and managers: a new manager having to enrol a second factor, a manager of two teams keeping the role, and a stray role removed at the next change;
   - another company's ids answering 404 for every id in the contract;
   - the OpenAPI document against `docs/openapi/v1.json`;
