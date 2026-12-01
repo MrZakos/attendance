@@ -13,7 +13,7 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
 - Plan first. One phase per pull request (specification section 7); merge after CI is green.
 - No comments in code; names carry the intent.
 - Clock-in and clock-out times come only from the external time sources (section 3), never from the browser or the server clock.
-- Correctness lives in SQL Server: constraints, row versions, row-level security. Redis holds only scheduled-job locks and is never on the clocking path.
+- Correctness lives in SQL Server: constraints, row versions, row-level security. Redis holds only scheduled-job locks and is never on the clocking path (`ClockingWorksWhileRedisIsStopped`).
 - Secrets live only in user secrets locally and in deployment secrets in production: never in the repository, the specification, logs or commits. The production Redis connection string is one of them.
 - Package versions live in `Directory.Packages.props`. Check a version on NuGet before adding it. No packages with commercial licences (MediatR 13 and later, FluentAssertions 8 and later).
 - Verify before claiming: `dotnet build -c Release` with 0 warnings, then `dotnet test -c Release`.
@@ -25,7 +25,7 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
 - The provided production Redis (Redis Cloud, Azure East US) does not accept TLS on its port (checked 2026-11-30).
 - Local launch profiles use http, so the end-to-end tests and CI need no developer certificate.
 - Microsoft.Data.SqlClient refuses invariant globalization (`NotSupportedException`), so globalization stays on in every project; container images need ICU.
-- On .NET 11 the logging abstractions come with the platform: an explicit `Microsoft.Extensions.Logging.Abstractions` reference fails the build (NU1510).
+- On .NET 11 some packages come with the platform, and an explicit reference fails the build (NU1510): `Microsoft.Extensions.Logging.Abstractions` everywhere, and `System.Formats.Cbor` in any project with the ASP.NET Core framework reference.
 - `RemoveAllResilienceHandlers` is experimental (EXTEXP0001); the warning is off for `TimeSourceRegistration.cs` only, because the time-source clients must not carry the default resilience handler's retries.
 - In Aspire 17, `EndpointProperty.Host` of the SQL Server container resolves to `host.docker.internal` when a project reads it, and the proxy does not listen there. The API's connection string uses `EndpointProperty.IPV4Host`, as Aspire's own SQL connection string does.
 - EF Core 11 names migration classes with their timestamp (`_20261130210213_InitialSchema`). Do not pass `--namespace` to `dotnet ef migrations add`: it moves the model snapshot into a stray folder.
@@ -101,14 +101,29 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
 ## API conventions
 
 - Every problem answer carries a `code`. `Problems.Of` sets it; `ProblemCodes.AddDefault` fills in framework answers by status.
-- Request and response types of the business endpoints are source-generated in `Json/ApiJsonContext`: web defaults, nulls left out, enums as strings. `ApiJsonContextTests` names the namespaces it covers. The `/auth` types still use reflection.
+- Request and response types of the business endpoints are source-generated in `Json/ApiJsonContext`: web defaults, strict numbers, enums as strings, and every field written, null included. The HTTP JSON options match, so a stored answer and a live one look alike and the document's required fields are always present. An optional request field gets a `= null` default, which the document shows as optional. `ApiJsonContextTests` names the namespaces it covers. The `/auth` types still use reflection.
 - `docs/openapi/v1.json` is the published contract, and `OpenApiTests` fails on any drift. To update it, run the end-to-end tests once with `ATTENDANCE_WRITE_OPENAPI=1`, then commit the file.
 - Adding an employee:
   1. The personnel number is checked first.
   2. Under the company lock, the account is created, or a pending employee account of that company gets a new code.
   3. The employee row is written last.
 
-  A retry finishes a half-done add. The endpoint takes no Idempotency-Key, so no plaintext code is ever stored; the answer is `no-store`.
+  A retry finishes a half-done add. The endpoint takes no Idempotency-Key, so no plaintext code is ever stored; the answer is `no-store`, as is every answer that carries an activation code.
+- Every business endpoint declares its answers (`Produces`, `ProducesProblem`), so the document can generate the Phase 7 client; the `/auth` answers are not declared yet.
+
+## Clocking
+
+- `/api/v1/me`: `POST clock-in`, `POST clock-out`, `GET status`, `GET timesheet?from&to` (local dates, at most 31 days). A member may clock only with an active employee row in an active company; these 403s come before the key is claimed and are never stored.
+- Clock actions take no body and need an `Idempotency-Key` UUID header (`IdempotencyKeyHeader`, which also documents it in OpenAPI).
+  - Stored, replayed byte for byte: 201 and 200, and the 409s `already-clocked-in`, `not-clocked-in`, `clock-out-past-limit`.
+  - Released, so the same key can retry: 409 `request-in-progress`, `concurrent-change` and `clock-out-before-clock-in`, 422, 429, 503.
+- `ClockSteps` holds the shared flow. The claim ignores client disconnects, and any failure before a time is stamped releases it. The provider is asked with no transaction open; once a time is stamped, the save ignores client disconnects. If a slow request lost its claim to a retry, it answers `request-in-progress` rather than an answer that was never stored. The answer body is serialised before the save (`IClockAnswers`), so it commits with the writes.
+- Only a conflict on `ClockingConstraints.OneOpenShiftPerEmployee` means "already clocked in"; any other conflict is released as `concurrent-change`.
+- FR-12: an open shift past the company limit is flagged at the next clock-in, in its own commit, before the new shift opens. A clock-out past the limit is refused with a stored 409, flags the shift and writes no clock event; a later clock-out answers the same without asking a provider.
+- Durations are whole seconds, truncated. Day and period totals add up closed shifts only; open and flagged shifts have no duration.
+- `CachedClockSettings` keeps each company's zone, limit and status in HybridCache, in process only, for 60 s. `CompanyRegistry.ChangeAsync` removes the entry; other replicas, and a read already under way during the change, may keep the old values for up to 60 s.
+- `ApiRateLimits` holds every limiter setting and writes every 429 (`rate-limited`, with `Retry-After`), the sign-in limit's included. Clock actions (`ClockAction` metadata) are limited per user and per company: `Clocking:ActionsPerUserPerMinute` (30) and `Clocking:ActionsPerCompanyPerMinute` (1,200). The limiter counts per API replica, so N replicas allow N times these numbers.
+- End-to-end tests that clock join `[Collection(SerialClocking.Name)]`. The fixture points both providers at `FakeTimeSources`, which answers the real Zurich time unless a test scripts an instant, a delay or a status, and that collection runs alone. To clock at a fixed instant, script both providers alike (`Answer`): two agreeing providers outvote the server clock.
 
 ## Time sources
 

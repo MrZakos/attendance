@@ -1,3 +1,4 @@
+using Attendance.Application.Clocking;
 using Attendance.Domain.Employees;
 using Attendance.Domain.Shifts;
 using Microsoft.EntityFrameworkCore;
@@ -7,7 +8,7 @@ namespace Attendance.Infrastructure.Persistence.Configurations;
 
 internal sealed class ShiftConfiguration : IEntityTypeConfiguration<Shift>
 {
-    public const string OneOpenShiftPerEmployee = "UX_Shifts_OneOpenPerEmployee";
+    public const string OneOpenShiftPerEmployee = ClockingConstraints.OneOpenShiftPerEmployee;
 
     public void Configure(EntityTypeBuilder<Shift> builder)
     {

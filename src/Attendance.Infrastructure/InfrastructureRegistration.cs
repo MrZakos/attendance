@@ -1,8 +1,10 @@
 using Attendance.Application.Audit;
+using Attendance.Application.Clocking;
 using Attendance.Application.Companies;
 using Attendance.Application.Employees;
 using Attendance.Infrastructure.Accounts;
 using Attendance.Infrastructure.Audit;
+using Attendance.Infrastructure.Clocking;
 using Attendance.Infrastructure.Companies;
 using Attendance.Infrastructure.Employees;
 using Attendance.Infrastructure.Persistence;
@@ -19,6 +21,10 @@ public static class InfrastructureRegistration
         services.AddSingleton<ICompanyRegistry, CompanyRegistry>();
         services.AddSingleton<IAuditLog, SqlAuditLog>();
         services.AddScoped<IEmployeeRoster, EfEmployeeRoster>();
+        services.AddHybridCache();
+        services.AddSingleton<IClockSettings, CachedClockSettings>();
+        services.AddScoped<IClockingStore, EfClockingStore>();
+        services.AddScoped<IAttendanceReads, EfAttendanceReads>();
         return services.AddAccounts(connectionString);
     }
 }

@@ -1,3 +1,8 @@
+using Attendance.Application.Clocking;
+using Attendance.Application.Clocking.ClockIn;
+using Attendance.Application.Clocking.ClockOut;
+using Attendance.Application.Clocking.GetStatus;
+using Attendance.Application.Clocking.GetTimesheet;
 using Attendance.Application.Company;
 using Attendance.Application.Company.GetSettings;
 using Attendance.Application.Company.UpdateSettings;
@@ -21,6 +26,11 @@ public static class ApplicationRegistration
         services.AddQueryHandler<GetCompanySettingsQuery, CompanySettingsView?, GetCompanySettingsHandler>();
         services.AddCommandHandler<UpdateCompanySettingsCommand, UpdateSettingsResult, UpdateCompanySettingsHandler>();
         services.AddCommandHandler<AddEmployeeCommand, AddEmployeeResult, AddEmployeeHandler>();
+        services.AddScoped<ClockSteps>();
+        services.AddCommandHandler<ClockInCommand, ClockOutcome, ClockInHandler>();
+        services.AddCommandHandler<ClockOutCommand, ClockOutcome, ClockOutHandler>();
+        services.AddQueryHandler<GetStatusQuery, StatusResult, GetStatusHandler>();
+        services.AddQueryHandler<GetTimesheetQuery, TimesheetResult, GetTimesheetHandler>();
         return services;
     }
 }

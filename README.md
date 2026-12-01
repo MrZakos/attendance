@@ -27,6 +27,8 @@ The first operator is created by `migrations`.
 
 The company admin adds employees with `POST /api/v1/employees`. Each employee gets a one-time activation code to hand over.
 
+An activated employee clocks with `POST /api/v1/me/clock-in` and `POST /api/v1/me/clock-out`. Each call sends a new UUID in the `Idempotency-Key` header, and a retry sends the same one. `GET /api/v1/me/status` and `GET /api/v1/me/timesheet?from=2026-12-01&to=2026-12-31` read the results back. Every time comes from time.now, or from time.foo when time.now fails.
+
 Every POST needs the token from `GET /auth/antiforgery` in the `X-XSRF-TOKEN` header. The Scalar page at `/scalar` lists the endpoints, and the published contract is `docs/openapi/v1.json`.
 
 ## Test
@@ -42,20 +44,21 @@ dotnet test -c Release
   - sign-in names and company codes.
 - `tests/Attendance.Application.Tests`:
   - `TrustedClock`: validation, failover, provider health, server-clock skew, metrics;
-  - the platform and company-settings handlers, with fakes.
+  - the platform, company-settings, employee and clocking handlers, with fakes: stored and released answers, refusals before the key is claimed, flagging and timesheet totals.
 - `tests/Attendance.Infrastructure.Tests`:
   - the time.now and time.foo adapters against recorded bodies, timeouts, cancellation and the no-retry registration;
   - the SQL Server id order and the company carried by a pooled context;
   - TOTP against the RFC 6238 vectors, activation-code and recovery-code formats, and the password rules.
   - The live contract tests run only with `ATTENDANCE_LIVE_TESTS=1`.
-- `tests/Attendance.Api.Tests`: the production cookie settings, the MFA rules, and the address grouping of the sign-in limit.
+- `tests/Attendance.Api.Tests`: the production cookie settings, the MFA rules, the address grouping of the sign-in limit, problem codes, the JSON context and the Idempotency-Key header.
 - `tests/Attendance.Architecture.Tests`: the layer rules (Domain, then Application, then Infrastructure; no layer depends on a host).
 - `tests/Attendance.EndToEnd.Tests` needs Docker. It starts the whole AppHost once through Aspire.Hosting.Testing, with real SQL Server and Redis containers, and checks:
   - company isolation: the query filter and row-level security;
   - pooled and killed connections, insert-only evidence, shift constraints, DST round trips and the idempotency store;
   - activation, sign-in, lockout, authenticator and recovery codes, sessions and sign-out, antiforgery, roles, operator actions and company settings, through a browser-like client;
   - passkeys, through a software authenticator: P-256, `none` attestation, CBOR;
-  - adding employees, and the OpenAPI document against `docs/openapi/v1.json`.
+  - adding employees, and the OpenAPI document against `docs/openapi/v1.json`;
+  - clocking against fake time providers: client times ignored, retries and parallel keys, a slow or wrong provider, both providers down, the 2026 and 2027 clock changes, status and timesheets, the missing clock-out limit, the per-user limit, and clocking with Redis stopped.
 
 ## Layout
 
@@ -72,4 +75,4 @@ dotnet test -c Release
 
 ## Status
 
-Phase 4a: adding employees, and the groundwork for clocking. The clocking API itself follows in Phase 4b. The phases and their gates are in section 7 of the specification.
+Phase 4: adding employees and the clocking API (clock-in, clock-out, status, timesheet). Phase 5, management, is next. The phases and their gates are in section 7 of the specification.

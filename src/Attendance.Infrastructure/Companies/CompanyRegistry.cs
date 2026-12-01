@@ -4,13 +4,15 @@ using Attendance.Application.Identity;
 using Attendance.Domain.Identity;
 using Attendance.Domain.Tenants;
 using Attendance.Infrastructure.Audit;
+using Attendance.Infrastructure.Clocking;
 using Attendance.Infrastructure.Persistence;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Hybrid;
 
 namespace Attendance.Infrastructure.Companies;
 
-internal sealed class CompanyRegistry(TenantDbContextFactory contexts, IIdGenerator ids, TimeProvider clock) : ICompanyRegistry
+internal sealed class CompanyRegistry(TenantDbContextFactory contexts, IIdGenerator ids, TimeProvider clock, HybridCache cache) : ICompanyRegistry
 {
     private const string RowVersion = "RowVersion";
     private const int DuplicateKeyInUniqueIndex = 2601;
@@ -81,6 +83,8 @@ internal sealed class CompanyRegistry(TenantDbContextFactory contexts, IIdGenera
         {
             return new CompanyChangeStale();
         }
+
+        await cache.RemoveAsync(CachedClockSettings.Key(company), CancellationToken.None);
 
         return new CompanyChangeSaved(new CompanyRecord(tenant, Convert.ToBase64String(version.CurrentValue)));
     }

@@ -1,11 +1,15 @@
+using System.Text.Json.Serialization;
 using Asp.Versioning;
 using Attendance.Api;
 using Attendance.Api.Auth;
+using Attendance.Api.Clocking;
 using Attendance.Api.Company;
 using Attendance.Api.Employees;
 using Attendance.Api.Json;
+using Attendance.Api.RateLimiting;
 using Attendance.Api.Platform;
 using Attendance.Application;
+using Attendance.Application.Clocking;
 using Attendance.Infrastructure;
 using Attendance.Infrastructure.TimeSources;
 using Attendance.ServiceDefaults;
@@ -23,9 +27,15 @@ var identity = builder.Services.AddInfrastructure(builder.Configuration.GetConne
 builder.Services.AddApplication();
 builder.Services.AddTimeSources(builder.Configuration);
 builder.AddAttendanceAuth(identity);
+builder.Services.AddSingleton<IClockAnswers, JsonClockAnswers>();
+builder.Services.AddApiRateLimits(builder.Configuration);
 builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = ProblemCodes.AddDefault);
 builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = false);
-builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.TypeInfoResolverChain.Insert(0, ApiJsonContext.Default));
+builder.Services.ConfigureHttpJsonOptions(options =>
+{
+    options.SerializerOptions.NumberHandling = JsonNumberHandling.Strict;
+    options.SerializerOptions.TypeInfoResolverChain.Insert(0, ApiJsonContext.Default);
+});
 builder.Services
     .AddApiVersioning(options =>
     {
@@ -66,6 +76,7 @@ var api = app.MapGroup("/api/v{version:apiVersion}").WithApiVersionSet(versions)
 api.MapPlatformEndpoints();
 api.MapCompanyEndpoints();
 api.MapEmployeeEndpoints();
+api.MapClockingEndpoints();
 app.MapDefaultEndpoints();
 
 await app.RunAsync();
