@@ -4,6 +4,8 @@ using Attendance.Application.Employees.DeactivateEmployee;
 using Attendance.Application.Employees.EditEmployee;
 using Attendance.Application.Employees.ListEmployees;
 using Attendance.Application.Employees.ReactivateEmployee;
+using Attendance.Application.Employees.ResetEmployeePassword;
+using Attendance.Application.Employees.ResetEmployeeSecondFactor;
 using Attendance.Domain.Employees;
 using Attendance.Domain.Identity;
 using Attendance.Domain.Teams;
@@ -143,10 +145,86 @@ public sealed class EmployeeManagementTests
     }
 
     [Fact]
+    public async Task APasswordResetIssuesAFreshCodeAndIsAuditedWithoutIt()
+    {
+        var anna = await HireAsync("P-1", "anna");
+        var user = (await ViewAsync(anna.Employee)).User;
+        _accounts.ActivatedUsers.Add(user);
+        _accounts.Passkeys[user] = 1;
+        var lockedRuns = _accounts.LockedRuns;
+
+        var reset = (await ResetPassword(anna.Employee)).ShouldBeOfType<EmployeePasswordReset>();
+
+        reset.Employee.ShouldBe(anna.Employee);
+        reset.SignInName.ShouldBe(anna.SignInName);
+        string.Equals(reset.ActivationCode.Code, anna.ActivationCode.Code, StringComparison.Ordinal).ShouldBeFalse();
+        (await ViewAsync(anna.Employee)).Activated.ShouldBeTrue();
+        _accounts.PasswordResets.ShouldBe([user]);
+        _accounts.Passkeys.ShouldBeEmpty();
+        (_accounts.LockedRuns - lockedRuns).ShouldBe(1);
+        var data = AuditData("employee.password-reset");
+        data.ShouldContain("\"WasActivated\":true");
+        data.ShouldContain("\"Passkeys\":1");
+        data.ShouldNotContain(reset.ActivationCode.Code);
+    }
+
+    [Fact]
+    public async Task ARepeatedRunStillAuditsWhatTheFirstRunRemoved()
+    {
+        var anna = await HireAsync("P-1", "anna");
+        var user = (await ViewAsync(anna.Employee)).User;
+        _accounts.Authenticators.Add(user);
+        _accounts.Passkeys[user] = 2;
+        _accounts.RepeatLockedWork = true;
+
+        (await ResetSecondFactor(anna.Employee)).ShouldBeOfType<EmployeeAnswered>();
+        _accounts.Passkeys[user] = 1;
+        (await ResetPassword(anna.Employee)).ShouldBeOfType<EmployeePasswordReset>();
+
+        var secondFactor = AuditData("employee.second-factor-reset");
+        secondFactor.ShouldContain("\"Authenticator\":true");
+        secondFactor.ShouldContain("\"Passkeys\":2");
+        AuditData("employee.password-reset").ShouldContain("\"Passkeys\":1");
+    }
+
+    [Fact]
+    public async Task ASecondFactorResetRemovesEveryFactorAndChangesTheVersion()
+    {
+        var anna = await HireAsync("P-1", "anna");
+        var before = await ViewAsync(anna.Employee);
+        _accounts.Authenticators.Add(before.User);
+        _accounts.Passkeys[before.User] = 2;
+
+        var reset = (await ResetSecondFactor(anna.Employee)).ShouldBeOfType<EmployeeAnswered>().Employee;
+
+        string.Equals(reset.Version, before.Version, StringComparison.Ordinal).ShouldBeFalse();
+        _accounts.Authenticators.ShouldBeEmpty();
+        _accounts.Passkeys.ShouldBeEmpty();
+        var data = AuditData("employee.second-factor-reset");
+        data.ShouldContain("\"Authenticator\":true");
+        data.ShouldContain("\"Passkeys\":2");
+    }
+
+    [Fact]
+    public async Task ResetsNeedAnActiveEmployee()
+    {
+        var anna = await HireAsync("P-1", "anna");
+        await Deactivate(anna.Employee);
+
+        (await ResetPassword(anna.Employee)).ShouldBeOfType<EmployeeInactive>();
+        (await ResetSecondFactor(anna.Employee)).ShouldBeOfType<EmployeeInactive>();
+
+        _accounts.PasswordResets.ShouldBeEmpty();
+        _audit.CompanyEntries.ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task UnknownEmployeesAreNotFound()
     {
         (await Deactivate(new EmployeeId(Guid.NewGuid()))).ShouldBeOfType<EmployeeNotFound>();
         (await Reactivate(new EmployeeId(Guid.NewGuid()))).ShouldBeOfType<EmployeeNotFound>();
+        (await ResetPassword(new EmployeeId(Guid.NewGuid()))).ShouldBeOfType<EmployeeNotFound>();
+        (await ResetSecondFactor(new EmployeeId(Guid.NewGuid()))).ShouldBeOfType<EmployeeNotFound>();
     }
 
     private TeamId Team(string name)
@@ -183,4 +261,15 @@ public sealed class EmployeeManagementTests
     private Task<EmployeeResult> Reactivate(EmployeeId employee) =>
         new ReactivateEmployeeHandler(Reader, _roster, _accounts)
             .HandleAsync(new ReactivateEmployeeCommand(_company, Admin, employee), TestContext.Current.CancellationToken);
+
+    private Task<EmployeeResult> ResetPassword(EmployeeId employee) =>
+        new ResetEmployeePasswordHandler(Reader, _accounts, _audit)
+            .HandleAsync(new ResetEmployeePasswordCommand(_company, Admin, employee), TestContext.Current.CancellationToken);
+
+    private Task<EmployeeResult> ResetSecondFactor(EmployeeId employee) =>
+        new ResetEmployeeSecondFactorHandler(Reader, _accounts, _audit)
+            .HandleAsync(new ResetEmployeeSecondFactorCommand(_company, Admin, employee), TestContext.Current.CancellationToken);
+
+    private string AuditData(string action) =>
+        _audit.CompanyEntries.Where(entry => string.Equals(entry.Entry.Action, action, StringComparison.Ordinal)).ShouldHaveSingleItem().Entry.Data;
 }

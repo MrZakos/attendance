@@ -18,6 +18,15 @@ internal static class AdminSql
         return await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
+    public static async Task<DateTimeOffset> LatestSessionIssuedAtAsync(this AppHostFixture fixture, string signInName, CancellationToken cancellationToken)
+    {
+        var expires = (await fixture.QueryAsync(
+            "SELECT MAX(s.[ExpiresAtUtc]) FROM [AuthSessions] s JOIN [AspNetUsers] u ON u.[Id] = s.[UserId] WHERE u.[UserName] = @name;",
+            cancellationToken,
+            new SqlParameter("@name", signInName)))[0][0];
+        return new DateTimeOffset(DateTime.SpecifyKind((DateTime)expires, DateTimeKind.Utc)) - AppHostFixture.SessionIdleTimeout;
+    }
+
     public static async Task<List<object[]>> QueryAsync(this AppHostFixture fixture, string sql, CancellationToken cancellationToken, params SqlParameter[] parameters)
     {
         await using var connection = new SqlConnection(fixture.AdminConnectionString);

@@ -16,6 +16,8 @@ public sealed record EmployeeView(
     bool AccountActive,
     string Version)
 {
+    public bool IsActive => Status == EmployeeStatus.Active && AccountActive;
+
     public static EmployeeView Of(EmployeeRecord employee, AccountFacts account)
     {
         ArgumentNullException.ThrowIfNull(employee);

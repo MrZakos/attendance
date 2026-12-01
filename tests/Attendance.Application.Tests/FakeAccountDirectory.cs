@@ -31,10 +31,19 @@ internal sealed class FakeAccountDirectory : IAccountDirectory
 
     public HashSet<UserId> Managers { get; } = [];
 
+    public HashSet<UserId> Authenticators { get; } = [];
+
+    public Dictionary<UserId, int> Passkeys { get; } = [];
+
+    public List<UserId> PasswordResets { get; } = [];
+
+    public bool RepeatLockedWork { get; set; }
+
     public async Task<T> UnderCompanyLockAsync<T>(TenantId company, Func<CancellationToken, Task<T>> work, CancellationToken cancellationToken)
     {
         LockedRuns++;
-        return await work(cancellationToken);
+        var outcome = await work(cancellationToken);
+        return RepeatLockedWork ? await work(cancellationToken) : outcome;
     }
 
     public Task<IReadOnlyDictionary<UserId, AccountFacts>> DescribeAsync(
@@ -65,6 +74,32 @@ internal sealed class FakeAccountDirectory : IAccountDirectory
         }
 
         return Task.CompletedTask;
+    }
+
+    public Task<PasswordResetIssued?> ResetPasswordAsync(TenantId company, UserId user, CancellationToken cancellationToken)
+    {
+        if (Inactive.Contains(user))
+        {
+            return Task.FromResult<PasswordResetIssued?>(null);
+        }
+
+        PasswordResets.Add(user);
+        _versions[user] = _versions.GetValueOrDefault(user) + 1;
+        var renewed = NewCode(user);
+        Accounts[Accounts.First(entry => entry.Value.UserId == user).Key] = renewed;
+        return Task.FromResult<PasswordResetIssued?>(new PasswordResetIssued(renewed.ActivationCode, Passkeys.Remove(user, out var passkeys) ? passkeys : 0));
+    }
+
+    public Task<SecondFactorRemoval?> ResetSecondFactorAsync(TenantId company, UserId user, CancellationToken cancellationToken)
+    {
+        if (Inactive.Contains(user))
+        {
+            return Task.FromResult<SecondFactorRemoval?>(null);
+        }
+
+        _versions[user] = _versions.GetValueOrDefault(user) + 1;
+        var removal = new SecondFactorRemoval(Authenticators.Remove(user), Passkeys.Remove(user, out var passkeys) ? passkeys : 0);
+        return Task.FromResult<SecondFactorRemoval?>(removal);
     }
 
     public Task SyncManagerRolesAsync(TenantId company, IReadOnlyCollection<UserId> managers, CancellationToken cancellationToken)

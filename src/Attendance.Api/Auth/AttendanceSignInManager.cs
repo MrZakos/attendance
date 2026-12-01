@@ -73,6 +73,11 @@ public sealed class AttendanceSignInManager(
 
         if (!await UserManager.CheckPasswordAsync(user, password))
         {
+            if (user.PasswordHash is null)
+            {
+                BurnPasswordCheck(password);
+            }
+
             await UserManager.AccessFailedAsync(user);
             return new CredentialsRejected(user);
         }

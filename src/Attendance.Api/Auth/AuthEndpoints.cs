@@ -5,7 +5,6 @@ using Attendance.Infrastructure.Accounts;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Identity;
-using Microsoft.Extensions.Options;
 
 namespace Attendance.Api.Auth;
 
@@ -125,17 +124,15 @@ public static class AuthEndpoints
     private static async Task<IResult> PasskeyCreationOptionsAsync(
         ClaimsPrincipal principal,
         UserManager<AttendanceUser> users,
-        MfaPolicy mfa,
-        AttendanceSignInManager signIn,
-        IOptions<AuthSettings> settings,
-        TimeProvider clock)
+        FreshSignIn freshSignIn,
+        AttendanceSignInManager signIn)
     {
         if (await users.GetUserAsync(principal) is not { } user)
         {
             return TypedResults.Unauthorized();
         }
 
-        if (!await MayEnrolAsync(principal, user, mfa, settings.Value, clock))
+        if (!await freshSignIn.AllowsEnrolmentAsync(principal))
         {
             return Problems.ReauthenticationRequired();
         }
@@ -149,18 +146,16 @@ public static class AuthEndpoints
         PasskeyRequest request,
         ClaimsPrincipal principal,
         UserManager<AttendanceUser> users,
-        MfaPolicy mfa,
+        FreshSignIn freshSignIn,
         AttendanceSignInManager signIn,
-        AuthAudit audit,
-        IOptions<AuthSettings> settings,
-        TimeProvider clock)
+        AuthAudit audit)
     {
         if (await users.GetUserAsync(principal) is not { } user)
         {
             return TypedResults.Unauthorized();
         }
 
-        if (!await MayEnrolAsync(principal, user, mfa, settings.Value, clock))
+        if (!await freshSignIn.AllowsEnrolmentAsync(principal))
         {
             return Problems.ReauthenticationRequired();
         }
@@ -197,17 +192,16 @@ public static class AuthEndpoints
         ClaimsPrincipal principal,
         UserManager<AttendanceUser> users,
         MfaPolicy mfa,
+        FreshSignIn freshSignIn,
         AttendanceSignInManager signIn,
-        AuthAudit audit,
-        IOptions<AuthSettings> settings,
-        TimeProvider clock)
+        AuthAudit audit)
     {
         if (await users.GetUserAsync(principal) is not { } user)
         {
             return TypedResults.Unauthorized();
         }
 
-        if (!SessionFacts.MfaPerformed(principal) || !SessionFacts.SignedInWithin(principal, settings.Value.FreshSignInWindow, clock.GetUtcNow()))
+        if (!await freshSignIn.AllowsAsync(principal))
         {
             return Problems.ReauthenticationRequired();
         }
@@ -252,17 +246,15 @@ public static class AuthEndpoints
     private static async Task<IResult> StartAuthenticatorAsync(
         ClaimsPrincipal principal,
         UserManager<AttendanceUser> users,
-        MfaPolicy mfa,
-        AuthenticatorEnrollment enrollment,
-        IOptions<AuthSettings> settings,
-        TimeProvider clock)
+        FreshSignIn freshSignIn,
+        AuthenticatorEnrollment enrollment)
     {
         if (await users.GetUserAsync(principal) is not { } user)
         {
             return TypedResults.Unauthorized();
         }
 
-        if (!await MayEnrolAsync(principal, user, mfa, settings.Value, clock))
+        if (!await freshSignIn.AllowsEnrolmentAsync(principal))
         {
             return Problems.ReauthenticationRequired();
         }
@@ -275,12 +267,10 @@ public static class AuthEndpoints
         CodeRequest request,
         ClaimsPrincipal principal,
         UserManager<AttendanceUser> users,
-        MfaPolicy mfa,
+        FreshSignIn freshSignIn,
         AuthenticatorEnrollment enrollment,
         AttendanceSignInManager signIn,
         AuthAudit audit,
-        IOptions<AuthSettings> settings,
-        TimeProvider clock,
         CancellationToken cancellationToken)
     {
         if (await users.GetUserAsync(principal) is not { } user)
@@ -288,7 +278,7 @@ public static class AuthEndpoints
             return TypedResults.Unauthorized();
         }
 
-        if (!await MayEnrolAsync(principal, user, mfa, settings.Value, clock))
+        if (!await freshSignIn.AllowsEnrolmentAsync(principal))
         {
             return Problems.ReauthenticationRequired();
         }
@@ -307,16 +297,15 @@ public static class AuthEndpoints
     private static async Task<IResult> NewRecoveryCodesAsync(
         ClaimsPrincipal principal,
         UserManager<AttendanceUser> users,
-        AuthAudit audit,
-        IOptions<AuthSettings> settings,
-        TimeProvider clock)
+        FreshSignIn freshSignIn,
+        AuthAudit audit)
     {
         if (await users.GetUserAsync(principal) is not { } user)
         {
             return TypedResults.Unauthorized();
         }
 
-        if (!SessionFacts.MfaPerformed(principal) || !SessionFacts.SignedInWithin(principal, settings.Value.FreshSignInWindow, clock.GetUtcNow()))
+        if (!await freshSignIn.AllowsAsync(principal))
         {
             return Problems.ReauthenticationRequired();
         }
@@ -330,10 +319,6 @@ public static class AuthEndpoints
         await audit.RecordAsync(user, "auth.recovery-codes-renewed");
         return TypedResults.Ok(new RecoveryCodesView([.. codes]));
     }
-
-    private static async Task<bool> MayEnrolAsync(ClaimsPrincipal principal, AttendanceUser user, MfaPolicy mfa, AuthSettings settings, TimeProvider clock) =>
-        SessionFacts.SignedInWithin(principal, settings.FreshSignInWindow, clock.GetUtcNow())
-        && (SessionFacts.MfaPerformed(principal) || !await mfa.HasSecondFactorAsync(user));
 
     private static IResult Answer(SignInStep step) => step switch
     {
