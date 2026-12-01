@@ -21,7 +21,10 @@ public static class AuthRegistration
 
         var development = builder.Environment.IsDevelopment();
         var services = builder.Services;
-        services.AddOptions<AuthSettings>().Bind(builder.Configuration.GetSection(AuthSettings.SectionName));
+        services.AddOptions<AuthSettings>()
+            .Bind(builder.Configuration.GetSection(AuthSettings.SectionName))
+            .Validate(settings => development || PasskeyRules.IsProductionDomain(settings.PasskeyServerDomain), "Auth:PasskeyServerDomain must be the production host name.")
+            .ValidateOnStart();
 
         identity.AddSignInManager<AttendanceSignInManager>().AddClaimsPrincipalFactory<AttendanceClaimsFactory>();
         services.AddScoped(provider => (AttendanceSignInManager)provider.GetRequiredService<SignInManager<AttendanceUser>>());
@@ -29,6 +32,32 @@ public static class AuthRegistration
         services.AddScoped<AuthAudit>();
         services.AddSingleton<SessionStarter>();
 
+        AddSessions(services, development);
+        services.AddOptions<IdentityPasskeyOptions>().Configure<IOptions<AuthSettings>>((options, settings) =>
+        {
+            var domain = settings.Value.PasskeyServerDomain;
+            options.ServerDomain = domain;
+            options.UserVerificationRequirement = PasskeyRules.Required;
+            options.ResidentKeyRequirement = PasskeyRules.Required;
+            options.AttestationConveyancePreference = PasskeyRules.NoAttestation;
+            options.ValidateOrigin = context =>
+                ValueTask.FromResult(PasskeyRules.IsAllowedOrigin(context.Origin, context.CrossOrigin, context.TopOrigin, domain, development));
+        });
+
+        Policies.Configure(services.AddAuthorizationBuilder());
+        services.AddSingleton<IAuthorizationMiddlewareResultHandler, ProblemAuthorizationResultHandler>();
+        services.AddAntiforgery(options =>
+        {
+            options.HeaderName = AntiforgeryHeader;
+            AuthCookies.Harden(options.Cookie, AuthCookies.Antiforgery, development);
+        });
+        services.AddDataProtection().SetApplicationName(ApplicationName).PersistKeysToDbContext<AccountsDbContext>();
+        AddSignInRateLimit(services);
+        return builder;
+    }
+
+    private static void AddSessions(IServiceCollection services, bool development)
+    {
         services.AddAuthentication(IdentityConstants.ApplicationScheme).AddIdentityCookies();
         services.AddSingleton<SqlTicketStore>();
         services.AddOptions<CookieAuthenticationOptions>(IdentityConstants.ApplicationScheme)
@@ -51,15 +80,9 @@ public static class AuthRegistration
             options.ValidationInterval = settings.Value.SecurityStampInterval;
             options.OnRefreshingPrincipal = SessionClaims.CarryAcrossRefresh;
         });
+    }
 
-        Policies.Configure(services.AddAuthorizationBuilder());
-        services.AddSingleton<IAuthorizationMiddlewareResultHandler, ProblemAuthorizationResultHandler>();
-        services.AddAntiforgery(options =>
-        {
-            options.HeaderName = AntiforgeryHeader;
-            AuthCookies.Harden(options.Cookie, AuthCookies.Antiforgery, development);
-        });
-        services.AddDataProtection().SetApplicationName(ApplicationName).PersistKeysToDbContext<AccountsDbContext>();
+    private static void AddSignInRateLimit(IServiceCollection services) =>
         services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -72,9 +95,6 @@ public static class AuthRegistration
                     QueueLimit = 0,
                 }));
         });
-
-        return builder;
-    }
 
     private static Task Answer(HttpResponse response, int status)
     {
