@@ -9,6 +9,8 @@ public static class AuditActors
 
     public static string Operator(UserId user) => string.Create(CultureInfo.InvariantCulture, $"operator:{user.Value:N}");
 
+    public static string System(string name) => string.Create(CultureInfo.InvariantCulture, $"system:{name}");
+
     public static string Company(TenantId company) => string.Create(CultureInfo.InvariantCulture, $"Company/{company.Value:N}");
 
     public static string Shift(ShiftId shift) => string.Create(CultureInfo.InvariantCulture, $"Shift/{shift.Value:N}");

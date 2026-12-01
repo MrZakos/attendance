@@ -1,6 +1,7 @@
 using Attendance.Application.Accounts;
 using Attendance.Domain.Accounts;
 using Attendance.Infrastructure.Accounts;
+using Attendance.Infrastructure.Demo;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
 
@@ -32,7 +33,13 @@ internal sealed partial class OperatorBootstrapper(
         }
 
         var signInName = name.ToString();
-        if ((await users.GetUsersInRoleAsync(AccountRoles.Operator)).Count == 0)
+        if (string.Equals(signInName, DemoCredentials.Operator.SignInName, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException($"{OperatorOptions.SectionName}:SignInName must not be the demo operator's name.");
+        }
+
+        var operators = await users.GetUsersInRoleAsync(AccountRoles.Operator);
+        if (!operators.Any(candidate => !string.Equals(candidate.UserName, DemoCredentials.Operator.SignInName, StringComparison.Ordinal)))
         {
             await accounts.CreateAsync(new NewAccount(null, name, DisplayName, AccountRole.Operator), cancellationToken);
             LogCreated(signInName);

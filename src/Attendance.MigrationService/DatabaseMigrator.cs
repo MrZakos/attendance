@@ -1,6 +1,8 @@
 using Attendance.Infrastructure.Accounts;
+using Attendance.Infrastructure.Demo;
 using Attendance.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace Attendance.MigrationService;
 
@@ -9,6 +11,8 @@ internal sealed partial class DatabaseMigrator(
     IDbContextFactory<AccountsDbContext> accounts,
     ApiLoginBootstrapper apiLogin,
     OperatorBootstrapper operators,
+    DemoAccounts demo,
+    IOptions<DemoOptions> demoOptions,
     ILogger<DatabaseMigrator> logger)
 {
     private readonly ILogger<DatabaseMigrator> _logger = logger;
@@ -29,12 +33,31 @@ internal sealed partial class DatabaseMigrator(
 
             await apiLogin.EnsureAsync(cancellationToken);
             await operators.EnsureAsync(cancellationToken);
+            await DemoAsync(cancellationToken);
             return true;
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             LogFailed(exception);
             return false;
+        }
+    }
+
+    private async Task DemoAsync(CancellationToken cancellationToken)
+    {
+        if (!demoOptions.Value.Enabled)
+        {
+            await demo.RetireAsync(cancellationToken);
+            return;
+        }
+
+        try
+        {
+            await demo.EnsureAsync(cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            LogDemoRepairFailed(exception);
         }
     }
 
@@ -47,6 +70,9 @@ internal sealed partial class DatabaseMigrator(
 
     [LoggerMessage(Level = LogLevel.Information, Message = "{Context} is up to date; {Count} migrations applied")]
     private partial void LogMigrated(string context, int count);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "The demo accounts could not be repaired; the next run tries again")]
+    private partial void LogDemoRepairFailed(Exception exception);
 
     [LoggerMessage(Level = LogLevel.Critical, Message = "Database migration failed")]
     private partial void LogFailed(Exception exception);
