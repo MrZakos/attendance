@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Net;
 using System.Text.Json;
 using Attendance.Domain.Shifts;
@@ -248,7 +247,7 @@ public sealed class EmployeeManagementTests(AppHostFixture fixture)
             step.StatusCode.ShouldBe(HttpStatusCode.OK, await step.Content.ReadAsStringAsync(cancellationToken));
         }
 
-        var issued = Stopwatch.GetTimestamp();
+        var issued = await fixture.LatestSessionIssuedAtAsync(company.AdminSignInName, cancellationToken);
         await fixture.ExecuteAsync(
             "UPDATE [AspNetUsers] SET [SecurityStamp] = CONVERT(nvarchar(36), NEWID()) WHERE [UserName] = @name;",
             cancellationToken,
@@ -256,9 +255,8 @@ public sealed class EmployeeManagementTests(AppHostFixture fixture)
 
         foreach (var path in new[] { $"{Employees.Path}/{employeeId}/activation-code", $"{Employees.Path}/{employeeId}/second-factor/reset" })
         {
-            var quick = Stopwatch.GetElapsedTime(issued) < BrowserClient.WellWithinTheStampInterval;
             using var refused = await admin.PostAsync(path, null, cancellationToken);
-            await BrowserClient.ShouldRefuseAStaleSessionAsync(refused, quick, path, cancellationToken);
+            await BrowserClient.ShouldRefuseAStaleSessionAsync(refused, issued, path, cancellationToken);
         }
 
         (await fixture.AuditAsync(company.Id, "employee.password-reset", cancellationToken)).ShouldBeEmpty();
