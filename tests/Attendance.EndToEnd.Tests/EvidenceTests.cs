@@ -48,6 +48,7 @@ public sealed class EvidenceTests(AppHostFixture fixture)
             Zurich,
             TimeNow,
             TimeSpan.FromMilliseconds(231),
+            TimeSpan.FromMilliseconds(-850),
             """{"datetime":"2026-11-30T08:00:00.123456+01:00","timezone":"Europe/Zurich"}""",
             Guid.NewGuid());
 

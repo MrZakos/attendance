@@ -14,6 +14,7 @@ internal sealed class EmployeeConfiguration : IEntityTypeConfiguration<Employee>
         builder.HasKey(employee => new { employee.TenantId, employee.Id });
         builder.Property(employee => employee.TenantId);
         builder.Property(employee => employee.Id);
+        builder.Property(employee => employee.UserId);
         builder.Property(employee => employee.PersonnelNumber).HasMaxLength(50);
         builder.Property(employee => employee.Status);
         builder.Ignore(employee => employee.CanClock);
@@ -22,6 +23,10 @@ internal sealed class EmployeeConfiguration : IEntityTypeConfiguration<Employee>
         builder.HasIndex(employee => new { employee.TenantId, employee.PersonnelNumber })
             .IsUnique()
             .HasDatabaseName("UX_Employees_PersonnelNumber");
+        builder.HasIndex(employee => new { employee.TenantId, employee.UserId })
+            .IsUnique()
+            .IncludeProperties(employee => employee.Status)
+            .HasDatabaseName("UX_Employees_UserId");
         builder.HasOne<Tenant>().WithMany().HasForeignKey(employee => employee.TenantId).OnDelete(DeleteBehavior.NoAction);
     }
 }

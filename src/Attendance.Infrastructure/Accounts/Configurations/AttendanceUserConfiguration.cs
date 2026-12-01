@@ -10,6 +10,6 @@ internal sealed class AttendanceUserConfiguration : IEntityTypeConfiguration<Att
     {
         builder.Property(user => user.DisplayName).HasMaxLength(200);
         builder.Property(user => user.TenantId).Metadata.SetAfterSaveBehavior(PropertySaveBehavior.Ignore);
-        builder.HasIndex(user => user.TenantId).HasDatabaseName("IX_AspNetUsers_TenantId");
+        builder.HasIndex(user => new { user.TenantId, user.Id }).IsUnique().HasFilter(null).HasDatabaseName("UX_AspNetUsers_TenantId_Id");
     }
 }

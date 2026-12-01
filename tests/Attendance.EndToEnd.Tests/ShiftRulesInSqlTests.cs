@@ -145,6 +145,7 @@ public sealed class ShiftRulesInSqlTests(AppHostFixture fixture)
             Zurich,
             TimeNow,
             TimeSpan.FromMilliseconds(180),
+            TimeSpan.Zero,
             """{"datetime":"2026-11-30T08:00:00+01:00"}""",
             Guid.NewGuid());
 

@@ -8,6 +8,16 @@ public interface IAccountDirectory
 {
     Task<CreateAccountResult> CreateAsync(NewAccount account, CancellationToken cancellationToken);
 
+    Task<UserId?> FindAsync(SignInName signInName, CancellationToken cancellationToken);
+
+    Task<EmployeeAccountResult> ProvideEmployeeAccountAsync(
+        TenantId company,
+        SignInName signInName,
+        string displayName,
+        CancellationToken cancellationToken);
+
+    Task<EmployeeCodeResult> IssuePendingEmployeeCodeAsync(TenantId company, UserId user, CancellationToken cancellationToken);
+
     Task<CompanyAdminInvitation> InviteCompanyAdminAsync(
         TenantId company,
         SignInName signInName,

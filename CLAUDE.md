@@ -50,6 +50,9 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
 - Two contexts. `AttendanceDbContext` holds the company tables. `AccountsDbContext` holds the global sign-in tables: Identity, `ActivationCodes`, `AuthSessions`, `PlatformAuditEvents` and `DataProtectionKeys`. These have no row-level security, because sign-in happens before the company is known. Its history table is `__AccountsMigrationsHistory`, and the migrator applies it after the attendance context. Links between the two contexts live only in accounts migrations.
 - New migration: `dotnet tool run dotnet-ef migrations add <Name> --context AttendanceDbContext --project src/Attendance.Infrastructure --startup-project src/Attendance.MigrationService --output-dir Persistence/Migrations`. For the accounts context, use `--context AccountsDbContext --output-dir Accounts/Migrations`. Migrations are generated code; put hand-written SQL in helpers such as `SecurityMigrations` and `AccountsMigrations`. A statement that cannot run in a transaction gets a migration of its own.
 - `AspNetUsers` is the one global table with a `TenantId`. `DatabaseSecurityTests` allow-lists it with no predicate and exactly the planned grants. The company of an account never changes: EF leaves `TenantId` out of updates, and the app role is denied UPDATE on that column.
+- Every employee row links to its account through `Employees.UserId`.
+  - The foreign key `Employees(TenantId, UserId)` → `AspNetUsers(TenantId, Id)` lives in an accounts migration, so an employee always belongs to an account of its own company.
+  - A test that inserts employees directly creates the account first, with `Companies.AccountAsync` or `Companies.HireAsync`.
 - Work on a company outside a company request goes through the Application ports `ICompanyRegistry` and `IAuditLog`, which use `TenantDbContextFactory.CreateFor(company)`.
   - A company change and its company audit event commit in one `SaveChanges`; the platform audit event is written next.
   - An admin invitation commits with its platform audit event.
@@ -95,8 +98,21 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
   - the migrator creates the operator once, and issues a code only when the parameter value changes, so an expired code needs a new value.
 - An operator can have one admin invitation pending per company, and none once the company has an activated admin. A new invitation cancels the pending one: that account is deactivated and its codes are revoked.
 
+## API conventions
+
+- Every problem answer carries a `code`. `Problems.Of` sets it; `ProblemCodes.AddDefault` fills in framework answers by status.
+- Request and response types of the business endpoints are source-generated in `Json/ApiJsonContext`: web defaults, nulls left out, enums as strings. `ApiJsonContextTests` names the namespaces it covers. The `/auth` types still use reflection.
+- `docs/openapi/v1.json` is the published contract, and `OpenApiTests` fails on any drift. To update it, run the end-to-end tests once with `ATTENDANCE_WRITE_OPENAPI=1`, then commit the file.
+- Adding an employee:
+  1. The personnel number is checked first.
+  2. Under the company lock, the account is created, or a pending employee account of that company gets a new code.
+  3. The employee row is written last.
+
+  A retry finishes a half-done add. The endpoint takes no Idempotency-Key, so no plaintext code is ever stored; the answer is `no-store`.
+
 ## Time sources
 
+- The API registers the sources with `AddTimeSources`; the defaults are the real providers.
 - Order: time.now, then time.foo (owner choice 2026-11-30, replacing Azure Maps). Both are free and need no key; time.foo allows 120 requests a minute per IP.
 - `TrustedClock` (Application) accepts a reading only if the zone, the IANA offset, local against UTC, no cache and the 2-minute server check all hold; two providers that agree outvote a drifting server clock.
 - Provider health replaces circuit breakers: 3 failures in a row rest a provider for 30 s, a 429 rests it for its Retry-After, and resting providers are still asked last.
