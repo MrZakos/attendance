@@ -9,8 +9,8 @@ public sealed class ClockInHandler(IClockingStore store, ClockSteps steps) : ICo
 {
     public const string Action = "clock-in";
 
-    public async Task<ClockOutcome> HandleAsync(ClockInCommand command, CancellationToken cancellationToken) =>
-        steps.Counted(Action, await DecideAsync(command, cancellationToken));
+    public Task<ClockOutcome> HandleAsync(ClockInCommand command, CancellationToken cancellationToken) =>
+        steps.CountAsync(Action, () => DecideAsync(command, cancellationToken));
 
     private async Task<ClockOutcome> DecideAsync(ClockInCommand command, CancellationToken cancellationToken)
     {

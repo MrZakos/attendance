@@ -28,14 +28,25 @@ public sealed class ClockSteps(
 
     public IClockAnswers Answers => answers;
 
-    public ClockOutcome Counted(string action, ClockOutcome outcome)
+    public async Task<ClockOutcome> CountAsync(string action, Func<Task<ClockOutcome>> decide)
     {
-        metrics.Record(action, outcome switch
+        ArgumentNullException.ThrowIfNull(decide);
+
+        var outcome = ClockCodes.Failed;
+        try
         {
-            ClockAnswered answered => answered.Outcome,
-            ClockRejected rejected => rejected.Code,
-        });
-        return outcome;
+            var decided = await decide();
+            outcome = decided switch
+            {
+                ClockAnswered answered => answered.Outcome,
+                ClockRejected rejected => rejected.Code,
+            };
+            return decided;
+        }
+        finally
+        {
+            metrics.Record(action, outcome);
+        }
     }
 
     public static bool MayClock(

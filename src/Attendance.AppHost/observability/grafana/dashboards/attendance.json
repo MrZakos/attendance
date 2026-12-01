@@ -105,8 +105,8 @@
     {
       "id": 3,
       "type": "timeseries",
-      "title": "Refused for rate limits, per minute",
-      "description": "429 answers: per client address at the gateway, per person or company and sign-in at the API.",
+      "title": "Refused by rate limits, per minute",
+      "description": "Requests a rate limiter refused: per client address at the gateway, per person or company and sign-in at the API.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -141,7 +141,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (job) (rate(http_server_request_duration_seconds_count{http_response_status_code=\"429\"}[5m])) * 60",
+          "expr": "sum by (job) (rate(aspnetcore_rate_limiting_requests_total{aspnetcore_rate_limiting_result=~\"global_limiter|endpoint_limiter\"}[5m])) * 60",
           "legendFormat": "{{job}}"
         }
       ]
@@ -150,7 +150,7 @@
       "id": 4,
       "type": "timeseries",
       "title": "Clock actions per minute by outcome",
-      "description": "Clock-in and clock-out requests: recorded, replayed, refused and why.",
+      "description": "Clock-in and clock-out requests: recorded, replayed, refused and why, or failed. Rate-limit refusals are in their own panel.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -237,7 +237,7 @@
     {
       "id": 6,
       "type": "timeseries",
-      "title": "Time sources: p95 round trip and average skew",
+      "title": "Time sources: p95 round trip and median skew",
       "description": "Round trip of provider requests, and provider time minus server time.",
       "datasource": {
         "type": "prometheus",
@@ -281,8 +281,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (provider) (rate(attendance_time_source_skew_seconds_sum[5m])) / sum by (provider) (rate(attendance_time_source_skew_seconds_count[5m]))",
-          "legendFormat": "{{provider}} average skew"
+          "expr": "histogram_quantile(0.5, sum by (le, provider) (rate(attendance_time_source_skew_seconds_bucket[5m])))",
+          "legendFormat": "{{provider}} median skew"
         }
       ]
     }

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
@@ -9,7 +10,9 @@ namespace Attendance.EndToEnd.Tests;
 [Collection(SerialClocking.Name)]
 public sealed class MetricsTests
 {
+    private const string RecordedClockIns = "sum(attendance_clock_actions_total{action=\"clock-in\",outcome=\"recorded\"})";
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(90);
+    private static readonly TimeSpan ExportSettles = TimeSpan.FromSeconds(3);
     private readonly AppHostFixture _fixture;
 
     public MetricsTests(AppHostFixture fixture)
@@ -19,15 +22,39 @@ public sealed class MetricsTests
     }
 
     [Fact]
-    public async Task ClockActionsAndRequestsReachPrometheus()
+    public async Task EachClockActionIsCountedOnce()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         var employee = await Clocking.NewEmployeeAsync(_fixture, "mira", cancellationToken);
+        var before = await SettledValueAsync(RecordedClockIns, cancellationToken);
+
         await Clocking.ClockNowAsync(employee, Clocking.In, HttpStatusCode.Created, cancellationToken);
 
-        (await SeriesAsync("attendance_clock_actions_total{action=\"clock-in\",outcome=\"recorded\"}", cancellationToken)).ShouldBeGreaterThan(0);
-        (await SeriesAsync("http_server_request_duration_seconds_count{job=\"gateway\"}", cancellationToken)).ShouldBeGreaterThan(0);
-        (await SeriesAsync("attendance_time_source_duration_seconds_bucket{provider=\"time.now\",le=\"0.25\"}", cancellationToken)).ShouldBeGreaterThan(0);
+        var deadline = DateTimeOffset.UtcNow + Patience;
+        while (await ValueAsync(RecordedClockIns, cancellationToken) == before && DateTimeOffset.UtcNow < deadline)
+        {
+            await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken);
+        }
+
+        (await SettledValueAsync(RecordedClockIns, cancellationToken) - before).ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task EveryDashboardPanelShowsData()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var employee = await Clocking.NewEmployeeAsync(_fixture, "rapid", cancellationToken);
+        for (var attempt = 0; attempt <= AppHostFixture.ClockActionsPerUserPerMinute; attempt++)
+        {
+            using var response = await employee.Browser.ClockAsync(Clocking.In, Guid.NewGuid(), cancellationToken);
+        }
+
+        var dashboard = JsonNode.Parse(await File.ReadAllTextAsync(RepositoryFiles.PathOf("src", "Attendance.AppHost", "observability", "grafana", "dashboards", "attendance.json"), cancellationToken))!;
+        foreach (var target in dashboard["panels"]!.AsArray().SelectMany(panel => panel!["targets"]!.AsArray()))
+        {
+            var query = (string)target!["expr"]!;
+            (await SeriesAsync(query, cancellationToken)).ShouldBeGreaterThan(0, query);
+        }
     }
 
     [Fact]
@@ -35,7 +62,6 @@ public sealed class MetricsTests
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         using var grafana = new HttpClient { BaseAddress = _fixture.GrafanaAddress };
-        using var prometheus = new HttpClient { BaseAddress = _fixture.PrometheusAddress };
 
         using var search = await grafana.GetAsync(new Uri("/api/search?query=Attendance%20core%20metrics", UriKind.Relative), cancellationToken);
         using var health = await grafana.SendAsync(AsAdmin(HttpMethod.Get, "/api/datasources/uid/prometheus/health"), cancellationToken);
@@ -47,14 +73,6 @@ public sealed class MetricsTests
             .ShouldBeTrue();
         health.StatusCode.ShouldBe(HttpStatusCode.OK, await health.Content.ReadAsStringAsync(cancellationToken));
         (await health.Content.ReadFromJsonAsync<JsonElement>(cancellationToken)).GetProperty("status").GetString().ShouldBe("OK");
-        var dashboard = JsonNode.Parse(await File.ReadAllTextAsync(RepositoryFiles.PathOf("src", "Attendance.AppHost", "observability", "grafana", "dashboards", "attendance.json"), cancellationToken))!;
-        foreach (var target in dashboard["panels"]!.AsArray().SelectMany(panel => panel!["targets"]!.AsArray()))
-        {
-            var query = (string)target!["expr"]!;
-            using var answer = await prometheus.GetAsync(new Uri($"/api/v1/query?query={Uri.EscapeDataString(query)}", UriKind.Relative), cancellationToken);
-            answer.StatusCode.ShouldBe(HttpStatusCode.OK, query);
-            (await answer.Content.ReadFromJsonAsync<JsonElement>(cancellationToken)).GetProperty("status").GetString().ShouldBe("success", query);
-        }
     }
 
     private HttpRequestMessage AsAdmin(HttpMethod method, string path)
@@ -66,15 +84,36 @@ public sealed class MetricsTests
         return request;
     }
 
-    private async Task<int> SeriesAsync(string selector, CancellationToken cancellationToken)
+    private async Task<double> SettledValueAsync(string query, CancellationToken cancellationToken)
     {
-        using var prometheus = new HttpClient { BaseAddress = _fixture.PrometheusAddress };
+        var current = await ValueAsync(query, cancellationToken);
+        while (true)
+        {
+            await Task.Delay(ExportSettles, cancellationToken);
+            var next = await ValueAsync(query, cancellationToken);
+            if (next.Equals(current))
+            {
+                return next;
+            }
+
+            current = next;
+        }
+    }
+
+    private async Task<double> ValueAsync(string query, CancellationToken cancellationToken)
+    {
+        var result = await QueryAsync(query, cancellationToken);
+        return result.GetArrayLength() == 0
+            ? 0
+            : double.Parse(result[0].GetProperty("value")[1].GetString()!, CultureInfo.InvariantCulture);
+    }
+
+    private async Task<int> SeriesAsync(string query, CancellationToken cancellationToken)
+    {
         var deadline = DateTimeOffset.UtcNow + Patience;
         while (true)
         {
-            using var response = await prometheus.GetAsync(new Uri($"/api/v1/query?query={Uri.EscapeDataString(selector)}", UriKind.Relative), cancellationToken);
-            response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(cancellationToken));
-            var count = (await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken)).GetProperty("data").GetProperty("result").GetArrayLength();
+            var count = (await QueryAsync(query, cancellationToken)).GetArrayLength();
             if (count > 0 || DateTimeOffset.UtcNow > deadline)
             {
                 return count;
@@ -82,5 +121,16 @@ public sealed class MetricsTests
 
             await Task.Delay(TimeSpan.FromSeconds(2), cancellationToken);
         }
+    }
+
+    private async Task<JsonElement> QueryAsync(string query, CancellationToken cancellationToken)
+    {
+        using var prometheus = new HttpClient { BaseAddress = _fixture.PrometheusAddress };
+        using var response = await prometheus.GetAsync(new Uri($"/api/v1/query?query={Uri.EscapeDataString(query)}", UriKind.Relative), cancellationToken);
+        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, body);
+        var answer = JsonElement.Parse(body);
+        answer.GetProperty("status").GetString().ShouldBe("success", query);
+        return answer.GetProperty("data").GetProperty("result");
     }
 }

@@ -253,10 +253,36 @@ public sealed class ClockingHandlerTests : IDisposable
         _store.State = null;
         await ClockOut();
 
-        actions.GetMeasurementSnapshot()
-            .Select(measurement => $"{measurement.Tags[ClockMetrics.ActionTag]} {measurement.Tags[ClockMetrics.OutcomeTag]}")
-            .ShouldBe(["clock-in recorded", "clock-in replayed", $"clock-out {ClockCodes.NotAnEmployee}"]);
+        Counted(actions).ShouldBe(["clock-in recorded", "clock-in replayed", $"clock-out {ClockCodes.NotAnEmployee}"]);
     }
+
+    [Fact]
+    public async Task ConflictsAreCountedAsTheAnswerActuallyGiven()
+    {
+        using var actions = new MetricCollector<long>(_meters, ClockMetrics.MeterName, ClockMetrics.ActionsInstrument);
+
+        _unitOfWork.Results.Enqueue(new UniqueConflict(ClockingConstraints.OneOpenShiftPerEmployee));
+        await ClockIn();
+        _idempotency.ClaimStillHeld = false;
+        _unitOfWork.Results.Enqueue(new UniqueConflict(ClockingConstraints.OneOpenShiftPerEmployee));
+        await ClockIn();
+
+        Counted(actions).ShouldBe([$"clock-in {ClockCodes.AlreadyClockedIn}", $"clock-in {ClockCodes.RequestInProgress}"]);
+    }
+
+    [Fact]
+    public async Task AFailureIsCountedAsFailed()
+    {
+        using var actions = new MetricCollector<long>(_meters, ClockMetrics.MeterName, ClockMetrics.ActionsInstrument);
+        _clock.Failure = new InvalidOperationException("broken");
+
+        await Should.ThrowAsync<InvalidOperationException>(ClockIn);
+
+        Counted(actions).ShouldBe([$"clock-in {ClockCodes.Failed}"]);
+    }
+
+    private static string[] Counted(MetricCollector<long> actions) =>
+        [.. actions.GetMeasurementSnapshot().Select(measurement => $"{measurement.Tags[ClockMetrics.ActionTag]} {measurement.Tags[ClockMetrics.OutcomeTag]}")];
 
     public void Dispose() => _meters.Dispose();
 

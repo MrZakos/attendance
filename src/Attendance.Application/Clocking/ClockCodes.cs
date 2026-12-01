@@ -10,6 +10,8 @@ public static class ClockCodes
     public const int Ok = 200;
     public const string Recorded = "recorded";
     public const string Replayed = "replayed";
+    public const string Failed = "failed";
+    public const string IdempotencyKeyRequired = "idempotency-key-required";
     public const string CompanySuspended = "company-suspended";
     public const string NotAnEmployee = "not-an-employee";
     public const string EmployeeInactive = "employee-inactive";

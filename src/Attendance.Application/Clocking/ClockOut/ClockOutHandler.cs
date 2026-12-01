@@ -9,8 +9,8 @@ public sealed class ClockOutHandler(IClockingStore store, ClockSteps steps) : IC
 {
     public const string Action = "clock-out";
 
-    public async Task<ClockOutcome> HandleAsync(ClockOutCommand command, CancellationToken cancellationToken) =>
-        steps.Counted(Action, await DecideAsync(command, cancellationToken));
+    public Task<ClockOutcome> HandleAsync(ClockOutCommand command, CancellationToken cancellationToken) =>
+        steps.CountAsync(Action, () => DecideAsync(command, cancellationToken));
 
     private async Task<ClockOutcome> DecideAsync(ClockOutCommand command, CancellationToken cancellationToken)
     {

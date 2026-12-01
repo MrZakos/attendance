@@ -51,10 +51,11 @@ public static class ServiceDefaultsExtensions
     {
         ArgumentNullException.ThrowIfNull(app);
 
-        app.MapHealthChecks(HealthPath).AllowAnonymous().DisableRateLimiting();
+        app.MapHealthChecks(HealthPath).AllowAnonymous().DisableRateLimiting().DisableHttpMetrics();
         app.MapHealthChecks(AlivePath, new HealthCheckOptions { Predicate = registration => registration.Tags.Contains(LiveTag) })
             .AllowAnonymous()
-            .DisableRateLimiting();
+            .DisableRateLimiting()
+            .DisableHttpMetrics();
 
         return app;
     }
@@ -91,10 +92,12 @@ public static class ServiceDefaultsExtensions
 
                 if (!string.IsNullOrWhiteSpace(prometheus))
                 {
-                    metrics.AddOtlpExporter(PrometheusExporter, exporter =>
+                    metrics.AddOtlpExporter(PrometheusExporter, (exporter, reader) =>
                     {
                         exporter.Endpoint = new Uri(prometheus);
                         exporter.Protocol = OtlpExportProtocol.HttpProtobuf;
+                        exporter.Headers = string.Empty;
+                        reader.TemporalityPreference = MetricReaderTemporalityPreference.Cumulative;
                     });
                 }
             });
