@@ -73,7 +73,7 @@ public sealed class EmployeeImportTests
         await ImportAsync(Header + "P-9,Owner,owner");
 
         var rejected = (await ImportAsync(
-                Header + "P-1,Anna,anna\n,Ben,ben\nP-1,Cara,cara\nP-4,Dan,anna\nP-5,,eve\nP-6,Fay,f ay\nP-7,Gus\nP-9,Hal,hal\nP-10,\"Ida\nIdeal\",ida\n,,,,,Jo\n\"P\n13\",Kim,kim"))
+                Header + "P-1,Anna,anna\n,Ben,ben\nP-1,Cara,cara\nP-4,Dan,anna\nP-5,,eve\nP-6,Fay,f ay\nP-7,Gus\nP-9,Hal,hal\nP-10,\"Ida\nIdeal\",ida\n,,,,,Jo\n\"P\n13\",Kim,kim\nP-1\u200B,Liv,liv"))
             .ShouldBeOfType<EmployeeImportRejected>();
 
         rejected.Problems.Select(problem => $"{problem.Line}:{problem.Field}:{problem.Code}").ShouldBe(
@@ -88,6 +88,7 @@ public sealed class EmployeeImportTests
             "10:displayName:invalid",
             "12:row:columns",
             "13:personnelNumber:invalid",
+            "15:personnelNumber:invalid",
         ]);
         _roster.Employees.Count.ShouldBe(1);
     }

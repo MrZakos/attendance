@@ -26,7 +26,7 @@ public sealed class AddEmployeeHandler(
     {
         ArgumentNullException.ThrowIfNull(command);
 
-        if (PlainText.Clean(command.PersonnelNumber, LongestPersonnelNumber) is not { } personnelNumber)
+        if (PlainText.CleanIdentifier(command.PersonnelNumber, LongestPersonnelNumber) is not { } personnelNumber)
         {
             return new EmployeeRejected("personnelNumber");
         }

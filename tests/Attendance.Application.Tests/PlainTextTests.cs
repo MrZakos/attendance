@@ -26,6 +26,22 @@ public sealed class PlainTextTests
         PlainText.Clean(Around(code), 200).ShouldBe(Around(code));
 
     [Theory]
+    [InlineData(0xAD)]
+    [InlineData(0x200B)]
+    [InlineData(0x200C)]
+    [InlineData(0x2060)]
+    [InlineData(0xFEFF)]
+    public void InvisibleCharactersStayInNamesButNotInIdentifiers(int code)
+    {
+        PlainText.Clean(Around(code), 200).ShouldBe(Around(code));
+        PlainText.CleanIdentifier(Around(code), 200).ShouldBeNull();
+    }
+
+    [Fact]
+    public void AnOrdinaryIdentifierIsKeptTrimmed() =>
+        PlainText.CleanIdentifier(" P-0042/A ", 50).ShouldBe("P-0042/A");
+
+    [Theory]
     [InlineData(null, null)]
     [InlineData("   ", null)]
     [InlineData("  Anna ", "Anna")]

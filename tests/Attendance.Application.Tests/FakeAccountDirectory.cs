@@ -159,12 +159,12 @@ internal sealed class FakeAccountDirectory : IAccountDirectory
         CancellationToken cancellationToken)
     {
         var name = signInName.ToString();
-        if (UnavailableNames.Contains(name))
+        var renewed = Accounts.TryGetValue(name, out var existing);
+        if (UnavailableNames.Contains(name) || (renewed && !IsPendingEmployee(name)))
         {
             return Task.FromResult<EmployeeAccountResult>(new EmployeeAccountUnavailable());
         }
 
-        var renewed = Accounts.TryGetValue(name, out var existing);
         var provided = existing ?? NewCode(new UserId(Guid.NewGuid()));
         Accounts[name] = provided;
         EmployeeUsers.Add(provided.UserId);
@@ -175,7 +175,7 @@ internal sealed class FakeAccountDirectory : IAccountDirectory
     public Task<EmployeeCodeResult> IssuePendingEmployeeCodeAsync(TenantId company, UserId user, CancellationToken cancellationToken)
     {
         var name = Accounts.FirstOrDefault(entry => entry.Value.UserId == user).Key;
-        if (name is null || ActivatedUsers.Contains(user))
+        if (name is null || !IsPendingEmployee(name))
         {
             return Task.FromResult<EmployeeCodeResult>(new EmployeeCodeRefused());
         }

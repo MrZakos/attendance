@@ -112,7 +112,8 @@ Each decision was put to the owner as a prompt with a recommended default. When 
 | Two runs of the same CSV file at once | The later run can reissue codes for rows the earlier one has just added; its own answer holds the codes that work | Documented |
 | A CSV header in another language | Refused as `header`, because the header row is required; without that rule its first row would be imported as an employee | Unit |
 | A CSV row with data only past its fifth field | Kept and reported as `row: columns`, not skipped as blank | Unit |
-| A name or personnel number with a line break or a direction override | Refused wherever it is entered, through `PlainText` | Unit |
+| A name or personnel number with a line break or a direction override | Refused in employee and admin display names, personnel numbers, and team and company names (`PlainText`); passkey names, which only their owner sees, are only trimmed | Unit |
+| Two personnel numbers that differ only by an invisible character, such as a zero-width space | Refused as `invalid`: personnel numbers refuse every invisible formatting character, so the payroll export never holds two numbers that look alike | Unit |
 | The answer to an import is lost | The added employees stay pending; importing again reports them `Unchanged`, and the admin issues their codes with the password reset | Documented |
 | Concurrent edits by two admins | `If-Match` with versions; 412 for a real conflict | End-to-end |
 
