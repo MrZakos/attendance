@@ -33,9 +33,10 @@ internal sealed class FakeEmployeeRoster : IEmployeeRoster
         return Task.FromResult(NextSave);
     }
 
-    public Task AssignTeamAsync(TenantId company, EmployeeId employee, TeamId team, CancellationToken cancellationToken)
+    public Task MoveToTeamAsync(TenantId company, EmployeeId employee, TeamId team, AuditEntry audit, CancellationToken cancellationToken)
     {
         Employees.Single(stored => stored.TenantId == company && stored.Id == employee).AssignTo(team);
+        Audit.Add(audit);
         return Task.CompletedTask;
     }
 }

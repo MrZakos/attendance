@@ -31,12 +31,8 @@ public sealed class SetTeamManagersHandler(ITeamDirectory teams, IAccountDirecto
                     command.Team,
                     new { Before = before.Select(employee => employee.Value), After = managers.Select(employee => employee.Value) }),
                 token);
-            if (change.Result is TeamAnswered)
-            {
-                await accounts.SyncManagerRolesAsync(command.Company, change.CompanyManagers, token);
-            }
-
+            await accounts.SyncManagerRolesAsync(command.Company, change.CompanyManagers, CancellationToken.None);
             return change.Result;
-        }, CancellationToken.None);
+        }, cancellationToken);
     }
 }

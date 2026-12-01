@@ -12,5 +12,5 @@ public interface IEmployeeRoster
 
     Task<EmployeeSaveResult> AddAsync(Employee employee, AuditEntry audit, CancellationToken cancellationToken);
 
-    Task AssignTeamAsync(TenantId company, EmployeeId employee, TeamId team, CancellationToken cancellationToken);
+    Task MoveToTeamAsync(TenantId company, EmployeeId employee, TeamId team, AuditEntry audit, CancellationToken cancellationToken);
 }

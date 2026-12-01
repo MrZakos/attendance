@@ -108,16 +108,33 @@ public sealed class TeamHandlerTests
     }
 
     [Fact]
-    public async Task RefusedChangesLeaveTheRolesAlone()
+    public async Task RefusedChangesStillSetTheRolesFromTheLinks()
     {
         var team = await TeamAsync("Floor");
-        var (anna, _) = Person();
-        _teams.Inactive.Add(anna);
+        var (anna, annaUser) = Person();
+        var (ben, _) = Person();
+        await SetManagers(team, anna.Value);
+        _teams.Inactive.Add(ben);
+        _accounts.Managers.Clear();
 
         (await SetManagers(team, Guid.NewGuid())).ShouldBeOfType<TeamEmployeeNotFound>();
-        (await SetManagers(team, anna.Value)).ShouldBeOfType<TeamEmployeeInactive>();
+        (await SetManagers(team, ben.Value)).ShouldBeOfType<TeamEmployeeInactive>();
         (await Send(team, [], "stale")).ShouldBeOfType<TeamStale>();
-        _accounts.RoleSyncs.ShouldBe(0);
+
+        _accounts.RoleSyncs.ShouldBe(4);
+        _accounts.Managers.ShouldHaveSingleItem().ShouldBe(annaUser);
+    }
+
+    [Fact]
+    public async Task AnAlreadyAppliedChangeIsAnsweredDespiteAnOldVersion()
+    {
+        var team = await TeamAsync("Floor");
+        var (anna, annaUser) = Person();
+        await SetManagers(team, anna.Value);
+
+        (await Send(team, [anna.Value], "stale")).ShouldBeOfType<TeamAnswered>().Team.Managers.ShouldBe([anna]);
+
+        _accounts.Managers.ShouldHaveSingleItem().ShouldBe(annaUser);
     }
 
     private (EmployeeId Employee, UserId User) Person()

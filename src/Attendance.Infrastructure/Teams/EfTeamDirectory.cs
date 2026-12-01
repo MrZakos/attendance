@@ -81,52 +81,62 @@ internal sealed class EfTeamDirectory(AttendanceDbContext db, IUnitOfWork unitOf
         ArgumentNullException.ThrowIfNull(describe);
 
         db.ChangeTracker.Clear();
-        var (stored, refusal) = await CheckedAsync(company, team, expectedVersion, cancellationToken);
-        if (stored is null)
+        var result = await ReplaceAsync(company, team, [.. managers], expectedVersion, describe, cancellationToken);
+        return new TeamManagersChange(result, await CompanyManagersAsync(company, CancellationToken.None));
+    }
+
+    private async Task<TeamResult> ReplaceAsync(
+        TenantId company,
+        TeamId team,
+        List<EmployeeId> wanted,
+        string? expectedVersion,
+        Func<IReadOnlyList<EmployeeId>, AuditEntry> describe,
+        CancellationToken cancellationToken)
+    {
+        if (await db.Teams.SingleOrDefaultAsync(stored => stored.TenantId == company && stored.Id == team, cancellationToken) is not { } stored)
         {
-            return Refused(refusal!);
+            return new TeamNotFound();
         }
 
-        var wanted = managers.ToList();
+        var current = await db.TeamManagers.Where(link => link.TenantId == company && link.TeamId == team).ToListAsync(cancellationToken);
+        var removed = current.Where(link => !wanted.Contains(link.EmployeeId)).ToList();
+        var added = wanted.Where(manager => !current.Exists(link => link.EmployeeId == manager)).ToList();
+        var unchanged = removed.Count == 0 && added.Count == 0;
+        if (!RowVersions.Matches(db.Entry(stored).Property<byte[]>(RowVersion).CurrentValue, expectedVersion))
+        {
+            return unchanged ? await AnswerAsync(company, team, CancellationToken.None) : new TeamStale();
+        }
+
         var statuses = await db.Employees.AsNoTracking()
             .Where(employee => employee.TenantId == company && wanted.Contains(employee.Id))
             .Select(employee => employee.Status)
             .ToListAsync(cancellationToken);
         if (statuses.Count != wanted.Count)
         {
-            return Refused(new TeamEmployeeNotFound());
+            return new TeamEmployeeNotFound();
         }
 
         if (statuses.Exists(status => status != EmployeeStatus.Active))
         {
-            return Refused(new TeamEmployeeInactive());
+            return new TeamEmployeeInactive();
         }
 
-        var current = await db.TeamManagers.Where(link => link.TenantId == company && link.TeamId == team).ToListAsync(cancellationToken);
-        var removed = current.Where(link => !wanted.Contains(link.EmployeeId)).ToList();
-        var added = wanted.Where(manager => !current.Exists(link => link.EmployeeId == manager)).ToList();
-        if (removed.Count > 0 || added.Count > 0)
+        if (unchanged)
         {
-            db.TeamManagers.RemoveRange(removed);
-            db.TeamManagers.AddRange(added.Select(manager => new TeamManager(company, team, manager)));
-            db.Entry(stored).Property(saved => saved.Name).IsModified = true;
-            db.AuditEvents.Add(AuditRecords.Company(company, describe([.. current.Select(link => link.EmployeeId)]), ids, clock));
-            var outcome = await unitOfWork.CommitAsync(cancellationToken);
-            if (outcome is ConcurrencyConflict)
-            {
-                return Refused(new TeamStale());
-            }
-
-            if (outcome is not Committed)
-            {
-                throw new InvalidOperationException("Team managers conflicted while the company lock was held.");
-            }
+            return await AnswerAsync(company, team, CancellationToken.None);
         }
 
-        return new TeamManagersChange(await AnswerAsync(company, team, cancellationToken), await CompanyManagersAsync(company, cancellationToken));
+        db.TeamManagers.RemoveRange(removed);
+        db.TeamManagers.AddRange(added.Select(manager => new TeamManager(company, team, manager)));
+        db.Entry(stored).Property(saved => saved.Name).IsModified = true;
+        db.AuditEvents.Add(AuditRecords.Company(company, describe([.. current.Select(link => link.EmployeeId)]), ids, clock));
+        return await unitOfWork.CommitAsync(cancellationToken) switch
+        {
+            Committed => await AnswerAsync(company, team, CancellationToken.None),
+            ConcurrencyConflict => new TeamStale(),
+            UniqueConflict => throw new InvalidOperationException("Team managers conflicted while the company lock was held."),
+        };
     }
-
-    private static TeamManagersChange Refused(TeamResult refusal) => new(refusal, []);
 
     private async Task<(Team? Team, TeamResult? Refusal)> CheckedAsync(
         TenantId company,

@@ -71,6 +71,7 @@ public sealed class TeamTests(AppHostFixture fixture)
         var changed = await ManagersAsync(company, floor, version, employeeId);
 
         string.Equals(changed, version, StringComparison.Ordinal).ShouldBeFalse();
+        (await ManagersAsync(company, floor, version, employeeId)).ShouldBe(changed);
         (await CodeAsync(Teams.SetManagersAsync(company, floor, version, [], cancellationToken), HttpStatusCode.PreconditionFailed)).ShouldBe("stale-version");
         (await fixture.IsManagerAsync(hired.SignInName, cancellationToken)).ShouldBeTrue();
     }

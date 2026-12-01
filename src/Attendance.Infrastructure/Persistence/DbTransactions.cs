@@ -11,7 +11,7 @@ internal static class DbTransactions
                 context.ChangeTracker.Clear();
                 await using var transaction = await context.Database.BeginTransactionAsync(token);
                 await work(token);
-                await transaction.CommitAsync(token);
+                await transaction.CommitAsync(CancellationToken.None);
             },
             cancellationToken);
 
@@ -27,7 +27,7 @@ internal static class DbTransactions
                     return false;
                 }
 
-                await transaction.CommitAsync(token);
+                await transaction.CommitAsync(CancellationToken.None);
                 return true;
             },
             cancellationToken);

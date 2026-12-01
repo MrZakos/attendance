@@ -40,10 +40,18 @@ internal sealed class EfEmployeeRoster(AttendanceDbContext db, IUnitOfWork unitO
         };
     }
 
-    public Task AssignTeamAsync(TenantId company, EmployeeId employee, TeamId team, CancellationToken cancellationToken) =>
-        db.Employees
-            .Where(stored => stored.TenantId == company && stored.Id == employee)
-            .ExecuteUpdateAsync(setters => setters.SetProperty(stored => stored.TeamId, (TeamId?)team), cancellationToken);
+    public async Task MoveToTeamAsync(TenantId company, EmployeeId employee, TeamId team, AuditEntry audit, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(audit);
+
+        var stored = await db.Employees.SingleAsync(candidate => candidate.TenantId == company && candidate.Id == employee, cancellationToken);
+        stored.AssignTo(team);
+        db.AuditEvents.Add(AuditRecords.Company(company, audit, ids, clock));
+        if (await unitOfWork.CommitAsync(cancellationToken) is not Committed)
+        {
+            throw new InvalidOperationException("Moving an employee to a team conflicted with another change.");
+        }
+    }
 
     private async Task<EmployeeSaveResult> AlreadyStoredAsync(Employee employee, CancellationToken cancellationToken) =>
         await db.Employees.AsNoTracking().AnyAsync(stored => stored.TenantId == employee.TenantId && stored.Id == employee.Id, cancellationToken)

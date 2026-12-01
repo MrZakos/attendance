@@ -113,7 +113,13 @@ internal sealed class AccountDirectory(
         }
 
         var role = AccountRoles.Ids[AccountRoles.Manager];
-        var wanted = managers.Select(manager => manager.Value).ToHashSet();
+        var wanted = managers.Select(manager => manager.Value).Distinct().ToList();
+        var members = await db.Users.Where(user => user.TenantId == company.Value && wanted.Contains(user.Id)).CountAsync(cancellationToken);
+        if (members != wanted.Count)
+        {
+            throw new InvalidOperationException("A manager's account belongs to another company.");
+        }
+
         var holders = await (from membership in db.UserRoles
                              join user in db.Users on membership.UserId equals user.Id
                              where membership.RoleId == role && user.TenantId == company.Value

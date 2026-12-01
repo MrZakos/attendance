@@ -104,12 +104,15 @@ public sealed class AddEmployeeHandler(
             return new EmployeePersonnelNumberTaken();
         }
 
+        var entry = Entry(request, holder.Employee, "employee.code-reissued", renewed: true);
         if (request.Command.TeamId is { } team && holder.Team != new TeamId(team))
         {
-            await roster.AssignTeamAsync(request.Command.Company, holder.Employee, new TeamId(team), cancellationToken);
+            await roster.MoveToTeamAsync(request.Command.Company, holder.Employee, new TeamId(team), entry, cancellationToken);
         }
-
-        await audit.WriteAsync(request.Command.Company, Entry(request, holder.Employee, "employee.code-reissued", renewed: true), cancellationToken);
+        else
+        {
+            await audit.WriteAsync(request.Command.Company, entry, cancellationToken);
+        }
         return new EmployeeAdded(holder.Employee, request.PersonnelNumber, request.DisplayName, request.SignInName.ToString(), issued.ActivationCode);
     }
 

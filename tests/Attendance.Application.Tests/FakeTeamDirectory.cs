@@ -74,9 +74,10 @@ internal sealed class FakeTeamDirectory : ITeamDirectory
             return Refused(new TeamNotFound());
         }
 
+        var current = Managers.GetValueOrDefault(team) ?? [];
         if (!string.Equals(expectedVersion, Version, StringComparison.Ordinal))
         {
-            return Refused(new TeamStale());
+            return current.ToHashSet().SetEquals(managers) ? Answered(stored) : Refused(new TeamStale());
         }
 
         if (managers.Any(manager => !Accounts.ContainsKey(manager)))
@@ -89,13 +90,15 @@ internal sealed class FakeTeamDirectory : ITeamDirectory
             return Refused(new TeamEmployeeInactive());
         }
 
-        Audit.Add(describe(Managers.GetValueOrDefault(team) ?? []));
+        Audit.Add(describe(current));
         Managers[team] = [.. managers];
-        var companyManagers = Managers.Values.SelectMany(links => links).Distinct().Select(employee => Accounts[employee]).ToList();
-        return Task.FromResult(new TeamManagersChange(new TeamAnswered(View(stored)), companyManagers));
+        return Answered(stored);
     }
 
-    private static Task<TeamManagersChange> Refused(TeamResult refusal) => Task.FromResult(new TeamManagersChange(refusal, []));
+    private Task<TeamManagersChange> Answered(Team team) => Refused(new TeamAnswered(View(team)));
+
+    private Task<TeamManagersChange> Refused(TeamResult result) =>
+        Task.FromResult(new TeamManagersChange(result, [.. Managers.Values.SelectMany(links => links).Distinct().Select(employee => Accounts[employee])]));
 
     private TeamView View(Team team) => new(team.Id, team.Name, Managers.GetValueOrDefault(team.Id) ?? [], Version);
 }

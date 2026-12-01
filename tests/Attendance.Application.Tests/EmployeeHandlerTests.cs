@@ -45,7 +45,9 @@ public sealed class EmployeeHandlerTests
         (await Add("P-2003", "Cleo Muster", "cleo", team.Id.Value)).ShouldBeOfType<EmployeeAdded>();
 
         _roster.Employees.ShouldHaveSingleItem().TeamId.ShouldBe(team.Id);
-        _audit.CompanyEntries.ShouldHaveSingleItem().Entry.Data.ShouldContain(team.Id.Value.ToString());
+        _roster.Audit[^1].Action.ShouldBe("employee.code-reissued");
+        _roster.Audit[^1].Data.ShouldContain(team.Id.Value.ToString());
+        _audit.CompanyEntries.ShouldBeEmpty();
     }
 
     [Fact]
