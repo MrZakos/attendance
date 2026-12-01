@@ -7,7 +7,7 @@ namespace Attendance.EndToEnd.Tests;
 public sealed class OpenApiTests(AppHostFixture fixture)
 {
     private const string RewriteVariable = "ATTENDANCE_WRITE_OPENAPI";
-    private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true };
+    private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true, NewLine = "\n" };
 
     [Fact]
     public async Task PublishedDocumentMatchesTheApi()

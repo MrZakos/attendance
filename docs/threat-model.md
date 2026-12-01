@@ -36,7 +36,9 @@ STRIDE review of the agreed design (specification sections 3 to 5), made in Phas
 | Information disclosure | Activation codes kept in storage or caches | A code is shown once, with `Cache-Control: no-store`. It is never audited, and never stored in plaintext: adding an employee keeps no idempotency record | P4 |
 | Elevation of privilege | A bug moves an account to another company | `AspNetUsers.TenantId` is left out of updates and the app role is denied UPDATE on it | P3 |
 | Spoofing | A forged or stale time-source answer | HTTPS only; zone, IANA offset and local-against-UTC checks; cached answers rejected; 2-minute window against the server clock; a second, independent provider (time.now, then time.foo) | P1 |
-| Tampering | An employee sends their own clock time | The clock API accepts no time from the client | P4 |
+| Tampering | An employee sends their own clock time | The clock endpoints take no body and the contract shows none; a time sent anyway is ignored (end-to-end test) | P4 |
+| Tampering | A retried or doubled clock request records twice | `Idempotency-Key` on every clock action; the answer commits with the writes and replays byte for byte; a key used for another action gets 422; SQL allows one open shift per employee | P4 |
+| Repudiation | "The system lost my clock-in" while no time source answered | The refusal is audited with its receipt time, marked as not an attendance time, and the same key can be retried | P4 |
 | Tampering | A manager rewrites history | Corrections need a reason and keep the original; clock events are insert-only for the app's database user | P2, P5 |
 | Tampering | A record changes after payroll | Month lock; reopening needs an admin and a reason | P6 |
 | Repudiation | "I never changed that" | Append-only audit log with actor, time and correlation id; a company change commits with its audit event; sign-ins, failures with their lockout state, activations and enrolments are audited, and attempts on unknown accounts are logged | P3, P5 |
@@ -46,7 +48,7 @@ STRIDE review of the agreed design (specification sections 3 to 5), made in Phas
 | Information disclosure | A database copy is enough to forge sessions or read authenticator keys | The data protection key ring sits in the same database today. Key Vault wraps it, and authenticator keys are then stored protected | P9 |
 | Information disclosure | Redis traffic read in transit | Redis holds lock keys only, no personal data; the connection has no TLS today, so its password can be read on the path; rotate it and enable TLS or replace the instance before go-live | P0 (checked), P9 |
 | Denial of service | A time source is down, slow or rate-limiting | Two providers, 1.5 s timeouts, provider health that rests a failing or rate-limited provider and still asks it last; refuse with a retry message | P1 |
-| Denial of service | One company floods the API | Rate limits per user and per company | P4 |
+| Denial of service | One company floods the API | Clock actions limited per user (30 a minute) and per company (1,200 a minute), configurable, with 429 and `Retry-After`; the other business endpoints are reviewed in the load tests | P4, P8 |
 | Denial of service | Someone keeps an account locked out | Lockout lasts 15 minutes; the operator's sign-in name is not the default in production | P9 |
 | Denial of service | An office behind one address hits the sign-in limit | 60 a minute per address by default, configurable; load-tested for the morning rush | P8 |
 | Elevation of privilege | An employee calls manager or admin endpoints | Role policies at the endpoint and resource checks in the handler; operator endpoints in their own group | P3 |
