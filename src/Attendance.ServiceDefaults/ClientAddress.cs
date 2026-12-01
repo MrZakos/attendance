@@ -1,7 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
 
-namespace Attendance.Api.Auth;
+namespace Attendance.ServiceDefaults;
 
 public static class ClientAddress
 {

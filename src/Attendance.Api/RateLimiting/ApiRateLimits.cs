@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Threading.RateLimiting;
 using Attendance.Api.Auth;
-using Microsoft.AspNetCore.RateLimiting;
+using Attendance.ServiceDefaults;
 using Microsoft.Extensions.Options;
 
 namespace Attendance.Api.RateLimiting;
@@ -20,7 +20,7 @@ public static class ApiRateLimits
         services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-            options.OnRejected = RejectAsync;
+            options.OnRejected = RateLimitAnswers.Reject(Window);
             options.GlobalLimiter = PartitionedRateLimiter.CreateChained(
                 PartitionedRateLimiter.Create<HttpContext, string>(context =>
                     ClockActionPartition(context, "user", principal => SessionFacts.User(principal).Value, limits => limits.ActionsPerUserPerMinute)),
@@ -47,12 +47,5 @@ public static class ApiRateLimits
         return RateLimitPartition.GetFixedWindowLimiter(
             string.Create(CultureInfo.InvariantCulture, $"{scope}:{id:N}"),
             _ => new FixedWindowRateLimiterOptions { PermitLimit = limit, Window = Window, QueueLimit = 0 });
-    }
-
-    private static async ValueTask RejectAsync(OnRejectedContext context, CancellationToken cancellationToken)
-    {
-        var wait = context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter) ? retryAfter : Window;
-        context.HttpContext.Response.Headers.RetryAfter = ((int)Math.Ceiling(wait.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
-        await Problems.Of(StatusCodes.Status429TooManyRequests, "rate-limited", "Too many requests; try again shortly.").ExecuteAsync(context.HttpContext);
     }
 }

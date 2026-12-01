@@ -18,7 +18,7 @@ Multi-tenant employee attendance system. Employees clock in and out; every clock
 aspire run
 ```
 
-The Aspire dashboard shows `sql`, `redis`, `migrations`, `api` and `worker`. `migrations` applies the schema and prepares the API's own database login, then finishes; the API starts after it. The API's health endpoint is `/health` and includes the database.
+The Aspire dashboard shows `sql`, `redis`, `migrations`, `api`, `gateway` and `worker`. `migrations` applies the schema and prepares the API's own database login, then finishes; the API starts after it, and the gateway after the API. Browsers and clients use the gateway, http://localhost:5080; the API itself is internal. The API's health endpoint is `/health` and includes the database.
 
 The first operator is created by `migrations`.
 1. Its activation code is the secret parameter `operator-activation-code` on the dashboard.
@@ -50,7 +50,8 @@ dotnet test -c Release
   - the SQL Server id order and the company carried by a pooled context;
   - TOTP against the RFC 6238 vectors, activation-code and recovery-code formats, and the password rules.
   - The live contract tests run only with `ATTENDANCE_LIVE_TESTS=1`.
-- `tests/Attendance.Api.Tests`: the production cookie settings, the MFA rules, the address grouping of the sign-in limit, problem codes, the JSON context and the Idempotency-Key header.
+- `tests/Attendance.Api.Tests`: the production cookie settings, the MFA rules, problem codes, the JSON context, the Idempotency-Key header and the forwarded headers from the gateway.
+- `tests/Attendance.Gateway.Tests`: the gateway on a real Kestrel against a stub API: the per-address allowance, requests in flight, body size, its own health, and the client address it forwards; plus the address grouping shared with the API.
 - `tests/Attendance.Architecture.Tests`: the layer rules (Domain, then Application, then Infrastructure; no layer depends on a host).
 - `tests/Attendance.EndToEnd.Tests` needs Docker. It starts the whole AppHost once through Aspire.Hosting.Testing, with real SQL Server and Redis containers, and checks:
   - company isolation: the query filter and row-level security;
@@ -67,7 +68,8 @@ dotnet test -c Release
 | `src/Attendance.AppHost` | Aspire orchestration: SQL Server, Redis, API, worker |
 | `src/Attendance.ServiceDefaults` | OpenTelemetry, health checks, service discovery, HTTP resilience |
 | `src/Attendance.Domain`, `Application`, `Infrastructure` | The layers, filled from Phase 1 |
-| `src/Attendance.Api` | Minimal API host: `/auth` for sign-in, versioned business endpoints under `/api/v1` |
+| `src/Attendance.Api` | Minimal API host: `/auth` for sign-in, versioned business endpoints under `/api/v1`; internal |
+| `src/Attendance.Gateway` | YARP gateway: the only published endpoint, rate limits per client address and in flight |
 | `src/Attendance.Worker` | Scheduled jobs |
 | `src/Attendance.MigrationService` | Applies EF Core migrations and prepares the API login, then exits |
 | `tests/` | Unit, architecture and end-to-end tests |
