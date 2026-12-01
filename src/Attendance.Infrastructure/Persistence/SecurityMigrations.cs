@@ -43,6 +43,23 @@ internal static class SecurityMigrations
         migrationBuilder.Sql($"DROP SCHEMA [{Schema}];");
     }
 
+    public static void AddCompanyRowBlockPredicates(this MigrationBuilder migrationBuilder) =>
+        migrationBuilder.Sql($"""
+            ALTER SECURITY POLICY {Policy}
+            ADD BLOCK PREDICATE {Predicate}([Id]) ON [dbo].[{TenantTables.CompaniesTable}] AFTER INSERT,
+            ADD BLOCK PREDICATE {Predicate}([Id]) ON [dbo].[{TenantTables.CompaniesTable}] AFTER UPDATE;
+            """);
+
+    public static void DropCompanyRowBlockPredicates(this MigrationBuilder migrationBuilder) =>
+        migrationBuilder.Sql($"""
+            ALTER SECURITY POLICY {Policy}
+            DROP BLOCK PREDICATE ON [dbo].[{TenantTables.CompaniesTable}] AFTER INSERT,
+            DROP BLOCK PREDICATE ON [dbo].[{TenantTables.CompaniesTable}] AFTER UPDATE;
+            """);
+
+    public static void RevokeFromAppRole(this MigrationBuilder migrationBuilder, string table, string permissions) =>
+        migrationBuilder.Sql($"REVOKE {permissions} ON [dbo].[{table}] FROM [{DatabasePrincipals.AppRole}];");
+
     public static void CreateAppRole(this MigrationBuilder migrationBuilder) =>
         migrationBuilder.Sql($"CREATE ROLE [{DatabasePrincipals.AppRole}];");
 
@@ -64,4 +81,15 @@ internal static class SecurityMigrations
 
     public static void UseDefaultParallelism(this MigrationBuilder migrationBuilder) =>
         migrationBuilder.Sql("ALTER DATABASE SCOPED CONFIGURATION SET MAXDOP = 0;", suppressTransaction: true);
+
+    public static void UseRowVersionedReads(this MigrationBuilder migrationBuilder) =>
+        migrationBuilder.Sql(
+            """
+            IF EXISTS (SELECT 1 FROM sys.databases WHERE [database_id] = DB_ID() AND [is_read_committed_snapshot_on] = 0)
+                ALTER DATABASE CURRENT SET READ_COMMITTED_SNAPSHOT ON WITH ROLLBACK IMMEDIATE;
+            """,
+            suppressTransaction: true);
+
+    public static void UseLockingReads(this MigrationBuilder migrationBuilder) =>
+        migrationBuilder.Sql("ALTER DATABASE CURRENT SET READ_COMMITTED_SNAPSHOT OFF WITH ROLLBACK IMMEDIATE;", suppressTransaction: true);
 }

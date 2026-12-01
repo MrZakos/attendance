@@ -3,6 +3,7 @@ using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Testing;
 using Attendance.EndToEnd.Tests;
+using Attendance.Infrastructure;
 using Attendance.Infrastructure.Persistence;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.DependencyInjection;
@@ -14,13 +15,20 @@ namespace Attendance.EndToEnd.Tests;
 public sealed class AppHostFixture : IAsyncLifetime
 {
     public const string ApiLogin = "attendance_api";
+    public const string OperatorSignInName = "operator@platform";
     private const int PasswordRandomBytes = 18;
+    private const int OperatorCodeRandomBytes = 12;
     private static readonly TimeSpan StartupTimeout = TimeSpan.FromMinutes(10);
     private readonly string _apiPassword = $"Aa1{Convert.ToHexString(RandomNumberGenerator.GetBytes(PasswordRandomBytes))}";
+    private readonly SemaphoreSlim _operatorGate = new(1, 1);
     private DistributedApplication? _application;
     private string? _adminConnectionString;
     private ServiceProvider? _appServices;
     private ServiceProvider? _adminServices;
+    private ServiceProvider? _accountServices;
+    private BrowserClient? _operator;
+
+    public string OperatorActivationCode { get; } = Convert.ToHexString(RandomNumberGenerator.GetBytes(OperatorCodeRandomBytes));
 
     public DistributedApplication Application => _application ?? throw NotStarted();
 
@@ -29,6 +37,10 @@ public sealed class AppHostFixture : IAsyncLifetime
     public ServiceProvider AppServices => _appServices ?? throw NotStarted();
 
     public ServiceProvider AdminServices => _adminServices ?? throw NotStarted();
+
+    public ServiceProvider AccountServices => _accountServices ?? throw NotStarted();
+
+    public Uri ApiAddress => Application.GetEndpoint("api", "http");
 
     public string ApiConnectionString(string? applicationName = null, int? maxPoolSize = null)
     {
@@ -50,12 +62,40 @@ public sealed class AppHostFixture : IAsyncLifetime
         return connection.ConnectionString;
     }
 
+    public BrowserClient NewBrowser() => new(ApiAddress);
+
+    public async Task<BrowserClient> OperatorAsync(CancellationToken cancellationToken)
+    {
+        await _operatorGate.WaitAsync(cancellationToken);
+        try
+        {
+            if (_operator is null)
+            {
+                var browser = NewBrowser();
+                await browser.ActivateAsync(OperatorSignInName, OperatorActivationCode, People.Password, cancellationToken);
+                (await browser.SignInAsync(OperatorSignInName, People.Password, cancellationToken)).ShouldBe(BrowserClient.EnrolMfa);
+                await browser.EnrolAuthenticatorAsync(cancellationToken);
+                _operator = browser;
+            }
+
+            return _operator;
+        }
+        finally
+        {
+            _operatorGate.Release();
+        }
+    }
+
     public async ValueTask InitializeAsync()
     {
         using var startup = new CancellationTokenSource(StartupTimeout);
         var builder = await DistributedApplicationTestingBuilder.CreateAsync<Projects.Attendance_AppHost>(
-            [$"Parameters:sql-api-password={_apiPassword}"],
+            [$"Parameters:sql-api-password={_apiPassword}", $"Parameters:operator-activation-code={OperatorActivationCode}"],
             startup.Token);
+        var api = (IResourceWithEnvironment)builder.Resources.Single(resource => string.Equals(resource.Name, "api", StringComparison.Ordinal));
+        builder.CreateResourceBuilder(api)
+            .WithEnvironment("Auth__SignInAttemptsPerMinute", "100000")
+            .WithEnvironment("Auth__SecurityStampInterval", "00:00:01");
         _application = await builder.BuildAsync(startup.Token);
         await _application.StartAsync(startup.Token);
 
@@ -76,18 +116,19 @@ public sealed class AppHostFixture : IAsyncLifetime
             ?? throw new InvalidOperationException("The database has no connection string.");
         _appServices = Persistence(ApiConnectionString());
         _adminServices = Persistence(AdminConnectionString);
+        _accountServices = new ServiceCollection().AddLogging().AddInfrastructure(AdminConnectionString).Services.BuildServiceProvider(validateScopes: true);
     }
 
     public async ValueTask DisposeAsync()
     {
-        if (_appServices is not null)
+        _operator?.Dispose();
+        _operatorGate.Dispose();
+        foreach (var services in new[] { _appServices, _adminServices, _accountServices })
         {
-            await _appServices.DisposeAsync();
-        }
-
-        if (_adminServices is not null)
-        {
-            await _adminServices.DisposeAsync();
+            if (services is not null)
+            {
+                await services.DisposeAsync();
+            }
         }
 
         if (_application is not null)
