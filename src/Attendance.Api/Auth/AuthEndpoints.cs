@@ -135,7 +135,7 @@ public static class AuthEndpoints
             return TypedResults.Unauthorized();
         }
 
-        if (!await MayEnrolAsync(principal, user, mfa, settings.Value, clock))
+        if (!await MayEnrolAsync(principal, user, mfa, signIn, settings.Value, clock))
         {
             return Problems.ReauthenticationRequired();
         }
@@ -160,7 +160,7 @@ public static class AuthEndpoints
             return TypedResults.Unauthorized();
         }
 
-        if (!await MayEnrolAsync(principal, user, mfa, settings.Value, clock))
+        if (!await MayEnrolAsync(principal, user, mfa, signIn, settings.Value, clock))
         {
             return Problems.ReauthenticationRequired();
         }
@@ -207,7 +207,7 @@ public static class AuthEndpoints
             return TypedResults.Unauthorized();
         }
 
-        if (!SessionFacts.MfaPerformed(principal) || !SessionFacts.SignedInWithin(principal, settings.Value.FreshSignInWindow, clock.GetUtcNow()))
+        if (!await MayChangeFactorsAsync(principal, user, signIn, settings.Value, clock))
         {
             return Problems.ReauthenticationRequired();
         }
@@ -254,6 +254,7 @@ public static class AuthEndpoints
         UserManager<AttendanceUser> users,
         MfaPolicy mfa,
         AuthenticatorEnrollment enrollment,
+        AttendanceSignInManager signIn,
         IOptions<AuthSettings> settings,
         TimeProvider clock)
     {
@@ -262,7 +263,7 @@ public static class AuthEndpoints
             return TypedResults.Unauthorized();
         }
 
-        if (!await MayEnrolAsync(principal, user, mfa, settings.Value, clock))
+        if (!await MayEnrolAsync(principal, user, mfa, signIn, settings.Value, clock))
         {
             return Problems.ReauthenticationRequired();
         }
@@ -288,7 +289,7 @@ public static class AuthEndpoints
             return TypedResults.Unauthorized();
         }
 
-        if (!await MayEnrolAsync(principal, user, mfa, settings.Value, clock))
+        if (!await MayEnrolAsync(principal, user, mfa, signIn, settings.Value, clock))
         {
             return Problems.ReauthenticationRequired();
         }
@@ -307,6 +308,7 @@ public static class AuthEndpoints
     private static async Task<IResult> NewRecoveryCodesAsync(
         ClaimsPrincipal principal,
         UserManager<AttendanceUser> users,
+        AttendanceSignInManager signIn,
         AuthAudit audit,
         IOptions<AuthSettings> settings,
         TimeProvider clock)
@@ -316,7 +318,7 @@ public static class AuthEndpoints
             return TypedResults.Unauthorized();
         }
 
-        if (!SessionFacts.MfaPerformed(principal) || !SessionFacts.SignedInWithin(principal, settings.Value.FreshSignInWindow, clock.GetUtcNow()))
+        if (!await MayChangeFactorsAsync(principal, user, signIn, settings.Value, clock))
         {
             return Problems.ReauthenticationRequired();
         }
@@ -331,9 +333,29 @@ public static class AuthEndpoints
         return TypedResults.Ok(new RecoveryCodesView([.. codes]));
     }
 
-    private static async Task<bool> MayEnrolAsync(ClaimsPrincipal principal, AttendanceUser user, MfaPolicy mfa, AuthSettings settings, TimeProvider clock) =>
+    private static async Task<bool> MayEnrolAsync(
+        ClaimsPrincipal principal,
+        AttendanceUser user,
+        MfaPolicy mfa,
+        AttendanceSignInManager signIn,
+        AuthSettings settings,
+        TimeProvider clock) =>
         SessionFacts.SignedInWithin(principal, settings.FreshSignInWindow, clock.GetUtcNow())
+        && await IsCurrentAsync(principal, user, signIn)
         && (SessionFacts.MfaPerformed(principal) || !await mfa.HasSecondFactorAsync(user));
+
+    private static async Task<bool> MayChangeFactorsAsync(
+        ClaimsPrincipal principal,
+        AttendanceUser user,
+        AttendanceSignInManager signIn,
+        AuthSettings settings,
+        TimeProvider clock) =>
+        SessionFacts.MfaPerformed(principal)
+        && SessionFacts.SignedInWithin(principal, settings.FreshSignInWindow, clock.GetUtcNow())
+        && await IsCurrentAsync(principal, user, signIn);
+
+    private static Task<bool> IsCurrentAsync(ClaimsPrincipal principal, AttendanceUser user, AttendanceSignInManager signIn) =>
+        signIn.ValidateSecurityStampAsync(user, principal.FindFirstValue(signIn.Options.ClaimsIdentity.SecurityStampClaimType));
 
     private static IResult Answer(SignInStep step) => step switch
     {

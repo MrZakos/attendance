@@ -103,7 +103,7 @@ public sealed class EmployeeManagementTests(AppHostFixture fixture)
     }
 
     [Fact]
-    public async Task APasswordResetEndsSessionsTheOldPasswordAndAHalfDoneSignIn()
+    public async Task APasswordResetLeavesTheNewCodeAsTheOnlyWayIn()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         var company = await People.CompanyWithAdminAsync(fixture, cancellationToken);
@@ -130,15 +130,20 @@ public sealed class EmployeeManagementTests(AppHostFixture fixture)
         (await halfway.SessionAsync(cancellationToken)).GetProperty("signedIn").GetBoolean().ShouldBeFalse();
         using (var passkeyBrowser = fixture.NewBrowser())
         {
-            (await passkeyBrowser.PasskeySignInAsync(passkey, cancellationToken)).ShouldBe(BrowserClient.SignedIn);
+            (await CodeAsync(passkeyBrowser.PasskeySignInResponseAsync(passkey, cancellationToken), HttpStatusCode.Unauthorized)).ShouldBe("invalid-credentials");
         }
 
         using var browser = fixture.NewBrowser();
         (await CodeAsync(browser.PostAsync("/auth/sign-in", new { signInName = employee.SignInName, password = People.Password }, cancellationToken), HttpStatusCode.Unauthorized))
             .ShouldBe("invalid-credentials");
-        (await Employees.ReadAsync(company, $"{Employees.Path}/{employeeId}", cancellationToken)).GetProperty("activated").GetBoolean().ShouldBeFalse();
+        var read = await Employees.ReadAsync(company, $"{Employees.Path}/{employeeId}", cancellationToken);
+        read.GetProperty("activated").GetBoolean().ShouldBeTrue();
+        var personnelNumber = read.GetProperty("personnelNumber").GetString();
+        (await CodeAsync(company.Admin.PostAsync(Employees.Path, new { personnelNumber, displayName = "Erin", localName = "erin" }, cancellationToken), HttpStatusCode.Conflict))
+            .ShouldBe("personnel-number-taken");
         var audit = (string)(await fixture.AuditAsync(company.Id, "employee.password-reset", cancellationToken)).ShouldHaveSingleItem()[0];
         audit.ShouldContain("\"WasActivated\":true");
+        audit.ShouldContain("\"Passkeys\":1");
         audit.ShouldNotContain(code);
         audit.ShouldNotContain(code.Replace("-", string.Empty, StringComparison.Ordinal));
 
@@ -154,10 +159,18 @@ public sealed class EmployeeManagementTests(AppHostFixture fixture)
         var company = await People.CompanyWithAdminAsync(fixture, cancellationToken);
         var hired = await People.HiredEmployeeAsync(company, "hana", cancellationToken);
         var employeeId = await fixture.EmployeeIdAsync(hired.SignInName, cancellationToken);
+        using var browser = fixture.NewBrowser();
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            (await CodeAsync(browser.PostAsync("/auth/activate", new { signInName = hired.SignInName, code = "AAAA-BBBB-CCCC", password = People.Password }, cancellationToken), HttpStatusCode.BadRequest))
+                .ShouldBe("activation-code-invalid");
+        }
+
+        (await CodeAsync(browser.PostAsync("/auth/activate", new { signInName = hired.SignInName, code = hired.Code, password = People.Password }, cancellationToken), HttpStatusCode.BadRequest))
+            .ShouldBe("activation-code-invalid");
 
         var code = await ResetPasswordAsync(company, employeeId, cancellationToken);
 
-        using var browser = fixture.NewBrowser();
         (await CodeAsync(browser.PostAsync("/auth/activate", new { signInName = hired.SignInName, code = hired.Code, password = People.Password }, cancellationToken), HttpStatusCode.BadRequest))
             .ShouldBe("activation-code-invalid");
         await browser.ActivateAsync(hired.SignInName, code, People.Password, cancellationToken);
@@ -180,9 +193,20 @@ public sealed class EmployeeManagementTests(AppHostFixture fixture)
         await employee.Browser.EnrolAuthenticatorAsync(cancellationToken);
         using var passkey = new SoftwarePasskey();
         await employee.Browser.AddPasskeyAsync(passkey, cancellationToken);
+        var (floor, floorVersion) = await Teams.CreateAsync(company, "Floor", cancellationToken);
+        using (var promoted = await Teams.SetManagersAsync(company, floor, floorVersion, [employeeId], cancellationToken))
+        {
+            promoted.StatusCode.ShouldBe(HttpStatusCode.OK, await promoted.Content.ReadAsStringAsync(cancellationToken));
+        }
+
+        using (var pending = await employee.Browser.PostAsync("/auth/mfa/authenticator", null, cancellationToken))
+        {
+            pending.StatusCode.ShouldBe(HttpStatusCode.OK, await pending.Content.ReadAsStringAsync(cancellationToken));
+        }
+
         var version = await Employees.VersionAsync(company, employeeId, cancellationToken);
         (await SecondFactorsAsync(employee.SignInName, cancellationToken)).Select(row => (string)row[0]).Order(StringComparer.Ordinal)
-            .ShouldBe(["AuthenticatorKey", "Passkey", "RecoveryCodes"]);
+            .ShouldBe(["AuthenticatorKey", "Passkey", "PendingAuthenticatorKey", "RecoveryCodes"]);
 
         var reset = await AnsweredAsync(company.Admin.PostAsync($"{Employees.Path}/{employeeId}/second-factor/reset", null, cancellationToken));
 
@@ -204,7 +228,7 @@ public sealed class EmployeeManagementTests(AppHostFixture fixture)
         audit.ShouldContain("\"Passkeys\":1");
         using var browser = fixture.NewBrowser();
 
-        (await browser.SignInAsync(employee.SignInName, People.Password, cancellationToken)).ShouldBe(BrowserClient.SignedIn);
+        (await browser.SignInAsync(employee.SignInName, People.Password, cancellationToken)).ShouldBe(BrowserClient.EnrolMfa);
 
         (await browser.SessionAsync(cancellationToken)).GetProperty("mfaEnrolled").GetBoolean().ShouldBeFalse();
     }

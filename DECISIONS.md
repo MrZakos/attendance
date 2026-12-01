@@ -46,7 +46,7 @@ Each decision was put to the owner as a prompt with a recommended default. When 
 | 2026-12-01 | A manager may fix their own shifts, like anyone else's | The audit log shows it (Phase 5d) |
 | 2026-12-01 | A CSV import with an unknown team name is rejected whole, listing the names | Nothing is half-imported (Phase 5c-4) |
 | 2026-12-01 | Admins can reactivate employees | Reactivation restores access, not manager links |
-| 2026-12-01 | A password reset (a new activation code) ends all of the person's sessions at once | Phase 5c-3; the old password and any lockout are cleared too |
+| 2026-12-01 | A password reset (a new activation code) ends all of the person's sessions at once | Phase 5c-3; the old password, the passkeys and any lockout go too |
 | 2026-12-01 | Add a YARP gateway with rate limits, and Prometheus and Grafana with a few core metrics | Gateway in Phase 5a, metrics in 5b; Prometheus and Grafana run locally only, production monitoring is decided in Phase 9 |
 | 2026-12-01 | Heavy test runs in CI, one local walkthrough after Phase 5e | The developer machine ran critically low on memory during a local `aspire run` |
 | 2026-12-01 | The README becomes a welcome page with Mermaid architecture diagrams as the last step of Phase 5 | Diagrams change in the same pull request as the code |
@@ -73,7 +73,7 @@ Each decision was put to the owner as a prompt with a recommended default. When 
 | Cross-company 404 | Another company's id answers 404 like a missing one, wherever it sits. `CrossCompanyTests` reads the contract and fails when a uuid has no cross-company attempt; each attempt first succeeds with the company's own ids | Tests written per endpoint by hand | A new endpoint cannot ship without isolation coverage |
 | Ids | Strongly typed ids with EF value converters and default type mappings | Raw `Guid`s | An employee id cannot be passed where a team id is expected |
 | Time handling | NodaTime for work dates and DST; clock times stored as `datetimeoffset(7)` with the provider's offset; durations stored as 100 ns ticks (end minus start) and reported as whole seconds, truncated | `DateTime` with local time | The repeated autumn hour and the skipped spring hour stay unambiguous |
-| Account resets | A password reset clears the password and any lockout, revokes earlier codes and issues a new one. An authenticator reset deletes the authenticator key, recovery codes, a pending enrolment and every passkey. Both need an active employee, rotate the security stamp and delete every session under the company lock | Keeping the old password until the new code is used; an authenticator reset that also replaces the password | A reset after a leak locks the leaked password out at once. The two stay separate, as planned: someone who lost a phone keeps their password, and an admin who doubts the caller does both |
+| Account resets | A password reset removes what signs in on its own: the password becomes a random hash nobody knows, passkeys are deleted, any lockout is cleared, earlier codes are revoked and a new one is issued. An authenticator reset deletes the authenticator key, recovery codes, a pending enrolment and every passkey. Both need an active employee, rotate the security stamp and delete every session under the company lock | Keeping the old password until the new code is used; clearing the password hash; keeping passkeys on a password reset; an authenticator reset that also replaces the password | A reset after a leak locks every standalone credential out at once. A random hash keeps "set a password once" visible, so a reset employee is not mistaken for a new one, and a wrong password costs the same hashing as for any account. With passkeys gone, doing both resets in either order leaves the new code as the only way in. The two stay separate, as planned: someone who lost a phone keeps their password |
 | Audit | Company audit events commit with their change. Audits written after a commit that cannot share its transaction use no cancellation token | Writing audits on a best-effort basis | A disconnecting client cannot skip an audit |
 | Code style | No comments; analyzers (Meziantou and .NET) as errors; warnings as errors | Comments and warnings | Names carry the intent, and quality gates are enforced by the build |
 
@@ -95,9 +95,11 @@ Each decision was put to the owner as a prompt with a recommended default. When 
 | A promoted manager without a second factor | The next security-stamp check turns on `mfa_required`; they must enrol before clocking | End-to-end |
 | A deactivated employee | Sessions deleted at once, sign-in refused, clocking refused, open shift flagged, manager links and role removed | End-to-end |
 | A sign-in or clock-in racing a deactivation | The session ends at the next security-stamp check (1 minute); a racing clock-in can open a shift that the Phase 5e sweep flags | Documented residual risk |
-| A forgotten password or a lost activation code | The admin issues a new code: earlier codes stop working, the old password and any lockout are cleared, every session ends; the authenticator and passkeys stay | End-to-end |
-| A lost phone or passkey | The admin resets the second factor: the authenticator, recovery codes and passkeys are deleted and every session ends; the person signs in with the password and enrols again | End-to-end |
+| A forgotten password or a lost activation code | The admin issues a new code: earlier codes stop working, the old password, the passkeys and any lockout go, every session ends; the authenticator stays | End-to-end |
+| A lost phone or passkey | The admin resets the second factor: the authenticator, recovery codes, a pending enrolment and passkeys are deleted and every session ends; the person signs in with the password and enrols again | End-to-end, for a manager |
+| Password and phone both in someone else's hands | Reset the password, then the second factor. In the other order the other person can sign in between the two and set up an authenticator, so the second-factor reset is repeated; either order ends with the new code as the only way in | Documented guidance; Phase 7 offers the order in the admin screens |
 | A sign-in waiting for its second step when a reset lands | Both resets rotate the security stamp, and ASP.NET Core 11 checks it in the two-step cookie, so the second step fails | End-to-end, for the password reset |
+| A sign-in racing a reset leaves a session with the old stamp | It ends at the next stamp check (1 minute), and cannot add or change a factor before then, since every factor change checks the stamp | End-to-end, with the stamp changed in SQL |
 | A reset of a deactivated employee | 409 `employee-inactive`; reactivate first | Unit and end-to-end |
 | Concurrent edits by two admins | `If-Match` with versions; 412 for a real conflict | End-to-end |
 
@@ -132,7 +134,8 @@ Each decision was put to the owner as a prompt with a recommended default. When 
 | A clock-in racing a deactivation can open a shift after it | Flagged by the Phase 5e sweep |
 | A post-commit audit can still be lost if the process crashes right after the commit | Accepted; documented |
 | An employee's version changes on some sign-ins (failed attempts, TOTP steps), which can cause an occasional 412 for an admin editing at that moment | Accepted; the admin re-reads |
-| After an authenticator reset, whoever knows the person's password can enrol a new authenticator | The admin checks who is asking, and resets the password too when in doubt; documented in the threat model |
+| After an authenticator reset, whoever knows the person's password can enrol a new authenticator | The admin checks who is asking, and resets the password first when in doubt; documented in the threat model |
+| An admin reset needs only an admin session, not a fresh two-step sign-in | Open question to the owner (PR #14) |
 | SqlClient lost-connection errors are matched by their English text | Builds ship English resources only; to recheck on SqlClient upgrades |
 | Prometheus and Grafana are local only; Azure Monitor and alerts are not set up | Phases 8 and 9 |
 | Since partway through Phase 5b, end-to-end tests run in CI only; the full local `aspire run` walkthrough is pending | After Phase 5e, when the machine has memory free |

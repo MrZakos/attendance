@@ -150,6 +150,7 @@ public sealed class EmployeeManagementTests
         var anna = await HireAsync("P-1", "anna");
         var user = (await ViewAsync(anna.Employee)).User;
         _accounts.ActivatedUsers.Add(user);
+        _accounts.Passkeys[user] = 1;
         var lockedRuns = _accounts.LockedRuns;
 
         var reset = (await ResetPassword(anna.Employee)).ShouldBeOfType<EmployeePasswordReset>();
@@ -157,12 +158,33 @@ public sealed class EmployeeManagementTests
         reset.Employee.ShouldBe(anna.Employee);
         reset.SignInName.ShouldBe(anna.SignInName);
         string.Equals(reset.ActivationCode.Code, anna.ActivationCode.Code, StringComparison.Ordinal).ShouldBeFalse();
-        (await ViewAsync(anna.Employee)).Activated.ShouldBeFalse();
+        (await ViewAsync(anna.Employee)).Activated.ShouldBeTrue();
         _accounts.PasswordResets.ShouldBe([user]);
+        _accounts.Passkeys.ShouldBeEmpty();
         (_accounts.LockedRuns - lockedRuns).ShouldBe(1);
         var data = AuditData("employee.password-reset");
         data.ShouldContain("\"WasActivated\":true");
+        data.ShouldContain("\"Passkeys\":1");
         data.ShouldNotContain(reset.ActivationCode.Code);
+    }
+
+    [Fact]
+    public async Task ARepeatedRunStillAuditsWhatTheFirstRunRemoved()
+    {
+        var anna = await HireAsync("P-1", "anna");
+        var user = (await ViewAsync(anna.Employee)).User;
+        _accounts.Authenticators.Add(user);
+        _accounts.Passkeys[user] = 2;
+        _accounts.RepeatLockedWork = true;
+
+        (await ResetSecondFactor(anna.Employee)).ShouldBeOfType<EmployeeAnswered>();
+        _accounts.Passkeys[user] = 1;
+        (await ResetPassword(anna.Employee)).ShouldBeOfType<EmployeePasswordReset>();
+
+        var secondFactor = AuditData("employee.second-factor-reset");
+        secondFactor.ShouldContain("\"Authenticator\":true");
+        secondFactor.ShouldContain("\"Passkeys\":2");
+        AuditData("employee.password-reset").ShouldContain("\"Passkeys\":1");
     }
 
     [Fact]

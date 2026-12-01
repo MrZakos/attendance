@@ -11,8 +11,17 @@ public sealed class ResetEmployeeSecondFactorHandler(EmployeeReader reader, IAcc
     {
         ArgumentNullException.ThrowIfNull(command);
 
-        var outcome = await accounts.UnderCompanyLockAsync(command.Company, token => ResetAsync(command, token), cancellationToken);
-        if (outcome is { Result: EmployeeAnswered answered, Removed: { } removed })
+        var removed = SecondFactorRemoval.None;
+        var outcome = await accounts.UnderCompanyLockAsync(
+            command.Company,
+            async token =>
+            {
+                var attempt = await ResetAsync(command, token);
+                removed = removed.Merge(attempt.Removed);
+                return attempt.Result;
+            },
+            cancellationToken);
+        if (outcome is EmployeeAnswered answered)
         {
             await audit.WriteAsync(
                 command.Company,
@@ -24,7 +33,7 @@ public sealed class ResetEmployeeSecondFactorHandler(EmployeeReader reader, IAcc
                 CancellationToken.None);
         }
 
-        return outcome.Result;
+        return outcome;
     }
 
     private async Task<ResetOutcome> ResetAsync(ResetEmployeeSecondFactorCommand command, CancellationToken cancellationToken)

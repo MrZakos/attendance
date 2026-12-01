@@ -20,6 +20,7 @@ internal sealed class AccountDirectory(
     TimeProvider clock) : IAccountDirectory
 {
     private const int SecurityStampBytes = 20;
+    private const int UnusablePasswordBytes = 32;
 
     public async Task<CreateAccountResult> CreateAsync(NewAccount account, CancellationToken cancellationToken)
     {
@@ -180,41 +181,50 @@ internal sealed class AccountDirectory(
         }
     }
 
-    public async Task<IssuedActivationCode?> ResetPasswordAsync(TenantId company, UserId user, CancellationToken cancellationToken)
+    public async Task<PasswordResetIssued?> ResetPasswordAsync(TenantId company, UserId user, CancellationToken cancellationToken)
     {
         EnsureLocked();
+        var unusable = users.PasswordHasher.HashPassword(new AttendanceUser(), Convert.ToBase64String(RandomNumberGenerator.GetBytes(UnusablePasswordBytes)));
         var reset = await EndAccessAsync(
             company,
             user,
             setters => setters
-                .SetProperty(account => account.PasswordHash, (string?)null)
+                .SetProperty(account => account.PasswordHash, account => account.PasswordHash == null ? null : unusable)
                 .SetProperty(account => account.AccessFailedCount, 0)
                 .SetProperty(account => account.LockoutEnd, (DateTimeOffset?)null),
             cancellationToken);
-        return reset ? await codes.IssueNewWithinTransactionAsync(user.Value, cancellationToken) : null;
+        if (!reset)
+        {
+            return null;
+        }
+
+        var passkeys = await RemovePasskeysAsync(user, cancellationToken);
+        return new PasswordResetIssued(await codes.IssueNewWithinTransactionAsync(user.Value, cancellationToken), passkeys);
     }
 
     public async Task<SecondFactorRemoval?> ResetSecondFactorAsync(TenantId company, UserId user, CancellationToken cancellationToken)
     {
         EnsureLocked();
-        var authenticator = await db.Users
-            .Where(account => account.Id == user.Value && account.TenantId == company.Value)
-            .Select(account => account.TwoFactorEnabled)
-            .FirstOrDefaultAsync(cancellationToken);
         if (!await EndAccessAsync(company, user, setters => setters.SetProperty(account => account.TwoFactorEnabled, false), cancellationToken))
         {
             return null;
         }
 
+        var authenticator = await db.UserTokens
+            .Where(token => token.UserId == user.Value
+                && token.LoginProvider == AttendanceUserStore.IdentityTokenProvider
+                && token.Name == AttendanceUserStore.AuthenticatorKeyToken)
+            .ExecuteDeleteAsync(cancellationToken) > 0;
         await db.UserTokens
             .Where(token => token.UserId == user.Value
-                && ((token.LoginProvider == AttendanceUserStore.IdentityTokenProvider
-                        && (token.Name == AttendanceUserStore.AuthenticatorKeyToken || token.Name == AttendanceUserStore.RecoveryCodesToken))
+                && ((token.LoginProvider == AttendanceUserStore.IdentityTokenProvider && token.Name == AttendanceUserStore.RecoveryCodesToken)
                     || (token.LoginProvider == TotpReplay.StateProvider && token.Name == AuthenticatorEnrollment.PendingKeyToken)))
             .ExecuteDeleteAsync(cancellationToken);
-        var passkeys = await db.UserPasskeys.Where(passkey => passkey.UserId == user.Value).ExecuteDeleteAsync(cancellationToken);
-        return new SecondFactorRemoval(authenticator, passkeys);
+        return new SecondFactorRemoval(authenticator, await RemovePasskeysAsync(user, cancellationToken));
     }
+
+    private Task<int> RemovePasskeysAsync(UserId user, CancellationToken cancellationToken) =>
+        db.UserPasskeys.Where(passkey => passkey.UserId == user.Value).ExecuteDeleteAsync(cancellationToken);
 
     private async Task<bool> EndAccessAsync(
         TenantId company,

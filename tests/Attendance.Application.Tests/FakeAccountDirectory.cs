@@ -37,10 +37,13 @@ internal sealed class FakeAccountDirectory : IAccountDirectory
 
     public List<UserId> PasswordResets { get; } = [];
 
+    public bool RepeatLockedWork { get; set; }
+
     public async Task<T> UnderCompanyLockAsync<T>(TenantId company, Func<CancellationToken, Task<T>> work, CancellationToken cancellationToken)
     {
         LockedRuns++;
-        return await work(cancellationToken);
+        var outcome = await work(cancellationToken);
+        return RepeatLockedWork ? await work(cancellationToken) : outcome;
     }
 
     public Task<IReadOnlyDictionary<UserId, AccountFacts>> DescribeAsync(
@@ -73,19 +76,18 @@ internal sealed class FakeAccountDirectory : IAccountDirectory
         return Task.CompletedTask;
     }
 
-    public Task<IssuedActivationCode?> ResetPasswordAsync(TenantId company, UserId user, CancellationToken cancellationToken)
+    public Task<PasswordResetIssued?> ResetPasswordAsync(TenantId company, UserId user, CancellationToken cancellationToken)
     {
         if (Inactive.Contains(user))
         {
-            return Task.FromResult<IssuedActivationCode?>(null);
+            return Task.FromResult<PasswordResetIssued?>(null);
         }
 
-        ActivatedUsers.Remove(user);
         PasswordResets.Add(user);
         _versions[user] = _versions.GetValueOrDefault(user) + 1;
         var renewed = NewCode(user);
         Accounts[Accounts.First(entry => entry.Value.UserId == user).Key] = renewed;
-        return Task.FromResult<IssuedActivationCode?>(renewed.ActivationCode);
+        return Task.FromResult<PasswordResetIssued?>(new PasswordResetIssued(renewed.ActivationCode, Passkeys.Remove(user, out var passkeys) ? passkeys : 0));
     }
 
     public Task<SecondFactorRemoval?> ResetSecondFactorAsync(TenantId company, UserId user, CancellationToken cancellationToken)
