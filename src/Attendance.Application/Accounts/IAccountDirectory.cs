@@ -10,6 +10,8 @@ public interface IAccountDirectory
 
     Task<UserId?> FindAsync(SignInName signInName, CancellationToken cancellationToken);
 
+    Task<IReadOnlyDictionary<string, ExistingAccount>> FindManyAsync(TenantId company, IReadOnlyCollection<SignInName> names, CancellationToken cancellationToken);
+
     Task<EmployeeAccountResult> ProvideEmployeeAccountAsync(
         TenantId company,
         SignInName signInName,

@@ -17,6 +17,8 @@ internal sealed class FakeAccountDirectory : IAccountDirectory
 
     public HashSet<UserId> ActivatedUsers { get; } = [];
 
+    public HashSet<UserId> EmployeeUsers { get; } = [];
+
     public List<AuditEntry> PlatformAudit { get; } = [];
 
     private readonly Dictionary<UserId, int> _versions = [];
@@ -120,7 +122,31 @@ internal sealed class FakeAccountDirectory : IAccountDirectory
 
         var created = NewCode(new UserId(Guid.NewGuid()));
         Accounts[name] = created;
+        if (account.Role == AccountRole.Employee)
+        {
+            EmployeeUsers.Add(created.UserId);
+        }
+
         return Task.FromResult<CreateAccountResult>(created);
+    }
+
+    public Task<IReadOnlyDictionary<string, ExistingAccount>> FindManyAsync(
+        TenantId company,
+        IReadOnlyCollection<SignInName> names,
+        CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyDictionary<string, ExistingAccount>>(names
+            .Select(name => name.ToString())
+            .Distinct(StringComparer.Ordinal)
+            .Where(Accounts.ContainsKey)
+            .ToDictionary(
+                name => name,
+                name => new ExistingAccount(Accounts[name].UserId, IsPendingEmployee(name)),
+                StringComparer.Ordinal));
+
+    private bool IsPendingEmployee(string name)
+    {
+        var user = Accounts[name].UserId;
+        return EmployeeUsers.Contains(user) && !ActivatedUsers.Contains(user) && !Inactive.Contains(user) && !UnavailableNames.Contains(name);
     }
 
     public Task<UserId?> FindAsync(SignInName signInName, CancellationToken cancellationToken) =>
@@ -133,14 +159,15 @@ internal sealed class FakeAccountDirectory : IAccountDirectory
         CancellationToken cancellationToken)
     {
         var name = signInName.ToString();
-        if (UnavailableNames.Contains(name))
+        var renewed = Accounts.TryGetValue(name, out var existing);
+        if (UnavailableNames.Contains(name) || (renewed && !IsPendingEmployee(name)))
         {
             return Task.FromResult<EmployeeAccountResult>(new EmployeeAccountUnavailable());
         }
 
-        var renewed = Accounts.TryGetValue(name, out var existing);
         var provided = existing ?? NewCode(new UserId(Guid.NewGuid()));
         Accounts[name] = provided;
+        EmployeeUsers.Add(provided.UserId);
         DisplayNames[provided.UserId] = displayName;
         return Task.FromResult<EmployeeAccountResult>(new EmployeeAccountProvided(provided.UserId, renewed));
     }
@@ -148,7 +175,7 @@ internal sealed class FakeAccountDirectory : IAccountDirectory
     public Task<EmployeeCodeResult> IssuePendingEmployeeCodeAsync(TenantId company, UserId user, CancellationToken cancellationToken)
     {
         var name = Accounts.FirstOrDefault(entry => entry.Value.UserId == user).Key;
-        if (name is null || ActivatedUsers.Contains(user))
+        if (name is null || !IsPendingEmployee(name))
         {
             return Task.FromResult<EmployeeCodeResult>(new EmployeeCodeRefused());
         }

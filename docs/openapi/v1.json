@@ -424,6 +424,85 @@
         }
       }
     },
+    "/api/v1/employees/import": {
+      "post": {
+        "tags": [
+          "Employees"
+        ],
+        "requestBody": {
+          "content": {
+            "text/csv": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeImportResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload Too Large",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported Media Type",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/employees/{id}": {
       "get": {
         "tags": [
@@ -1869,6 +1948,74 @@
           }
         }
       },
+      "EmployeeImportResponse": {
+        "required": [
+          "rows"
+        ],
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EmployeeImportRowResponse"
+            }
+          }
+        }
+      },
+      "EmployeeImportRowResponse": {
+        "required": [
+          "line",
+          "personnelNumber",
+          "signInName",
+          "result",
+          "employeeId",
+          "activationCode",
+          "activationCodeExpiresAt",
+          "problem"
+        ],
+        "type": "object",
+        "properties": {
+          "line": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "personnelNumber": {
+            "type": "string"
+          },
+          "signInName": {
+            "type": "string"
+          },
+          "result": {
+            "$ref": "#/components/schemas/ImportOutcome"
+          },
+          "employeeId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "activationCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "activationCodeExpiresAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "problem": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "EmployeePageResponse": {
         "required": [
           "items",
@@ -1988,6 +2135,13 @@
             }
           }
         }
+      },
+      "ImportOutcome": {
+        "enum": [
+          "Added",
+          "Unchanged",
+          "Failed"
+        ]
       },
       "JsonElement": {},
       "PasskeyRequest": {

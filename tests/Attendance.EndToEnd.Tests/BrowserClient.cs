@@ -80,10 +80,16 @@ public sealed class BrowserClient : IDisposable
         return await _client.SendAsync(request, cancellationToken);
     }
 
-    public async Task<HttpResponseMessage> PostRawJsonAsync(string path, string json, CancellationToken cancellationToken)
+    public Task<HttpResponseMessage> PostRawJsonAsync(string path, string json, CancellationToken cancellationToken) =>
+        PostTextAsync(path, json, "application/json", cancellationToken);
+
+    public Task<HttpResponseMessage> PostTextAsync(string path, string text, string mediaType, CancellationToken cancellationToken) =>
+        PostContentAsync(path, new StringContent(text, System.Text.Encoding.UTF8, mediaType), cancellationToken);
+
+    public async Task<HttpResponseMessage> PostContentAsync(string path, HttpContent content, CancellationToken cancellationToken)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(path, UriKind.Relative));
-        request.Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json");
+        request.Content = content;
         request.Headers.Add(AntiforgeryHeader, await AntiforgeryTokenAsync(cancellationToken));
         return await _client.SendAsync(request, cancellationToken);
     }

@@ -22,6 +22,10 @@ public sealed class TeamHandlerTests
         (await Create(name)).ShouldBeOfType<TeamRejected>().Field.ShouldBe("name");
 
     [Fact]
+    public async Task ANameWithALineBreakIsRejected() =>
+        (await Create("Kitchen\nBar")).ShouldBeOfType<TeamRejected>().Field.ShouldBe("name");
+
+    [Fact]
     public async Task ANameOverOneHundredCharactersIsRejected() =>
         (await Create(new string('k', Team.LongestName + 1))).ShouldBeOfType<TeamRejected>();
 

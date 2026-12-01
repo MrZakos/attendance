@@ -1,10 +1,12 @@
 using System.Security.Claims;
+using System.Text;
 using Attendance.Api.Auth;
 using Attendance.Application.Employees;
 using Attendance.Application.Employees.AddEmployee;
 using Attendance.Application.Employees.DeactivateEmployee;
 using Attendance.Application.Employees.EditEmployee;
 using Attendance.Application.Employees.GetEmployee;
+using Attendance.Application.Employees.ImportEmployees;
 using Attendance.Application.Employees.ListEmployees;
 using Attendance.Application.Employees.ReactivateEmployee;
 using Attendance.Application.Employees.ResetEmployeePassword;
@@ -13,11 +15,16 @@ using Attendance.Application.Messaging;
 using Attendance.Application.Tenancy;
 using Attendance.Domain.Employees;
 using Attendance.Domain.Identity;
+using Microsoft.Net.Http.Headers;
 
 namespace Attendance.Api.Employees;
 
 public static class EmployeeEndpoints
 {
+    public const long LargestImport = 1024 * 1024;
+    private const string CsvMediaType = "text/csv";
+    private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+
     public static RouteGroupBuilder MapEmployeeEndpoints(this RouteGroupBuilder api)
     {
         ArgumentNullException.ThrowIfNull(api);
@@ -29,6 +36,15 @@ public static class EmployeeEndpoints
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);
+        employees.MapPost("/import", ImportAsync)
+            .Accepts<string>(CsvMediaType)
+            .Produces<EmployeeImportResponse>()
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status413PayloadTooLarge)
+            .ProducesProblem(StatusCodes.Status415UnsupportedMediaType)
+            .WithMetadata(new BodySizeLimit(LargestImport));
         employees.MapGet("/", ListAsync)
             .Produces<EmployeePageResponse>()
             .ProducesValidationProblem()
@@ -54,6 +70,69 @@ public static class EmployeeEndpoints
             .ProducesProblem(StatusCodes.Status409Conflict);
         return api;
     }
+
+    private static async Task<IResult> ImportAsync(
+        HttpRequest request,
+        ClaimsPrincipal principal,
+        ITenantContext tenants,
+        ICommandHandler<ImportEmployeesCommand, EmployeeImportResult> handler,
+        HttpResponse response,
+        CancellationToken cancellationToken)
+    {
+        response.Headers.CacheControl = "no-store";
+        if (!MediaTypeHeaderValue.TryParse(request.ContentType, out var type)
+            || !string.Equals(type.MediaType.Value, CsvMediaType, StringComparison.OrdinalIgnoreCase))
+        {
+            return Problems.Of(StatusCodes.Status415UnsupportedMediaType, "unsupported-media-type", "Send the file as text/csv.");
+        }
+
+        string csv;
+        try
+        {
+            using var reader = new StreamReader(request.Body, StrictUtf8, detectEncodingFromByteOrderMarks: false);
+            csv = await reader.ReadToEndAsync(cancellationToken);
+        }
+        catch (DecoderFallbackException)
+        {
+            return Problems.Of(StatusCodes.Status400BadRequest, "csv-not-utf8", "The file must be UTF-8.");
+        }
+        catch (BadHttpRequestException exception) when (exception.StatusCode == StatusCodes.Status413PayloadTooLarge)
+        {
+            return Problems.Of(StatusCodes.Status413PayloadTooLarge, ProblemCodes.For(exception.StatusCode), "The file is larger than 1 MB.");
+        }
+
+        var command = new ImportEmployeesCommand(tenants.RequiredCompany(), SessionFacts.User(principal), csv);
+        return await handler.HandleAsync(command, cancellationToken) switch
+        {
+            EmployeesImported imported => TypedResults.Ok(new EmployeeImportResponse([.. imported.Rows.Select(ImportedRow)])),
+            EmployeeImportRejected rejected => ImportRejected(rejected),
+            EmployeeImportCompanyMissing => Problems.NotFound("The company was not found."),
+            EmployeeImportCompanyInactive => Problems.CompanySuspended(),
+        };
+    }
+
+    private static EmployeeImportRowResponse ImportedRow(ImportedRow row) =>
+        new(
+            row.Line,
+            row.PersonnelNumber,
+            row.SignInName,
+            row.Outcome,
+            row.Employee?.Value,
+            row.ActivationCode?.Code,
+            row.ActivationCode?.ExpiresAt,
+            row.Problem);
+
+    private static Microsoft.AspNetCore.Http.HttpResults.ValidationProblem ImportRejected(EmployeeImportRejected rejected) =>
+        TypedResults.ValidationProblem(
+            rejected.Problems
+                .GroupBy(problem => $"line {problem.Line}: {problem.Field}", StringComparer.Ordinal)
+                .ToDictionary(group => group.Key, group => group.Select(problem => problem.Code).ToArray(), StringComparer.Ordinal),
+            title: "Nothing was imported. Fix every listed line and send the file again.",
+            extensions: new Dictionary<string, object?>(StringComparer.Ordinal)
+            {
+                [Problems.CodeExtension] = "import-rejected",
+                ["unknownTeams"] = rejected.UnknownTeams.ToArray(),
+            });
 
     private static async Task<IResult> ListAsync(
         Guid? teamId,

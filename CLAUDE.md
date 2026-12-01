@@ -62,6 +62,7 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
 - Account changes inside one company serialise on the application lock `company-accounts:{id}` (`AccountLocks`). Admin invitations, activations and team manager changes take it; `IAccountDirectory.UnderCompanyLockAsync` runs other work under it.
 - For Phase 9:
   - Azure Container Apps does not honour `WaitForCompletion`, so migrations run as a job there. The predicate exempts the migrator only if its identity maps to `dbo`.
+  - Azure Container Apps' HTTP ingress ends a request after 240 s (Microsoft's ingress overview); premium ingress has an idle limit of 4 to 30 minutes instead. The gateway's time limits stay below it: 30 s, and 3 minutes for the employee import.
   - Forwarded headers: the gateway's `Ingress:TrustedNetworks` names the Container Apps ingress network, and the API's `Gateway:TrustedNetworks` names the gateway's. Both are required outside Development, and the services refuse to start without them. The gateway reads the client address and scheme from the ingress, then replaces the forwarded headers it sends on. Without this, `__Host-` cookies and antiforgery fail over the internal http hop, and every client shares one rate-limit partition. The AppHost turns off Aspire's own forwarded-headers switch (`DisableForwardedHeaders`), which would trust every caller.
   - Wrap the data protection key ring with Key Vault, then store authenticator keys protected. Until then, a database copy holds everything needed to forge a session.
   - Set `passkey-server-domain` to the production domain. The browser's Origin header must reach the API unchanged, because passkeys are checked against it.
@@ -109,6 +110,7 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
 - Every problem answer carries a `code`. `Problems.Of` sets it; `ProblemCodes.AddDefault` fills in framework answers by status.
 - Request and response types of the business endpoints are source-generated in `Json/ApiJsonContext`: web defaults, strict numbers, enums as strings, and every field written, null included. The HTTP JSON options match, so a stored answer and a live one look alike and the document's required fields are always present. An optional request field gets a `= null` default, which the document shows as optional. `ApiJsonContextTests` names the namespaces it covers. The `/auth` types still use reflection.
 - `docs/openapi/v1.json` is the published contract, and `OpenApiTests` fails on any drift. To update it, run the end-to-end tests once with `ATTENDANCE_WRITE_OPENAPI=1`, then commit the file.
+- Names and personnel numbers go through `PlainText`: employee and admin display names and team and company names through `Clean`, personnel numbers through `CleanIdentifier`. Each is trimmed and length-checked, and refused when it holds a control character (line breaks and tabs included), U+2028 or U+2029, or a bidirectional formatting character (the embeddings, overrides and isolates U+202A to U+202E and U+2066 to U+2069). Names keep other invisible characters, such as the joiner U+200C that some scripts need. Personnel numbers also refuse every invisible formatting character (Unicode category Cf, such as U+200B or the tag characters U+E0001 and U+E0020 to U+E007F), checked per code point, so two numbers never differ only by such a character; look-alike letters from other scripts, such as a Cyrillic Р, are not caught. Passkey names, which only their owner sees, are only trimmed and shortened.
 - Adding an employee:
   1. The personnel number is checked first.
   2. Under the company lock, the account is created, or a pending employee account of that company gets a new code.
@@ -126,7 +128,8 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
   - `GET /{id}`;
   - `PUT /{id}` sets the display name and the team (null means no team);
   - `POST /{id}/deactivate` and `POST /{id}/reactivate`;
-  - `POST /{id}/activation-code` (password reset) and `POST /{id}/second-factor/reset`.
+  - `POST /{id}/activation-code` (password reset) and `POST /{id}/second-factor/reset`;
+  - `POST /import`, `text/csv`, at most 500 rows (`EmployeeCsv.MostRows`) and 1 MiB (`EmployeeEndpoints.LargestImport`, the same as the gateway's cap).
 
   PUT rather than PATCH: both fields are always sent, so "no team" needs no rule for absent against null.
 - An employee's version is `{employee row version}.{account concurrency stamp}` (`EmployeeVersion`), so a change on either side changes it. A sign-in that updates the account row (a failed attempt, a TOTP step) changes it too.
@@ -147,6 +150,24 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
     The authenticator and recovery codes stay, since they only work after a password. An account that never activated keeps no password, so it stays pending, and adding the same employee again reissues its code (201) as before. An account that once had a password stays `activated` (a password was set once), so adding it again answers 409 `personnel-number-taken`.
   - The second-factor reset turns `TwoFactorEnabled` off and deletes the authenticator key, the recovery codes, a pending enrolment and every passkey. The person signs in with the password and enrols again where MFA is required. The answer is the employee with its new version.
   - When both the password and a device may be in someone else's hands, reset the password first, then the second factor. In the other order the other person can sign in between the two resets and set up an authenticator, which the password reset leaves in place, so the second-factor reset is needed again. Either order ends with the new code as the only way in.
+
+- The CSV import (`ImportEmployeesHandler`):
+  - Parsing (`EmployeeCsv`):
+    - the header `personnelNumber,displayName,localName,team` is required (the team column is optional), so a header in another language is refused instead of imported;
+    - `,` or `;`, whichever the first line with a separator has more of outside quotes;
+    - RFC 4180 quotes; LF, CRLF or CR line ends; strict UTF-8 with or without a byte-order mark;
+    - blank lines are skipped without being stored, reading stops just past 500 rows, and at most five fields of a row are kept; a row with data only past its fifth field is still kept, so it is reported as `row: columns` instead of vanishing.
+  - The whole file is validated first, with two batch lookups: `IAccountDirectory.FindManyAsync` on the indexed normalised name, and `IEmployeeRoster.FindManyAsync`. It checks:
+    - each field, by the same rules as a single add (`PlainText` for the personnel number and the display name);
+    - duplicates inside the file (personnel numbers ignoring case);
+    - numbers or names held by someone else, including a sign-in name that belongs to an admin or an activated non-employee;
+    - unknown teams, matched by name ignoring case.
+
+    Any problem gives 400 `import-rejected` with every problem keyed `line N: field`, plus `unknownTeams`, and nothing is saved (owner decision 2). A pair that only the database collation treats as equal (for example `ß` and `ss`) passes this check and fails at the add.
+  - Then each row goes through `AddEmployeeHandler`. A row whose personnel number and sign-in name already belong to the same employee is `Unchanged` and gets no new code, so codes already handed out stay valid; a lost code is reissued with the password reset.
+  - Rows are added one by one, without the request's cancellation, so a disconnect does not stop a file half-way. A race between the check and the add is reported as a `Failed` row with its problem code. Two runs of the same file at once can make the later one reissue codes for rows the earlier one has just added.
+  - The answer is `no-store`, and the run is audited as `employees.imported` with the counts.
+  - The gateway gives the import route its own time limit (`Gateway:RateLimits:ImportRequestTimeout`, 3 minutes) instead of the 30 s of every other request.
 
 ## Demo accounts
 
@@ -181,7 +202,7 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
 - Its limits (`Gateway:RateLimits`), in order:
   - a token bucket per client address (IPv4, or IPv6 /64; 600 tokens refilling 10 a second);
   - 50 requests in flight per address and 1,000 in all;
-  - a 30 s timeout per request (504 `gateway-timeout`; YARP's own cancellation is handed to the timeout middleware), and uploads of at least 1 KB a second;
+  - a 30 s timeout per request, 3 minutes on the employee import route (504 `gateway-timeout`; YARP's own cancellation is handed to the timeout middleware), and uploads of at least 1 KB a second;
   - request bodies of at most 1 MB (413 `request-too-large`): by their `Content-Length` before proxying, and for chunked bodies by Kestrel while streaming, its error turned into the same answer; gRPC is refused (415).
 
   The per-user and per-company clock limits and the sign-in limit stay in the API, because only the API can read the session. The gateway's own `/health` and `/alive` endpoints are exempt from limits (`DisableRateLimiting` in service defaults); any other path, `/health/x` included, is limited and forwarded.
