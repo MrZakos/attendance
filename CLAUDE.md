@@ -148,6 +148,24 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
   - The second-factor reset turns `TwoFactorEnabled` off and deletes the authenticator key, the recovery codes, a pending enrolment and every passkey. The person signs in with the password and enrols again where MFA is required. The answer is the employee with its new version.
   - When both the password and a device may be in someone else's hands, reset the password first, then the second factor. In the other order the other person can sign in between the two resets and set up an authenticator, which the password reset leaves in place, so the second-factor reset is needed again. Either order ends with the new code as the only way in.
 
+## Demo accounts
+
+- Owner decision 2026-12-01 (demo proof of concept): the AppHost parameter `demo-accounts` (default `true`, also when published) makes the migrations job run `DemoAccounts.EnsureAsync`. It creates:
+  - Demo AG, with a fixed id and code `demo`;
+  - "Demo team", with a fixed id;
+  - `demo@platform`, `admin@demo`, `manager@demo` and `employee@demo`, with the README's passwords and authenticator keys (`DemoCredentials`).
+- Each run repairs only drift from the README:
+  - the company is active with default settings;
+  - the accounts are active and not locked out, and have the documented password: checked with the hasher, reset with `ResetPasswordAsync` plus `RedeemAsync`, or `IssueAsync` plus `RedeemAsync` for the operator;
+  - the documented key with two-step sign-in on, and no passkeys or recovery codes; the employee has no second factor;
+  - both employees are active in the team; the manager manages it, and the employee manages nothing.
+
+  A run with nothing to repair writes nothing. Audits use the actor `system:demo-accounts`. A failed repair is logged and does not fail the migrations run; the next run tries again. A failed switch-off fails the run.
+- `demo-accounts=false` makes the job run `RetireAsync`: the four accounts are deactivated (sessions deleted), and then Demo AG and every company whose `company.created` platform audit names the demo operator are suspended, again on every run while the demo is off. A company that keeps changing does not stop the others; any failure fails the run, and what was already switched off is still audited. Admins it invited into other companies stay out of reach, so real customers start on a fresh database with the demo off, and the demo never runs where real companies live.
+- `OperatorBootstrapper` ignores `demo@platform`, and the configured operator may not use that name.
+- The values live in `DemoCredentials`, the README and `.gitleaks.toml` (an exact allowlist); `DemoAccountTests` checks that the three agree.
+- Phase 9: set `demo-accounts` per environment. Once authenticator keys are stored protected, the migrator needs the API's data-protection setup to write the demo keys.
+
 ## Teams and managers
 
 - `/api/v1/teams`, for company admins: `GET` (an array), `POST`, `PATCH /{id}` (rename) and `PUT /{id}/managers`, which replaces the list (at most 20 active employees of the company). Both changes need the team's version in `If-Match`, and a managers change bumps it. Names are trimmed, 1 to 100 characters, and unique per company, case-insensitively through the database collation. `POST /api/v1/employees` takes an optional `teamId`; adding a pending employee again moves them to that team.

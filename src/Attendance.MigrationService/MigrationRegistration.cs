@@ -1,4 +1,5 @@
 using Attendance.Infrastructure;
+using Attendance.Infrastructure.Demo;
 
 namespace Attendance.MigrationService;
 
@@ -19,6 +20,8 @@ internal static class MigrationRegistration
                 $"{ApiLoginOptions.SectionName}:Name is required when a password is set.")
             .ValidateOnStart();
         services.AddOptions<OperatorOptions>().Bind(configuration.GetSection(OperatorOptions.SectionName));
+        services.AddOptions<DemoOptions>().Bind(configuration.GetSection(DemoOptions.SectionName));
+        services.AddDemoAccounts();
         services.AddScoped<ApiLoginBootstrapper>();
         services.AddScoped<OperatorBootstrapper>();
         services.AddScoped<DatabaseMigrator>();

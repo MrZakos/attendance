@@ -21,10 +21,13 @@ var operatorActivationCode = builder.AddParameter(
     secret: true,
     persist: true);
 
+var demoAccounts = builder.AddParameter("demo-accounts", "true", publishValueAsDefault: true);
+
 var migrations = builder.AddDotnetProject("migrations", "../Attendance.MigrationService/Attendance.MigrationService.csproj")
     .WithReference(database)
     .WithEnvironment("Platform__Operator__SignInName", operatorSignInName)
     .WithEnvironment("Platform__Operator__ActivationCode", operatorActivationCode)
+    .WithEnvironment("Demo__Enabled", demoAccounts)
     .WaitFor(database);
 
 var passkeyServerDomain = builder.AddParameter("passkey-server-domain", "localhost");

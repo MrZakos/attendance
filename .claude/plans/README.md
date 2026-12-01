@@ -10,5 +10,6 @@ Before each phase, Claude Code wrote a plan in plan mode and the owner approved 
 | [Phase 3: Identity and access](phase-3-identity-and-access.md) | 2026-12-01 |
 | [Phase 4: Clocking API v1](phase-4-clocking-api.md) | 2026-12-01 |
 | [Phase 5: Management, gateway, metrics](phase-5-management.md) | 2026-12-01 |
+| [Demo accounts, one per role](demo-accounts.md) | 2026-12-01 |
 
-Phase 5 ships as several pull requests (5a gateway, 5b metrics, 5c-1 teams and managers, 5c-2 employees, then 5c-3, 5c-4, 5d and 5e). Splits and changes against a plan are stated in each pull request's description.
+Phase 5 ships as several pull requests (5a gateway, 5b metrics, 5c-1 teams and managers, 5c-2 employees, 5c-3 resets, then the demo accounts, 5c-4, 5d and 5e). Splits and changes against a plan are stated in each pull request's description.
