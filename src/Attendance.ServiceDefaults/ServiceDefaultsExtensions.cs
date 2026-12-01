@@ -84,7 +84,7 @@ public static class ServiceDefaultsExtensions
             .UseOtlpExporter();
     }
 
-    private static bool IsHealthProbe(PathString path) =>
+    public static bool IsHealthProbe(PathString path) =>
         path.StartsWithSegments(HealthPath, StringComparison.OrdinalIgnoreCase)
         || path.StartsWithSegments(AlivePath, StringComparison.OrdinalIgnoreCase);
 }

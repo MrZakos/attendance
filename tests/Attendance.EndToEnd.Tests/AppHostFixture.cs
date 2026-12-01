@@ -46,6 +46,8 @@ public sealed class AppHostFixture : IAsyncLifetime
 
     public Uri ApiAddress => Application.GetEndpoint("api", "http");
 
+    public Uri GatewayAddress => Application.GetEndpoint("gateway", "http");
+
     public FakeTimeSources TimeSources => _timeSources ?? throw NotStarted();
 
     public string ApiConnectionString(string? applicationName = null, int? maxPoolSize = null)
@@ -68,7 +70,7 @@ public sealed class AppHostFixture : IAsyncLifetime
         return connection.ConnectionString;
     }
 
-    public BrowserClient NewBrowser() => new(ApiAddress);
+    public BrowserClient NewBrowser() => new(GatewayAddress);
 
     public async Task<BrowserClient> OperatorAsync(CancellationToken cancellationToken)
     {
@@ -108,6 +110,10 @@ public sealed class AppHostFixture : IAsyncLifetime
             .WithEnvironment("TrustedClock__FailuresBeforeRest", "1000000")
             .WithEnvironment("Clocking__ActionsPerUserPerMinute", ClockActionsPerUserPerMinute.ToString(CultureInfo.InvariantCulture))
             .WithEnvironment("Clocking__ActionsPerCompanyPerMinute", ClockActionsPerCompanyPerMinute.ToString(CultureInfo.InvariantCulture));
+        var gateway = (IResourceWithEnvironment)builder.Resources.Single(resource => string.Equals(resource.Name, "gateway", StringComparison.Ordinal));
+        builder.CreateResourceBuilder(gateway)
+            .WithEnvironment("Gateway__RateLimits__TokensPerAddress", "1000000")
+            .WithEnvironment("Gateway__RateLimits__TokensPerSecond", "1000000");
         _application = await builder.BuildAsync(startup.Token);
         await _application.StartAsync(startup.Token);
 
@@ -123,6 +129,7 @@ public sealed class AppHostFixture : IAsyncLifetime
 
         await notifications.WaitForResourceHealthyAsync("api", startup.Token);
         await notifications.WaitForResourceHealthyAsync("worker", startup.Token);
+        await notifications.WaitForResourceHealthyAsync("gateway", startup.Token);
 
         _adminConnectionString = await _application.GetConnectionStringAsync("attendance", startup.Token)
             ?? throw new InvalidOperationException("The database has no connection string.");

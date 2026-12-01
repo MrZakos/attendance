@@ -12,7 +12,7 @@ STRIDE review of the agreed design (specification sections 3 to 5), made in Phas
 
 ## Trust boundaries
 
-1. Browser to API (the internet).
+1. Browser to the gateway (the internet), then the gateway to the API (internal).
 2. API to the external time sources (the internet).
 3. API and worker to SQL Server.
 4. Worker to the provided Redis instance in Azure East US (the internet, without TLS).
@@ -48,6 +48,8 @@ STRIDE review of the agreed design (specification sections 3 to 5), made in Phas
 | Information disclosure | A database copy is enough to forge sessions or read authenticator keys | The data protection key ring sits in the same database today. Key Vault wraps it, and authenticator keys are then stored protected | P9 |
 | Information disclosure | Redis traffic read in transit | Redis holds lock keys only, no personal data; the connection has no TLS today, so its password can be read on the path; rotate it and enable TLS or replace the instance before go-live | P0 (checked), P9 |
 | Denial of service | A time source is down, slow or rate-limiting | Two providers, 1.5 s timeouts, provider health that rests a failing or rate-limited provider and still asks it last; refuse with a retry message | P1 |
+| Denial of service | A client or a botnet floods the system | The gateway limits each client address (IPv4, or IPv6 /64) with a token bucket and caps requests in flight and body size, before anything reaches the API; the API is not published | P5 |
+| Spoofing | A client forges `X-Forwarded-For` to escape the per-address limits | The gateway replaces the forwarded headers with what it saw; the API trusts them only from loopback and the configured gateway network | P5 |
 | Denial of service | One company floods the API | Clock actions limited per user (30 a minute) and per company (1,200 a minute), configurable, with 429 and `Retry-After`; the other business endpoints are reviewed in the load tests | P4, P8 |
 | Denial of service | Someone keeps an account locked out | Lockout lasts 15 minutes; the operator's sign-in name is not the default in production | P9 |
 | Denial of service | An office behind one address hits the sign-in limit | 60 a minute per address by default, configurable; load-tested for the morning rush | P8 |

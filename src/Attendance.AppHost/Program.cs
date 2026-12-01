@@ -31,6 +31,11 @@ var passkeyServerDomain = builder.AddParameter("passkey-server-domain", "localho
 var api = builder.AddDotnetProject("api", "../Attendance.Api/Attendance.Api.csproj")
     .WaitForCompletion(migrations)
     .WithEnvironment("Auth__PasskeyServerDomain", passkeyServerDomain)
+    .WithHttpHealthCheck("/health");
+
+builder.AddDotnetProject("gateway", "../Attendance.Gateway/Attendance.Gateway.csproj")
+    .WithReference(api)
+    .WaitFor(api)
     .WithHttpHealthCheck("/health")
     .WithExternalHttpEndpoints();
 

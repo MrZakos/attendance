@@ -59,7 +59,7 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
 - Account changes inside one company serialise on the application lock `company-accounts:{id}` (`AccountLocks`). Admin invitations and activations both take it.
 - For Phase 9:
   - Azure Container Apps does not honour `WaitForCompletion`, so migrations run as a job there. The predicate exempts the migrator only if its identity maps to `dbo`.
-  - Turn on forwarded headers behind the ingress, trusting only the ingress. Without them, `__Host-` cookies and antiforgery fail over the internal http hop, and every client shares one rate-limit partition.
+  - The gateway is the edge locally. Behind the Container Apps ingress it must append to `X-Forwarded-For` and trust only that ingress, and the API's `Gateway:TrustedNetworks` must name the gateway's network. Without them, `__Host-` cookies and antiforgery fail over the internal http hop, and every client shares one rate-limit partition.
   - Wrap the data protection key ring with Key Vault, then store authenticator keys protected. Until then, a database copy holds everything needed to forge a session.
   - Set `passkey-server-domain` to the production domain. The browser's Origin header must reach the API unchanged, because passkeys are checked against it.
   - Set a non-default `operator-sign-in-name`. Anyone who knows the name can keep the account locked out.
@@ -111,6 +111,15 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
   A retry finishes a half-done add. The endpoint takes no Idempotency-Key, so no plaintext code is ever stored; the answer is `no-store`, as is every answer that carries an activation code.
 - Every business endpoint declares its answers (`Produces`, `ProducesProblem`), so the document can generate the Phase 7 client; the `/auth` answers are not declared yet.
 
+## Gateway
+
+- `src/Attendance.Gateway` (YARP) is the only published endpoint; the API is internal. Locally the gateway listens on http://localhost:5080 and the API on 5180.
+- It forwards every path to the API through service discovery, except `/health` and `/alive`, which it answers itself.
+- Its limits (`Gateway:RateLimits`): a token bucket per client address (IPv4, or IPv6 /64; 600 tokens refilling 10 a second), 1,000 requests in flight, and request bodies up to 1 MB (refused by their `Content-Length` before proxying, with Kestrel's limit behind it). The per-user and per-company clock limits and the sign-in limit stay in the API, because only the API can read the session.
+- It sets `X-Forwarded-For` and `X-Forwarded-Proto`, replacing whatever the client sent. The API reads them (`GatewayForwarding`), trusting loopback and the networks in `Gateway:TrustedNetworks` only.
+- Every 429, from the gateway or the API, is the same problem (`rate-limited`, `Retry-After`), written by `RateLimitAnswers` in service defaults, which also holds `ClientAddress`.
+- Locally, Aspire's own proxy sits in front of each service, so the gateway sees one address for every client. The per-address tests therefore run in `tests/Attendance.Gateway.Tests` against a real Kestrel, with clients bound to 127.0.0.2 and 127.0.0.3. The end-to-end suite reaches the API only through the gateway, whose limits the fixture raises.
+
 ## Clocking
 
 - `/api/v1/me`: `POST clock-in`, `POST clock-out`, `GET status`, `GET timesheet?from&to` (local dates, at most 31 days). A member may clock only with an active employee row in an active company; these 403s come before the key is claimed and are never stored.
@@ -138,7 +147,8 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
 - `src/Attendance.AppHost`: Aspire orchestration.
 - `src/Attendance.ServiceDefaults`: telemetry, health, resilience.
 - `src/Attendance.Domain`, `src/Attendance.Application`, `src/Attendance.Infrastructure`: the layers.
-- `src/Attendance.Api`: Minimal API host.
+- `src/Attendance.Api`: Minimal API host, internal behind the gateway.
+- `src/Attendance.Gateway`: YARP gateway, the only published endpoint.
 - `src/Attendance.Worker`: scheduled jobs.
 - `src/Attendance.MigrationService`: applies migrations and prepares the API login, then exits; the API waits for it.
 - `tests/`: unit, architecture and end-to-end tests; the end-to-end suite starts the AppHost once and runs against real SQL Server.
