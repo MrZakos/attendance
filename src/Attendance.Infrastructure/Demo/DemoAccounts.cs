@@ -54,7 +54,6 @@ public sealed partial class DemoAccounts(
     public async Task RetireAsync(CancellationToken cancellationToken)
     {
         var retired = new List<string>();
-        await SuspendVisitorCompaniesAsync(retired, cancellationToken);
         if (await SetOperatorActiveAsync(active: false, cancellationToken))
         {
             retired.Add(DemoCredentials.Operator.SignInName);
@@ -80,10 +79,16 @@ public sealed partial class DemoAccounts(
             }
         }
 
+        var failed = await SuspendVisitorCompaniesAsync(retired, cancellationToken);
         if (retired.Count > 0)
         {
             await audit.WritePlatformAsync(Entry("demo.retired", "Platform", new { Retired = retired }), CancellationToken.None);
             LogRetired(retired);
+        }
+
+        if (failed.Count > 0)
+        {
+            throw new InvalidOperationException($"These companies created by the demo operator could not be suspended: {string.Join(", ", failed)}.");
         }
     }
 
@@ -117,8 +122,9 @@ public sealed partial class DemoAccounts(
         }
     }
 
-    private async Task SuspendVisitorCompaniesAsync(List<string> retired, CancellationToken cancellationToken)
+    private async Task<List<string>> SuspendVisitorCompaniesAsync(List<string> retired, CancellationToken cancellationToken)
     {
+        var failed = new List<string>();
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AccountsDbContext>();
         var name = DemoCredentials.Operator.SignInName;
@@ -128,7 +134,7 @@ public sealed partial class DemoAccounts(
             .FirstOrDefaultAsync(cancellationToken);
         if (demoOperator is not { } id)
         {
-            return;
+            return failed;
         }
 
         var actor = AuditActors.Operator(new UserId(id));
@@ -146,11 +152,18 @@ public sealed partial class DemoAccounts(
                 continue;
             }
 
-            if (await ChangeCompanyAsync(visitor.Company.Id, tenant => tenant.Suspend(), "demo.visitor-company-suspended", cancellationToken))
+            try
             {
+                await ChangeCompanyAsync(visitor.Company.Id, tenant => tenant.Suspend(), "demo.visitor-company-suspended", cancellationToken);
                 retired.Add(visitor.Company.Code);
             }
+            catch (InvalidOperationException)
+            {
+                failed.Add(visitor.Company.Code);
+            }
         }
+
+        return failed;
     }
 
     private async Task<bool> ChangeCompanyAsync(TenantId company, Action<Tenant> change, string action, CancellationToken cancellationToken)
