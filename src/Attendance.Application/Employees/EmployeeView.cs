@@ -13,6 +13,7 @@ public sealed record EmployeeView(
     TeamId? Team,
     EmployeeStatus Status,
     bool Activated,
+    bool AccountActive,
     string Version)
 {
     public static EmployeeView Of(EmployeeRecord employee, AccountFacts account)
@@ -29,6 +30,7 @@ public sealed record EmployeeView(
             employee.Team,
             employee.Status,
             account.Activated,
-            $"{employee.Version}.{account.Version}");
+            account.Active,
+            EmployeeVersion.Of(employee.Version, account.Version));
     }
 }

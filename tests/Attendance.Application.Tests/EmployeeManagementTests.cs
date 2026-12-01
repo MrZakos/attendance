@@ -81,8 +81,24 @@ public sealed class EmployeeManagementTests
         edited.Team.ShouldBe(kitchen);
         string.Equals(edited.Version, before.Version, StringComparison.Ordinal).ShouldBeFalse();
         repeated.Version.ShouldBe(edited.Version);
-        _roster.Audit.Count(entry => string.Equals(entry.Action, "employee.edited", StringComparison.Ordinal)).ShouldBe(1);
+        _roster.Audit.Count(entry => string.Equals(entry.Action, "employee.team-changed", StringComparison.Ordinal)).ShouldBe(1);
+        _audit.CompanyEntries.Count(entry => string.Equals(entry.Entry.Action, "employee.renamed", StringComparison.Ordinal)).ShouldBe(1);
         _accounts.LockedRuns.ShouldBe(3);
+    }
+
+    [Fact]
+    public async Task EachHalfOfAnEditIsCheckedAgainstItsOwnVersion()
+    {
+        var kitchen = Team("Kitchen");
+        var anna = await HireAsync("P-1", "anna");
+        var before = await ViewAsync(anna.Employee);
+        await _roster.ChangeTeamAsync(_company, anna.Employee, kitchen, Note(), TestContext.Current.CancellationToken);
+
+        var renamed = (await Edit(anna.Employee, "Anna Meier", kitchen.Value, before.Version)).ShouldBeOfType<EmployeeAnswered>().Employee;
+
+        renamed.DisplayName.ShouldBe("Anna Meier");
+        (await Edit(anna.Employee, "Anna Muster", null, before.Version)).ShouldBeOfType<EmployeeStale>();
+        (await Edit(anna.Employee, "Anna Muster", kitchen.Value, before.Version)).ShouldBeOfType<EmployeeStale>();
     }
 
     [Fact]
@@ -92,7 +108,7 @@ public sealed class EmployeeManagementTests
         var version = (await ViewAsync(anna.Employee)).Version;
 
         (await Edit(anna.Employee, "  ", null, version)).ShouldBeOfType<EmployeeInvalid>().Field.ShouldBe("displayName");
-        (await Edit(anna.Employee, "Anna", Guid.Empty, version)).ShouldBeOfType<EmployeeInvalid>().Field.ShouldBe("teamId");
+        (await Edit(anna.Employee, "Anna", Guid.Empty, version)).ShouldBeOfType<EmployeeTeamNotFound>();
         (await Edit(anna.Employee, "Anna", Guid.NewGuid(), version)).ShouldBeOfType<EmployeeTeamNotFound>();
         (await Edit(new EmployeeId(Guid.NewGuid()), "Anna", null, version)).ShouldBeOfType<EmployeeNotFound>();
     }
@@ -106,6 +122,7 @@ public sealed class EmployeeManagementTests
         var again = (await Deactivate(anna.Employee)).ShouldBeOfType<EmployeeAnswered>().Employee;
 
         deactivated.Status.ShouldBe(EmployeeStatus.Inactive);
+        deactivated.AccountActive.ShouldBeFalse();
         again.Version.ShouldBe(deactivated.Version);
         _accounts.Inactive.ShouldContain(deactivated.User);
         _accounts.RoleSyncs.ShouldBe(2);
@@ -121,6 +138,7 @@ public sealed class EmployeeManagementTests
         var reactivated = (await Reactivate(anna.Employee)).ShouldBeOfType<EmployeeAnswered>().Employee;
 
         reactivated.Status.ShouldBe(EmployeeStatus.Active);
+        reactivated.AccountActive.ShouldBeTrue();
         _accounts.Inactive.ShouldNotContain(reactivated.User);
     }
 
@@ -140,6 +158,9 @@ public sealed class EmployeeManagementTests
 
     private EmployeeReader Reader => new(_roster, _accounts);
 
+    private static Attendance.Application.Audit.AuditEntry Note() =>
+        new(Attendance.Application.Audit.AuditActors.User(Admin), "test.note", "Test/1", "{}");
+
     private async Task<EmployeeAdded> HireAsync(string personnelNumber, string localName, Guid? team = null) =>
         (await new AddEmployeeHandler(_companies, _accounts, _roster, _audit, new FakeIdGenerator(), _teams)
             .HandleAsync(new AddEmployeeCommand(_company, Admin, personnelNumber, $"Name {personnelNumber}", localName, team), TestContext.Current.CancellationToken))
@@ -152,7 +173,7 @@ public sealed class EmployeeManagementTests
         new ListEmployeesHandler(_roster, Reader, _teams).HandleAsync(new ListEmployeesQuery(_company, team, status, after, limit), TestContext.Current.CancellationToken);
 
     private Task<EmployeeResult> Edit(EmployeeId employee, string? displayName, Guid? team, string? version) =>
-        new EditEmployeeHandler(Reader, _roster, _accounts, _teams)
+        new EditEmployeeHandler(Reader, _roster, _accounts, _teams, _audit)
             .HandleAsync(new EditEmployeeCommand(_company, Admin, employee, displayName, team, version), TestContext.Current.CancellationToken);
 
     private Task<EmployeeResult> Deactivate(EmployeeId employee) =>

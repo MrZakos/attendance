@@ -10,4 +10,5 @@ public sealed record EmployeeResponse(
     Guid? TeamId,
     EmployeeStatus Status,
     bool Activated,
+    bool AccountActive,
     string Version);

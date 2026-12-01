@@ -84,7 +84,7 @@ internal sealed class EfEmployeeRoster(AttendanceDbContext db, IUnitOfWork unitO
     public async Task DeactivateAsync(
         TenantId company,
         EmployeeId employee,
-        Func<EmployeeDeactivation, AuditEntry> describe,
+        Func<EmployeeDeactivation, IReadOnlyList<AuditEntry>> describe,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(describe);
@@ -110,7 +110,7 @@ internal sealed class EfEmployeeRoster(AttendanceDbContext db, IUnitOfWork unitO
                 db.Entry(team).Property(saved => saved.Name).IsModified = true;
             }
 
-            db.AuditEvents.Add(AuditRecords.Company(company, describe(new EmployeeDeactivation(flagged, managed)), ids, clock));
+            db.AuditEvents.AddRange(describe(new EmployeeDeactivation(flagged, managed)).Select(entry => AuditRecords.Company(company, entry, ids, clock)));
             switch (await unitOfWork.CommitAsync(cancellationToken))
             {
                 case Committed:

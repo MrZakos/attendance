@@ -143,6 +143,7 @@ public static class EmployeeEndpoints
             employee.Team?.Value,
             employee.Status,
             employee.Activated,
+            employee.AccountActive,
             employee.Version);
 
     private static async Task<IResult> AddAsync(

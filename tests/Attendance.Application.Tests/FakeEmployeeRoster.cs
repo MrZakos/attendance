@@ -59,14 +59,18 @@ internal sealed class FakeEmployeeRoster : IEmployeeRoster
     public Task<EmployeeRecord?> FindAsync(TenantId company, EmployeeId employee, CancellationToken cancellationToken) =>
         Task.FromResult(Employees.Where(stored => stored.TenantId == company && stored.Id == employee).Select(Record).FirstOrDefault());
 
-    public Task DeactivateAsync(TenantId company, EmployeeId employee, Func<EmployeeDeactivation, AuditEntry> describe, CancellationToken cancellationToken)
+    public Task DeactivateAsync(
+        TenantId company,
+        EmployeeId employee,
+        Func<EmployeeDeactivation, IReadOnlyList<AuditEntry>> describe,
+        CancellationToken cancellationToken)
     {
         var stored = Stored(company, employee);
         if (stored.Status == EmployeeStatus.Active)
         {
             stored.Deactivate();
             Touch(employee);
-            Audit.Add(describe(new EmployeeDeactivation([], [])));
+            Audit.AddRange(describe(new EmployeeDeactivation([], [])));
         }
 
         return Task.CompletedTask;

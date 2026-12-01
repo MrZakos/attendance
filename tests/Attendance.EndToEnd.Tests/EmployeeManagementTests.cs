@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Attendance.Domain.Shifts;
 
 namespace Attendance.EndToEnd.Tests;
 
@@ -51,6 +52,9 @@ public sealed class EmployeeManagementTests(AppHostFixture fixture)
         edited.GetProperty("teamId").GetGuid().ShouldBe(kitchen);
         repeated.GetProperty("version").GetString().ShouldBe(edited.GetProperty("version").GetString());
         cleared.GetProperty("teamId").ValueKind.ShouldBe(JsonValueKind.Null);
+        (await CodeAsync(
+            company.Admin.SendAsync(HttpMethod.Put, $"{Employees.Path}/{anna}", new { displayName = "Anna" }, cancellationToken, ifMatch: $"\"{cleared.GetProperty("version").GetString()}\""),
+            HttpStatusCode.BadRequest)).ShouldBe("invalid-request");
     }
 
     [Fact]
@@ -61,22 +65,27 @@ public sealed class EmployeeManagementTests(AppHostFixture fixture)
         var employee = await People.ClockingEmployeeAsync(fixture, company, "dora", cancellationToken);
         var employeeId = await fixture.EmployeeIdAsync(employee.SignInName, cancellationToken);
         var (floor, floorVersion) = await Teams.CreateAsync(company, "Floor", cancellationToken);
+        await Clocking.ClockNowAsync(employee, Clocking.In, HttpStatusCode.Created, cancellationToken);
         using (var promoted = await Teams.SetManagersAsync(company, floor, floorVersion, [employeeId], cancellationToken))
         {
             promoted.StatusCode.ShouldBe(HttpStatusCode.OK, await promoted.Content.ReadAsStringAsync(cancellationToken));
         }
 
-        await Clocking.ClockNowAsync(employee, Clocking.In, HttpStatusCode.Created, cancellationToken);
+        var managedVersion = await Teams.VersionAsync(company, floor, cancellationToken);
 
         var deactivated = await AnsweredAsync(company.Admin.PostAsync($"{Employees.Path}/{employeeId}/deactivate", null, cancellationToken));
 
         deactivated.GetProperty("status").GetString().ShouldBe("Inactive");
+        deactivated.GetProperty("accountActive").GetBoolean().ShouldBeFalse();
+        string.Equals(await Teams.VersionAsync(company, floor, cancellationToken), managedVersion, StringComparison.Ordinal).ShouldBeFalse();
+        (await fixture.AuditAsync(company.Id, "employee.deactivated", cancellationToken)).ShouldHaveSingleItem();
+        ((string)(await fixture.AuditAsync(company.Id, "shift.flagged", cancellationToken)).ShouldHaveSingleItem()[0]).ShouldContain("employee-deactivated");
         using (var status = await employee.Browser.GetAsync("/api/v1/me/status", cancellationToken))
         {
             status.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
         }
 
-        (await fixture.ShiftsAsync(employee.SignInName, cancellationToken)).ShouldHaveSingleItem()[0].ShouldBe((byte)2);
+        (await fixture.ShiftsAsync(employee.SignInName, cancellationToken)).ShouldHaveSingleItem()[0].ShouldBe((byte)ShiftStatus.MissingClockOut);
         (await fixture.IsManagerAsync(employee.SignInName, cancellationToken)).ShouldBeFalse();
         (await Employees.ReadAsync(company, Teams.Path, cancellationToken))[0].GetProperty("managers").GetArrayLength().ShouldBe(0);
         using var browser = fixture.NewBrowser();
@@ -86,6 +95,7 @@ public sealed class EmployeeManagementTests(AppHostFixture fixture)
         var reactivated = await AnsweredAsync(company.Admin.PostAsync($"{Employees.Path}/{employeeId}/reactivate", null, cancellationToken));
 
         reactivated.GetProperty("status").GetString().ShouldBe("Active");
+        reactivated.GetProperty("accountActive").GetBoolean().ShouldBeTrue();
         (await browser.SignInAsync(employee.SignInName, People.Password, cancellationToken)).ShouldBe(BrowserClient.SignedIn);
     }
 

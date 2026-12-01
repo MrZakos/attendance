@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Attendance.Application.Accounts;
 using Attendance.Application.Audit;
 using Attendance.Application.Companies;
@@ -21,7 +20,7 @@ public sealed class AddEmployeeHandler(
     : ICommandHandler<AddEmployeeCommand, AddEmployeeResult>
 {
     public const int LongestPersonnelNumber = 50;
-    public const int LongestDisplayName = 200;
+    public const int LongestDisplayName = EmployeeNames.LongestDisplayName;
 
     public async Task<AddEmployeeResult> HandleAsync(AddEmployeeCommand command, CancellationToken cancellationToken)
     {
@@ -33,8 +32,7 @@ public sealed class AddEmployeeHandler(
             return new EmployeeRejected("personnelNumber");
         }
 
-        var displayName = command.DisplayName?.Trim();
-        if (string.IsNullOrEmpty(displayName) || displayName.Length > LongestDisplayName)
+        if (EmployeeNames.Clean(command.DisplayName) is not { } displayName)
         {
             return new EmployeeRejected("displayName");
         }
@@ -107,7 +105,14 @@ public sealed class AddEmployeeHandler(
         var entry = Entry(request, holder.Employee, "employee.code-reissued", renewed: true);
         if (request.Command.TeamId is { } team && holder.Team != new TeamId(team))
         {
-            await roster.ChangeTeamAsync(request.Command.Company, holder.Employee, new TeamId(team), entry, CancellationToken.None);
+            await accounts.UnderCompanyLockAsync(
+                request.Command.Company,
+                async token =>
+                {
+                    await roster.ChangeTeamAsync(request.Command.Company, holder.Employee, new TeamId(team), entry, token);
+                    return true;
+                },
+                CancellationToken.None);
         }
         else
         {
@@ -116,18 +121,19 @@ public sealed class AddEmployeeHandler(
         return new EmployeeAdded(holder.Employee, request.PersonnelNumber, request.DisplayName, request.SignInName.ToString(), issued.ActivationCode);
     }
 
-    private static AuditEntry Entry(EmployeeRequest request, EmployeeId employee, string action, bool renewed) => new(
-        AuditActors.User(request.Command.Admin),
-        action,
-        AuditActors.Employee(employee),
-        JsonSerializer.Serialize(new
-        {
-            request.PersonnelNumber,
-            SignInName = request.SignInName.ToString(),
-            request.DisplayName,
-            request.Command.TeamId,
-            Renewed = renewed,
-        }));
+    private static AuditEntry Entry(EmployeeRequest request, EmployeeId employee, string action, bool renewed) =>
+        EmployeeAudit.Entry(
+            request.Command.Admin,
+            action,
+            employee,
+            new
+            {
+                request.PersonnelNumber,
+                SignInName = request.SignInName.ToString(),
+                request.DisplayName,
+                request.Command.TeamId,
+                Renewed = renewed,
+            });
 
     private sealed record EmployeeRequest(AddEmployeeCommand Command, string PersonnelNumber, string DisplayName, SignInName SignInName);
 }

@@ -18,7 +18,11 @@ public interface IEmployeeRoster
 
     Task<EmployeeRecord?> FindAsync(TenantId company, EmployeeId employee, CancellationToken cancellationToken);
 
-    Task DeactivateAsync(TenantId company, EmployeeId employee, Func<EmployeeDeactivation, AuditEntry> describe, CancellationToken cancellationToken);
+    Task DeactivateAsync(
+        TenantId company,
+        EmployeeId employee,
+        Func<EmployeeDeactivation, IReadOnlyList<AuditEntry>> describe,
+        CancellationToken cancellationToken);
 
     Task ReactivateAsync(TenantId company, EmployeeId employee, AuditEntry audit, CancellationToken cancellationToken);
 }

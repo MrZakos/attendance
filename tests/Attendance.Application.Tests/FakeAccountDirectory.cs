@@ -47,16 +47,17 @@ internal sealed class FakeAccountDirectory : IAccountDirectory
                 Accounts.First(entry => entry.Value.UserId == user).Key,
                 DisplayNames.GetValueOrDefault(user, string.Empty),
                 ActivatedUsers.Contains(user),
+                !Inactive.Contains(user),
                 $"a{_versions.GetValueOrDefault(user)}")));
 
-    public Task RenameAsync(UserId user, string displayName, CancellationToken cancellationToken)
+    public Task RenameAsync(TenantId company, UserId user, string displayName, CancellationToken cancellationToken)
     {
         DisplayNames[user] = displayName;
         _versions[user] = _versions.GetValueOrDefault(user) + 1;
         return Task.CompletedTask;
     }
 
-    public Task SetActiveAsync(UserId user, bool active, CancellationToken cancellationToken)
+    public Task SetActiveAsync(TenantId company, UserId user, bool active, CancellationToken cancellationToken)
     {
         if (active ? Inactive.Remove(user) : Inactive.Add(user))
         {

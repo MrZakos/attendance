@@ -1671,7 +1671,8 @@
       },
       "EditEmployeeRequest": {
         "required": [
-          "displayName"
+          "displayName",
+          "teamId"
         ],
         "type": "object",
         "properties": {
@@ -1753,6 +1754,7 @@
           "teamId",
           "status",
           "activated",
+          "accountActive",
           "version"
         ],
         "type": "object",
@@ -1781,6 +1783,9 @@
             "$ref": "#/components/schemas/EmployeeStatus"
           },
           "activated": {
+            "type": "boolean"
+          },
+          "accountActive": {
             "type": "boolean"
           },
           "version": {

@@ -24,9 +24,9 @@ public interface IAccountDirectory
 
     Task<IReadOnlyDictionary<UserId, AccountFacts>> DescribeAsync(TenantId company, IReadOnlyCollection<UserId> users, CancellationToken cancellationToken);
 
-    Task RenameAsync(UserId user, string displayName, CancellationToken cancellationToken);
+    Task RenameAsync(TenantId company, UserId user, string displayName, CancellationToken cancellationToken);
 
-    Task SetActiveAsync(UserId user, bool active, CancellationToken cancellationToken);
+    Task SetActiveAsync(TenantId company, UserId user, bool active, CancellationToken cancellationToken);
 
     Task<CompanyAdminInvitation> InviteCompanyAdminAsync(
         TenantId company,

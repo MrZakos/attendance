@@ -1,4 +1,5 @@
 using Attendance.Application.Accounts;
+using Attendance.Application.Audit;
 using Attendance.Application.Messaging;
 using Attendance.Application.Teams;
 
@@ -21,17 +22,25 @@ public sealed class DeactivateEmployeeHandler(EmployeeReader reader, IEmployeeRo
             await roster.DeactivateAsync(
                 command.Company,
                 current.Id,
-                deactivation => EmployeeAudit.Entry(
-                    command.Admin,
-                    "employee.deactivated",
-                    current.Id,
-                    new
-                    {
-                        FlaggedShifts = deactivation.FlaggedShifts.Select(shift => shift.Value),
-                        ManagedTeams = deactivation.ManagedTeams.Select(team => team.Value),
-                    }),
+                deactivation =>
+                [
+                    EmployeeAudit.Entry(
+                        command.Admin,
+                        "employee.deactivated",
+                        current.Id,
+                        new
+                        {
+                            FlaggedShifts = deactivation.FlaggedShifts.Select(shift => shift.Value),
+                            ManagedTeams = deactivation.ManagedTeams.Select(team => team.Value),
+                        }),
+                    .. deactivation.FlaggedShifts.Select(shift => new AuditEntry(
+                        AuditActors.User(command.Admin),
+                        "shift.flagged",
+                        AuditActors.Shift(shift),
+                        """{"Reason":"employee-deactivated"}""")),
+                ],
                 token);
-            await accounts.SetActiveAsync(current.User, active: false, CancellationToken.None);
+            await accounts.SetActiveAsync(command.Company, current.User, active: false, CancellationToken.None);
             await accounts.SyncManagerRolesAsync(command.Company, await teams.CompanyManagersAsync(command.Company, CancellationToken.None), CancellationToken.None);
             return new EmployeeAnswered(await reader.RequireAsync(command.Company, current.Id, CancellationToken.None));
         }, cancellationToken);

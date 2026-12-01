@@ -18,7 +18,7 @@ public sealed class ReactivateEmployeeHandler(EmployeeReader reader, IEmployeeRo
             }
 
             await roster.ReactivateAsync(command.Company, current.Id, EmployeeAudit.Entry(command.Admin, "employee.reactivated", current.Id, new { }), token);
-            await accounts.SetActiveAsync(current.User, active: true, CancellationToken.None);
+            await accounts.SetActiveAsync(command.Company, current.User, active: true, CancellationToken.None);
             return new EmployeeAnswered(await reader.RequireAsync(command.Company, current.Id, CancellationToken.None));
         }, cancellationToken);
     }
