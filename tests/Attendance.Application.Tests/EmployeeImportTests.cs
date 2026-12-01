@@ -73,7 +73,7 @@ public sealed class EmployeeImportTests
         await ImportAsync(Header + "P-9,Owner,owner");
 
         var rejected = (await ImportAsync(
-                Header + "P-1,Anna,anna\n,Ben,ben\nP-1,Cara,cara\nP-4,Dan,anna\nP-5,,eve\nP-6,Fay,f ay\nP-7,Gus\nP-9,Hal,hal\nP-10,\"Ida\nIdeal\",ida"))
+                Header + "P-1,Anna,anna\n,Ben,ben\nP-1,Cara,cara\nP-4,Dan,anna\nP-5,,eve\nP-6,Fay,f ay\nP-7,Gus\nP-9,Hal,hal\nP-10,\"Ida\nIdeal\",ida\n,,,,,Jo\n\"P\n13\",Kim,kim"))
             .ShouldBeOfType<EmployeeImportRejected>();
 
         rejected.Problems.Select(problem => $"{problem.Line}:{problem.Field}:{problem.Code}").ShouldBe(
@@ -86,6 +86,8 @@ public sealed class EmployeeImportTests
             "8:row:columns",
             "9:personnelNumber:taken",
             "10:displayName:invalid",
+            "12:row:columns",
+            "13:personnelNumber:invalid",
         ]);
         _roster.Employees.Count.ShouldBe(1);
     }
@@ -95,12 +97,17 @@ public sealed class EmployeeImportTests
         (await ImportAsync("P-1,\"Anna,anna")).ShouldBeOfType<EmployeeImportRejected>()
             .Problems.ShouldHaveSingleItem().ShouldBe(new ImportProblem(1, "file", "unterminated-quote"));
 
-    [Fact]
-    public async Task AnAdminsOrActivatedNameIsTaken()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AnAdminsNameIsTakenBeforeAndAfterTheirFirstSignIn(bool activated)
     {
         var created = (await _accounts.CreateAsync(new NewAccount(_company, Name("boss"), "Boss", AccountRole.CompanyAdmin), TestContext.Current.CancellationToken))
             .ShouldBeOfType<AccountCreated>();
-        _accounts.ActivatedUsers.Add(created.UserId);
+        if (activated)
+        {
+            _accounts.ActivatedUsers.Add(created.UserId);
+        }
 
         var rejected = (await ImportAsync(Header + "P-1,Boss,boss")).ShouldBeOfType<EmployeeImportRejected>();
 
@@ -112,11 +119,13 @@ public sealed class EmployeeImportTests
     {
         _roster.NextSave = new PersonnelNumberConflict();
 
-        var row = (await ImportAsync(Header + "P-1,Anna,anna")).ShouldBeOfType<EmployeesImported>().Rows.ShouldHaveSingleItem();
+        var rows = (await ImportAsync(Header + "P-1,Anna,anna\nP-2,Ben,ben")).ShouldBeOfType<EmployeesImported>().Rows;
 
-        row.Outcome.ShouldBe(ImportOutcome.Failed);
-        row.Problem.ShouldBe("personnel-number-taken");
-        row.ActivationCode.ShouldBeNull();
+        rows.Select(row => row.Outcome).ShouldBe([ImportOutcome.Failed, ImportOutcome.Added]);
+        rows[0].Problem.ShouldBe("personnel-number-taken");
+        rows[0].ActivationCode.ShouldBeNull();
+        rows[1].ActivationCode.ShouldNotBeNull();
+        _roster.Employees.ShouldHaveSingleItem().PersonnelNumber.ShouldBe("P-2");
     }
 
     [Fact]

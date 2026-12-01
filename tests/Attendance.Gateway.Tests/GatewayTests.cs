@@ -128,6 +128,22 @@ public sealed class GatewayTests
     }
 
     [Fact]
+    public async Task TheImportRouteIsCutOffAtItsOwnLimit()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var limits = new GatewayLimits { RequestTimeout = TimeSpan.FromSeconds(1), ImportRequestTimeout = TimeSpan.FromSeconds(1.5) };
+        await using var gateway = await GatewayHost.StartAsync(limits, cancellationToken);
+        using var client = gateway.ClientFrom(First);
+        using var file = new StringContent("personnelNumber,displayName,localName", System.Text.Encoding.UTF8, "text/csv");
+
+        using var timedOut = await client.PostAsync(new Uri("/api/v1/employees/import", UriKind.Relative), file, cancellationToken);
+
+        StubApi.ImportDelay.ShouldBeGreaterThan(limits.ImportRequestTimeout);
+        timedOut.StatusCode.ShouldBe(HttpStatusCode.GatewayTimeout);
+        (await timedOut.Content.ReadFromJsonAsync<JsonElement>(cancellationToken)).GetProperty("code").GetString().ShouldBe(GatewayRegistration.TimeoutCode);
+    }
+
+    [Fact]
     public async Task BodiesOverTheLimitAreRefusedBeforeTheApi()
     {
         var cancellationToken = TestContext.Current.CancellationToken;

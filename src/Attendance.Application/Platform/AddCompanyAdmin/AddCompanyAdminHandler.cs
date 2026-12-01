@@ -16,8 +16,7 @@ public sealed class AddCompanyAdminHandler(ICompanyRegistry companies, IAccountD
     {
         ArgumentNullException.ThrowIfNull(command);
 
-        var displayName = command.DisplayName?.Trim();
-        if (string.IsNullOrEmpty(displayName) || displayName.Length > MaxDisplayNameLength)
+        if (PlainText.Clean(command.DisplayName, MaxDisplayNameLength) is not { } displayName)
         {
             return new PlatformRequestRejected("displayName");
         }

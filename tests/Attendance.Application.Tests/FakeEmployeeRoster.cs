@@ -36,13 +36,15 @@ internal sealed class FakeEmployeeRoster : IEmployeeRoster
 
     public Task<EmployeeSaveResult> AddAsync(Employee employee, AuditEntry audit, CancellationToken cancellationToken)
     {
-        if (NextSave is EmployeeSaved)
+        var result = NextSave;
+        NextSave = new EmployeeSaved();
+        if (result is EmployeeSaved)
         {
             Employees.Add(employee);
             Audit.Add(audit);
         }
 
-        return Task.FromResult(NextSave);
+        return Task.FromResult(result);
     }
 
     public Task ChangeTeamAsync(TenantId company, EmployeeId employee, TeamId? team, AuditEntry audit, CancellationToken cancellationToken)

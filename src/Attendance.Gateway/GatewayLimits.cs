@@ -20,7 +20,7 @@ public sealed class GatewayLimits
 
     public TimeSpan RequestTimeout { get; set; } = TimeSpan.FromSeconds(30);
 
-    public TimeSpan ImportRequestTimeout { get; set; } = TimeSpan.FromMinutes(5);
+    public TimeSpan ImportRequestTimeout { get; set; } = TimeSpan.FromMinutes(3);
 
     public bool IsValid() =>
         TokensPerAddress > 0

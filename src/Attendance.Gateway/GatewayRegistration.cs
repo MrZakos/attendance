@@ -36,7 +36,7 @@ public static class GatewayRegistration
 
         var section = builder.Configuration.GetSection(GatewayLimits.SectionName);
         var limits = section.Get<GatewayLimits>() ?? new GatewayLimits();
-        builder.Services.AddOptions<GatewayLimits>().Bind(section).Validate(options => options.IsValid(), "Gateway limits must be positive.").ValidateOnStart();
+        builder.Services.AddOptions<GatewayLimits>().Bind(section).Validate(options => options.IsValid(), "Gateway limits must be positive, and the import time limit no shorter than the request time limit.").ValidateOnStart();
         builder.Services.AddOptions<KestrelServerOptions>().Configure<IOptions<GatewayLimits>>((kestrel, options) =>
         {
             kestrel.Limits.MaxRequestBodySize = options.Value.MaxRequestBodyBytes;

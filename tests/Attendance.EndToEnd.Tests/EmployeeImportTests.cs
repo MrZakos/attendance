@@ -10,7 +10,7 @@ public sealed class EmployeeImportTests(AppHostFixture fixture)
 {
     private const string Import = "/api/v1/employees/import";
     private const string Csv = "text/csv";
-    private static readonly TimeSpan GatewayLimit = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan FullFileBudget = TimeSpan.FromSeconds(30);
 
     [Fact]
     public async Task AnImportAddsEveryRowAndIsSafeToRepeat()
@@ -79,7 +79,7 @@ public sealed class EmployeeImportTests(AppHostFixture fixture)
     }
 
     [Fact]
-    public async Task AFullFileImportsWithinTheGatewayTimeLimit()
+    public async Task AFullFileImportsInUnderThirtySeconds()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         var company = await People.CompanyWithAdminAsync(fixture, cancellationToken);
@@ -96,7 +96,7 @@ public sealed class EmployeeImportTests(AppHostFixture fixture)
         rows.Length.ShouldBe(500);
         Outcomes(rows).Distinct(StringComparer.Ordinal).ShouldBe(["Added"]);
         TestContext.Current.TestOutputHelper?.WriteLine($"500 rows imported in {watch.Elapsed.TotalSeconds:F1} s");
-        watch.Elapsed.ShouldBeLessThan(GatewayLimit);
+        watch.Elapsed.ShouldBeLessThan(FullFileBudget);
     }
 
     private static async Task<JsonElement[]> ImportedAsync(People.Company company, string file, CancellationToken cancellationToken)

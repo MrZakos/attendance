@@ -30,6 +30,11 @@ public sealed class EmployeeCsvTests
     }
 
     [Fact]
+    public void DataPastTheFifthFieldKeepsItsRow() =>
+        EmployeeCsv.Parse("personnelNumber,displayName,localName\n,,,,,Ben")
+            .ShouldBeOfType<EmployeeCsvParsed>().Rows.ShouldHaveSingleItem().Fields.ShouldBe(["", "", "", "", ""]);
+
+    [Fact]
     public void ExtraFieldsAreCutAtFive() =>
         EmployeeCsv.Parse("personnelNumber,displayName,localName\nP-1,Anna,anna,Kitchen,x,y,z")
             .ShouldBeOfType<EmployeeCsvParsed>().Rows.ShouldHaveSingleItem().Fields.Count.ShouldBe(5);
@@ -38,6 +43,7 @@ public sealed class EmployeeCsvTests
     [InlineData("", 1, "empty")]
     [InlineData("\n\n\n", 1, "empty")]
     [InlineData("personnelNumber,displayName,localName\n", 1, "empty")]
+    [InlineData("personnelNumber,displayName,localName\n,,,,,,,\n", 1, "empty")]
     [InlineData("P-1,Anna,anna", 1, "header")]
     [InlineData("Personalnummer;Name;Benutzername\nP-1;Anna;anna", 1, "header")]
     [InlineData("personnelNumber,name,localName\nP-1,Anna,anna", 1, "header")]

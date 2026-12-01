@@ -74,6 +74,7 @@ public static class EmployeeCsv
         private readonly StringBuilder _field = new();
         private int _line = 1;
         private int _start = 1;
+        private bool _cutData;
 
         public List<EmployeeCsvRow> Rows { get; } = [];
 
@@ -137,6 +138,10 @@ public static class EmployeeCsv
             {
                 _fields.Add(_field.ToString());
             }
+            else
+            {
+                _cutData |= HasData(_field);
+            }
 
             _field.Clear();
         }
@@ -144,12 +149,26 @@ public static class EmployeeCsv
         private void EndRow()
         {
             EndField();
-            if (!_fields.TrueForAll(string.IsNullOrWhiteSpace))
+            if (_cutData || !_fields.TrueForAll(string.IsNullOrWhiteSpace))
             {
                 Rows.Add(new EmployeeCsvRow(_start, [.. _fields]));
             }
 
             _fields.Clear();
+            _cutData = false;
+        }
+
+        private static bool HasData(StringBuilder field)
+        {
+            foreach (var chunk in field.GetChunks())
+            {
+                if (!chunk.Span.IsWhiteSpace())
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
     }
 }

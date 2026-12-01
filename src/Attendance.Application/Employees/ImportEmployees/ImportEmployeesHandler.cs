@@ -197,6 +197,7 @@ public sealed class ImportEmployeesHandler(
             };
             candidate.Check(number.Length == 0, "personnelNumber", "required");
             candidate.Check(number.Length > AddEmployeeHandler.LongestPersonnelNumber, "personnelNumber", "too-long");
+            candidate.Check(!PlainText.IsPlain(number), "personnelNumber", "invalid");
             candidate.Check(candidate.DisplayName.Length == 0, "displayName", "invalid");
             candidate.Check(candidate.Name is null, "localName", "invalid");
             candidate.Check(teamName is not null && candidate.Team is null, "team", "unknown");

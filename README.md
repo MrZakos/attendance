@@ -79,7 +79,7 @@ The operator creates companies and invites each company's first admin.
 
 The company admin manages employees and teams:
 - `POST /api/v1/employees` adds an employee, who gets a one-time activation code to hand over.
-- `POST /api/v1/employees/import` adds many at once from a `text/csv` file of at most 500 rows and 1 MB. The columns are personnel number, display name, sign-in name before the `@`, and an optional team name, separated by `,` or `;`, under the required header row `personnelNumber,displayName,localName,team`. The whole file is checked first: any problem, such as an unknown team, rejects it with every problem listed. Importing the same file again changes nothing. The gateway allows this route 5 minutes instead of 30 seconds.
+- `POST /api/v1/employees/import` adds many at once from a `text/csv` file of at most 500 rows and 1 MB. The columns are personnel number, display name, sign-in name before the `@`, and an optional team name, separated by `,` or `;`, under the required header row `personnelNumber,displayName,localName,team`. The whole file is checked first: any problem, such as an unknown team, rejects it with every problem listed. Importing the same file again changes nothing. The gateway allows this route 3 minutes instead of 30 seconds.
 - `GET /api/v1/employees` lists employees page by page, and `PUT /api/v1/employees/{id}` changes a name or team.
 - `POST /api/v1/employees/{id}/deactivate` ends a person's access at once, and `/reactivate` restores it.
 - `POST /api/v1/employees/{id}/activation-code` resets a forgotten password: every session ends, the old password and the person's passkeys stop working, and the answer carries a new activation code to hand over.
@@ -111,7 +111,7 @@ The system is **not ready for paying customers yet**. The core protections are b
 - **Observability:** health checks, OpenTelemetry to the Aspire dashboard, and a local Prometheus and Grafana dashboard.
 - **CI on every pull request:**
   - a build with analyzers and warnings as errors;
-  - about 490 tests, 146 of them end to end against real SQL Server and Redis;
+  - about 520 tests, 146 of them end to end against real SQL Server and Redis;
   - a secret scan.
 
   The live time-source contract tests are a separate workflow, scheduled nightly and runnable on demand.

@@ -17,6 +17,8 @@ internal sealed class FakeAccountDirectory : IAccountDirectory
 
     public HashSet<UserId> ActivatedUsers { get; } = [];
 
+    public HashSet<UserId> EmployeeUsers { get; } = [];
+
     public List<AuditEntry> PlatformAudit { get; } = [];
 
     private readonly Dictionary<UserId, int> _versions = [];
@@ -120,6 +122,11 @@ internal sealed class FakeAccountDirectory : IAccountDirectory
 
         var created = NewCode(new UserId(Guid.NewGuid()));
         Accounts[name] = created;
+        if (account.Role == AccountRole.Employee)
+        {
+            EmployeeUsers.Add(created.UserId);
+        }
+
         return Task.FromResult<CreateAccountResult>(created);
     }
 
@@ -133,8 +140,14 @@ internal sealed class FakeAccountDirectory : IAccountDirectory
             .Where(Accounts.ContainsKey)
             .ToDictionary(
                 name => name,
-                name => new ExistingAccount(Accounts[name].UserId, !ActivatedUsers.Contains(Accounts[name].UserId) && !UnavailableNames.Contains(name)),
+                name => new ExistingAccount(Accounts[name].UserId, IsPendingEmployee(name)),
                 StringComparer.Ordinal));
+
+    private bool IsPendingEmployee(string name)
+    {
+        var user = Accounts[name].UserId;
+        return EmployeeUsers.Contains(user) && !ActivatedUsers.Contains(user) && !Inactive.Contains(user) && !UnavailableNames.Contains(name);
+    }
 
     public Task<UserId?> FindAsync(SignInName signInName, CancellationToken cancellationToken) =>
         Task.FromResult<UserId?>(Accounts.TryGetValue(signInName.ToString(), out var account) ? account.UserId : null);
@@ -154,6 +167,7 @@ internal sealed class FakeAccountDirectory : IAccountDirectory
         var renewed = Accounts.TryGetValue(name, out var existing);
         var provided = existing ?? NewCode(new UserId(Guid.NewGuid()));
         Accounts[name] = provided;
+        EmployeeUsers.Add(provided.UserId);
         DisplayNames[provided.UserId] = displayName;
         return Task.FromResult<EmployeeAccountResult>(new EmployeeAccountProvided(provided.UserId, renewed));
     }

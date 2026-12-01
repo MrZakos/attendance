@@ -31,6 +31,7 @@ public sealed class PlatformHandlerTests
 
     [Theory]
     [InlineData("", "muster", null, "name")]
+    [InlineData("Muster\nAG", "muster", null, "name")]
     [InlineData("Muster AG", "platform", null, "code")]
     [InlineData("Muster AG", "m", null, "code")]
     [InlineData("Muster AG", "muster", "Europe/Atlantis", "timeZoneId")]
@@ -105,11 +106,12 @@ public sealed class PlatformHandlerTests
         (await AddAdmin(new TenantId(Guid.NewGuid()), "anna.meier")).ShouldBeOfType<CompanyNotFound>();
 
     [Fact]
-    public async Task InvalidLocalNameIsRejected()
+    public async Task InvalidAdminFieldsAreRejected()
     {
         var company = await CreatedCompany();
 
         (await AddAdmin(company, "anna meier")).ShouldBeOfType<PlatformRequestRejected>().Field.ShouldBe("localName");
+        (await AddAdmin(company, "anna.meier", "Anna\nMeier")).ShouldBeOfType<PlatformRequestRejected>().Field.ShouldBe("displayName");
     }
 
     [Fact]
@@ -142,7 +144,7 @@ public sealed class PlatformHandlerTests
         new CreateCompanyHandler(_companies, _audit, new FakeIdGenerator())
             .HandleAsync(new CreateCompanyCommand(name, code, zone, Operator), TestContext.Current.CancellationToken);
 
-    private Task<PlatformResult> AddAdmin(TenantId company, string localName) =>
+    private Task<PlatformResult> AddAdmin(TenantId company, string localName, string displayName = "Anna Meier") =>
         new AddCompanyAdminHandler(_companies, _accounts, _audit)
-            .HandleAsync(new AddCompanyAdminCommand(company, localName, "Anna Meier", Operator), TestContext.Current.CancellationToken);
+            .HandleAsync(new AddCompanyAdminCommand(company, localName, displayName, Operator), TestContext.Current.CancellationToken);
 }
