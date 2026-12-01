@@ -13,8 +13,17 @@ var database = builder.AddAzureSqlServer("sql")
     .RunAsContainer(container => localSqlServer = container)
     .AddDatabase(DatabaseName);
 
+var operatorSignInName = builder.AddParameter("operator-sign-in-name", "operator@platform", publishValueAsDefault: true);
+var operatorActivationCode = builder.AddParameter(
+    "operator-activation-code",
+    new GenerateParameterDefault { MinLength = 20, Lower = false, Special = false, MinUpper = 1, MinNumeric = 1 },
+    secret: true,
+    persist: true);
+
 var migrations = builder.AddDotnetProject("migrations", "../Attendance.MigrationService/Attendance.MigrationService.csproj")
     .WithReference(database)
+    .WithEnvironment("Platform__Operator__SignInName", operatorSignInName)
+    .WithEnvironment("Platform__Operator__ActivationCode", operatorActivationCode)
     .WaitFor(database);
 
 var api = builder.AddDotnetProject("api", "../Attendance.Api/Attendance.Api.csproj")

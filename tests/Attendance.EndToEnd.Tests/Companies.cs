@@ -20,7 +20,7 @@ internal static class Companies
     {
         var id = new TenantId(Guid.NewGuid());
         await using var context = fixture.AsAdmin();
-        context.Tenants.Add(new Tenant(id, $"Company {id.Value:N}", Zurich, TenantSettings.Default));
+        context.Tenants.Add(new Tenant(id, $"Company {id.Value:N}", $"c{id.Value:N}"[..30], Zurich, TenantSettings.Default));
         await context.SaveChangesAsync(cancellationToken);
         return id;
     }

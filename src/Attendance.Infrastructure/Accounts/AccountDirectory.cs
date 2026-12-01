@@ -1,0 +1,132 @@
+using Attendance.Application.Accounts;
+using Attendance.Application.Audit;
+using Attendance.Application.Identity;
+using Attendance.Domain.Accounts;
+using Attendance.Domain.Identity;
+using Attendance.Infrastructure.Audit;
+using Attendance.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+
+namespace Attendance.Infrastructure.Accounts;
+
+internal sealed class AccountDirectory(
+    AccountsDbContext db,
+    UserManager<AttendanceUser> users,
+    ActivationCodeService codes,
+    IIdGenerator ids,
+    TimeProvider clock) : IAccountDirectory
+{
+    public async Task<CreateAccountResult> CreateAsync(NewAccount account, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+
+        CreateAccountResult outcome = new SignInNameInUse();
+        await db.InTransactionAsync(async token =>
+        {
+            if (await CreateUserAsync(account) is not { } user)
+            {
+                outcome = new SignInNameInUse();
+                return false;
+            }
+
+            outcome = new AccountCreated(new UserId(user.Id), await codes.IssueNewWithinTransactionAsync(user.Id, token));
+            return true;
+        }, cancellationToken);
+        return outcome;
+    }
+
+    public async Task<CompanyAdminInvitation> InviteCompanyAdminAsync(
+        TenantId company,
+        SignInName signInName,
+        string displayName,
+        Func<AdminInvited, AuditEntry> describe,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(describe);
+
+        CompanyAdminInvitation outcome = new ActiveAdminExists();
+        await db.InTransactionAsync(async token =>
+        {
+            await AccountLocks.TakeCompanyLockAsync(db, company, token);
+            var adminRole = AccountRoles.Ids[AccountRoles.CompanyAdmin];
+            var admins = await (from user in db.Users
+                                join membership in db.UserRoles on user.Id equals membership.UserId
+                                where user.TenantId == company.Value && membership.RoleId == adminRole
+                                select user).ToListAsync(token);
+            if (admins.Exists(admin => admin.PasswordHash is not null && admin.IsActive))
+            {
+                outcome = new ActiveAdminExists();
+                return false;
+            }
+
+            var name = signInName.ToString();
+            var invited = admins.Find(admin => admin.PasswordHash is null && string.Equals(admin.UserName, name, StringComparison.Ordinal));
+            if (invited is null && await users.FindByNameAsync(name) is not null)
+            {
+                outcome = new AdminNameInUse();
+                return false;
+            }
+
+            var cancelled = admins.Where(admin => admin.PasswordHash is null && admin.IsActive && admin.Id != invited?.Id).ToList();
+            foreach (var pending in cancelled)
+            {
+                pending.IsActive = false;
+                Ensure(await users.UpdateAsync(pending), "Cancelling an admin invitation");
+                await codes.RevokeWithinTransactionAsync(pending.Id, token);
+            }
+
+            if (invited is { IsActive: false })
+            {
+                invited.IsActive = true;
+                Ensure(await users.UpdateAsync(invited), "Renewing an admin invitation");
+            }
+
+            invited ??= await CreateUserAsync(new NewAccount(company, signInName, displayName, AccountRole.CompanyAdmin))
+                ?? throw new InvalidOperationException("The admin sign-in name was taken during the invitation.");
+            var result = new AdminInvited(
+                new UserId(invited.Id),
+                await codes.IssueNewWithinTransactionAsync(invited.Id, token),
+                [.. cancelled.Select(admin => admin.UserName ?? string.Empty)]);
+            db.PlatformAuditEvents.Add(AuditRecords.Platform(describe(result), ids, clock));
+            await db.SaveChangesAsync(token);
+            outcome = result;
+            return true;
+        }, cancellationToken);
+        return outcome;
+    }
+
+    private async Task<AttendanceUser?> CreateUserAsync(NewAccount account)
+    {
+        var user = new AttendanceUser
+        {
+            Id = ids.NewId(),
+            UserName = account.SignInName.ToString(),
+            TenantId = account.Company?.Value,
+            DisplayName = account.DisplayName,
+            IsActive = true,
+            LockoutEnabled = true,
+        };
+        var created = await users.CreateAsync(user);
+        if (!created.Succeeded)
+        {
+            if (created.Errors.Any(error => string.Equals(error.Code, nameof(IdentityErrorDescriber.DuplicateUserName), StringComparison.Ordinal)))
+            {
+                return null;
+            }
+
+            throw new InvalidOperationException($"Account creation failed: {string.Join(", ", created.Errors.Select(error => error.Code))}");
+        }
+
+        Ensure(await users.AddToRoleAsync(user, AccountRoles.NameOf(account.Role)), "Role assignment");
+        return user;
+    }
+
+    private static void Ensure(IdentityResult result, string operation)
+    {
+        if (!result.Succeeded)
+        {
+            throw new InvalidOperationException($"{operation} failed: {string.Join(", ", result.Errors.Select(error => error.Code))}");
+        }
+    }
+}

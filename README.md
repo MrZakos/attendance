@@ -20,17 +20,38 @@ aspire run
 
 The Aspire dashboard shows `sql`, `redis`, `migrations`, `api` and `worker`. `migrations` applies the schema and prepares the API's own database login, then finishes; the API starts after it. The API's health endpoint is `/health` and includes the database.
 
+The first operator is created by `migrations`.
+1. Its activation code is the secret parameter `operator-activation-code` on the dashboard.
+2. Activate `operator@platform` with `POST /auth/activate`.
+3. Sign in with `POST /auth/sign-in`, then enrol an authenticator app through `/auth/mfa/authenticator`.
+
+Every POST needs the token from `GET /auth/antiforgery` in the `X-XSRF-TOKEN` header. The Scalar page at `/scalar` lists the endpoints.
+
 ## Test
 
 ```
 dotnet test -c Release
 ```
 
-- `tests/Attendance.Domain.Tests`: shift rules, the missing clock-out limit, DST cases for 2026 and 2027, manual times in the skipped and repeated hours, month lengths.
-- `tests/Attendance.Application.Tests`: `TrustedClock`: validation, failover, provider health, server-clock skew, metrics.
-- `tests/Attendance.Infrastructure.Tests`: the time.now and time.foo adapters against recorded bodies, timeouts, cancellation and the no-retry registration; the SQL Server id order; the company carried by a pooled context. The live contract tests run only with `ATTENDANCE_LIVE_TESTS=1`.
+- `tests/Attendance.Domain.Tests`:
+  - shift rules and the missing clock-out limit;
+  - DST cases for 2026 and 2027, with manual times in the skipped and repeated hours;
+  - month lengths;
+  - sign-in names and company codes.
+- `tests/Attendance.Application.Tests`:
+  - `TrustedClock`: validation, failover, provider health, server-clock skew, metrics;
+  - the platform and company-settings handlers, with fakes.
+- `tests/Attendance.Infrastructure.Tests`:
+  - the time.now and time.foo adapters against recorded bodies, timeouts, cancellation and the no-retry registration;
+  - the SQL Server id order and the company carried by a pooled context;
+  - TOTP against the RFC 6238 vectors, activation-code and recovery-code formats, and the password rules.
+  - The live contract tests run only with `ATTENDANCE_LIVE_TESTS=1`.
+- `tests/Attendance.Api.Tests`: the production cookie settings, the MFA rules, and the address grouping of the sign-in limit.
 - `tests/Attendance.Architecture.Tests`: the layer rules (Domain, then Application, then Infrastructure; no layer depends on a host).
-- `tests/Attendance.EndToEnd.Tests`: starts the whole AppHost once through Aspire.Hosting.Testing, with real SQL Server and Redis containers, and checks company isolation (query filter and row-level security), pooled and killed connections, insert-only evidence, shift constraints, DST round trips and the idempotency store. Needs Docker.
+- `tests/Attendance.EndToEnd.Tests` needs Docker. It starts the whole AppHost once through Aspire.Hosting.Testing, with real SQL Server and Redis containers, and checks:
+  - company isolation: the query filter and row-level security;
+  - pooled and killed connections, insert-only evidence, shift constraints, DST round trips and the idempotency store;
+  - activation, sign-in, lockout, both second factors, sessions and sign-out, antiforgery, roles, operator actions and company settings, through a browser-like client.
 
 ## Layout
 
@@ -39,7 +60,7 @@ dotnet test -c Release
 | `src/Attendance.AppHost` | Aspire orchestration: SQL Server, Redis, API, worker |
 | `src/Attendance.ServiceDefaults` | OpenTelemetry, health checks, service discovery, HTTP resilience |
 | `src/Attendance.Domain`, `Application`, `Infrastructure` | The layers, filled from Phase 1 |
-| `src/Attendance.Api` | Minimal API host, versioned under `/api/v1` |
+| `src/Attendance.Api` | Minimal API host: `/auth` for sign-in, versioned business endpoints under `/api/v1` |
 | `src/Attendance.Worker` | Scheduled jobs |
 | `src/Attendance.MigrationService` | Applies EF Core migrations and prepares the API login, then exits |
 | `tests/` | Unit, architecture and end-to-end tests |
@@ -47,4 +68,4 @@ dotnet test -c Release
 
 ## Status
 
-Phase 2, persistence and company isolation. The phases and their gates are in section 7 of the specification.
+Phase 3a: accounts, sessions, password and authenticator MFA, and the operator flows. Passkeys follow in Phase 3b. The phases and their gates are in section 7 of the specification.

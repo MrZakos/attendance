@@ -5,7 +5,7 @@ using Microsoft.Extensions.Options;
 namespace Attendance.MigrationService;
 
 internal sealed partial class ApiLoginBootstrapper(
-    AttendanceDbContext context,
+    TenantDbContextFactory contexts,
     IOptions<ApiLoginOptions> options,
     ILogger<ApiLoginBootstrapper> logger)
 {
@@ -20,6 +20,7 @@ internal sealed partial class ApiLoginBootstrapper(
             return;
         }
 
+        await using var context = contexts.CreateFor(default);
         await context.Database.ExecuteSqlAsync($"""
             DECLARE @login sysname = {login.Name};
             DECLARE @role sysname = {DatabasePrincipals.AppRole};

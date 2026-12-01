@@ -20,6 +20,7 @@ public static class ServiceDefaultsExtensions
     private const string AlivePath = "/alive";
     private const string OtlpEndpointKey = "OTEL_EXPORTER_OTLP_ENDPOINT";
     private const string AttendanceMeters = "Attendance.*";
+    private const string AttendanceSources = "Attendance.*";
     private const double DevelopmentTraceRatio = 1.0;
     private const double ProductionTraceRatio = 0.1;
     private static readonly string[] LiveTags = [LiveTag];
@@ -47,8 +48,8 @@ public static class ServiceDefaultsExtensions
     {
         ArgumentNullException.ThrowIfNull(app);
 
-        app.MapHealthChecks(HealthPath);
-        app.MapHealthChecks(AlivePath, new HealthCheckOptions { Predicate = registration => registration.Tags.Contains(LiveTag) });
+        app.MapHealthChecks(HealthPath).AllowAnonymous();
+        app.MapHealthChecks(AlivePath, new HealthCheckOptions { Predicate = registration => registration.Tags.Contains(LiveTag) }).AllowAnonymous();
 
         return app;
     }
@@ -76,7 +77,7 @@ public static class ServiceDefaultsExtensions
         var traceRatio = builder.Environment.IsDevelopment() ? DevelopmentTraceRatio : ProductionTraceRatio;
         telemetry
             .WithTracing(tracing => tracing
-                .AddSource(builder.Environment.ApplicationName)
+                .AddSource(builder.Environment.ApplicationName, AttendanceSources)
                 .SetSampler(new ParentBasedSampler(new TraceIdRatioBasedSampler(traceRatio)))
                 .AddAspNetCoreInstrumentation(options => options.Filter = context => !IsHealthProbe(context.Request.Path))
                 .AddHttpClientInstrumentation())

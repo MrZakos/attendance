@@ -1,0 +1,123 @@
+using System.Net;
+using System.Text.Json;
+using Attendance.Infrastructure.Accounts;
+
+namespace Attendance.EndToEnd.Tests;
+
+public sealed class BrowserClient : IDisposable
+{
+    public const string SignedIn = "signed-in";
+    public const string EnrolMfa = "enrol-mfa";
+    public const string Authenticator = "authenticator";
+    public const string Passkey = "passkey";
+    private const string AntiforgeryHeader = "X-XSRF-TOKEN";
+    private readonly HttpClient _client;
+
+    public BrowserClient(Uri address)
+    {
+        ArgumentNullException.ThrowIfNull(address);
+
+        Cookies = new CookieContainer();
+        _client = new HttpClient(new SocketsHttpHandler { CookieContainer = Cookies, UseCookies = true, AllowAutoRedirect = false })
+        {
+            BaseAddress = address,
+        };
+        _client.DefaultRequestHeaders.Add("Origin", address.GetLeftPart(UriPartial.Authority));
+    }
+
+    public CookieContainer Cookies { get; }
+
+    public string? AuthenticatorKey { get; private set; }
+
+    public IReadOnlyList<string> RecoveryCodes { get; private set; } = [];
+
+    public Task<HttpResponseMessage> GetAsync(string path, CancellationToken cancellationToken) =>
+        _client.GetAsync(new Uri(path, UriKind.Relative), cancellationToken);
+
+    public async Task<HttpResponseMessage> SendAsync(
+        HttpMethod method,
+        string path,
+        object? body,
+        CancellationToken cancellationToken,
+        bool withAntiforgery = true,
+        string? ifMatch = null)
+    {
+        using var request = new HttpRequestMessage(method, new Uri(path, UriKind.Relative));
+        if (body is not null)
+        {
+            request.Content = JsonContent.Create(body);
+        }
+
+        if (withAntiforgery)
+        {
+            request.Headers.Add(AntiforgeryHeader, await AntiforgeryTokenAsync(cancellationToken));
+        }
+
+        if (ifMatch is not null)
+        {
+            request.Headers.TryAddWithoutValidation("If-Match", ifMatch);
+        }
+
+        return await _client.SendAsync(request, cancellationToken);
+    }
+
+    public Task<HttpResponseMessage> PostAsync(string path, object? body, CancellationToken cancellationToken) =>
+        SendAsync(HttpMethod.Post, path, body, cancellationToken);
+
+    public async Task ActivateAsync(string signInName, string code, string password, CancellationToken cancellationToken)
+    {
+        using var response = await PostAsync("/auth/activate", new { signInName, code, password }, cancellationToken);
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent, await response.Content.ReadAsStringAsync(cancellationToken));
+    }
+
+    public async Task<string> SignInAsync(string signInName, string password, CancellationToken cancellationToken)
+    {
+        using var response = await PostAsync("/auth/sign-in", new { signInName, password }, cancellationToken);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(cancellationToken));
+        return (await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken)).GetProperty("next").GetString()!;
+    }
+
+    public async Task EnrolAuthenticatorAsync(CancellationToken cancellationToken)
+    {
+        using var setup = await PostAsync("/auth/mfa/authenticator", null, cancellationToken);
+        setup.StatusCode.ShouldBe(HttpStatusCode.OK, await setup.Content.ReadAsStringAsync(cancellationToken));
+        var key = (await setup.Content.ReadFromJsonAsync<JsonElement>(cancellationToken)).GetProperty("sharedKey").GetString()!;
+        AuthenticatorKey = key.Replace(" ", string.Empty, StringComparison.Ordinal).ToUpperInvariant();
+
+        using var enable = await PostAsync("/auth/mfa/authenticator/enable", new { code = CurrentCode(0) }, cancellationToken);
+        enable.StatusCode.ShouldBe(HttpStatusCode.OK, await enable.Content.ReadAsStringAsync(cancellationToken));
+        RecoveryCodes = [.. (await enable.Content.ReadFromJsonAsync<JsonElement>(cancellationToken)).GetProperty("recoveryCodes").EnumerateArray().Select(code => code.GetString()!)];
+    }
+
+    public string CurrentCode(int stepsAhead) =>
+        Totp.Code(AuthenticatorKey ?? throw new InvalidOperationException("No authenticator is enrolled."), Totp.StepAt(DateTimeOffset.UtcNow) + stepsAhead);
+
+    public async Task<JsonElement> SessionAsync(CancellationToken cancellationToken)
+    {
+        using var response = await GetAsync("/auth/session", cancellationToken);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        return await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken);
+    }
+
+    public string SessionCookie() =>
+        Cookies.GetAllCookies().Single(cookie => string.Equals(cookie.Name, "attendance", StringComparison.Ordinal)).Value;
+
+    public void UseSessionCookie(string value) =>
+        Cookies.Add(_client.BaseAddress!, new Cookie("attendance", value, "/"));
+
+    public static async Task<string?> ProblemCodeAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(response);
+
+        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+        return body.Length > 0 && JsonElement.Parse(body).TryGetProperty("code", out var code) ? code.GetString() : null;
+    }
+
+    public void Dispose() => _client.Dispose();
+
+    private async Task<string> AntiforgeryTokenAsync(CancellationToken cancellationToken)
+    {
+        var token = await _client.GetFromJsonAsync<JsonElement>(new Uri("/auth/antiforgery", UriKind.Relative), cancellationToken);
+        return token.GetProperty("token").GetString() ?? string.Empty;
+    }
+}

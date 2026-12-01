@@ -1,0 +1,80 @@
+using System.Security.Claims;
+using Attendance.Api.Auth;
+using Attendance.Application.Messaging;
+using Attendance.Application.Platform;
+using Attendance.Application.Platform.AddCompanyAdmin;
+using Attendance.Application.Platform.ChangeCompanyStatus;
+using Attendance.Application.Platform.CreateCompany;
+using Attendance.Domain.Identity;
+using Attendance.Domain.Tenants;
+
+namespace Attendance.Api.Platform;
+
+public static class PlatformEndpoints
+{
+    public static RouteGroupBuilder MapPlatformEndpoints(this RouteGroupBuilder api)
+    {
+        ArgumentNullException.ThrowIfNull(api);
+
+        var platform = api.MapGroup("/platform").RequireAuthorization(Policies.Operator).WithTags("Platform");
+        platform.MapPost("/tenants", CreateAsync);
+        platform.MapPost("/tenants/{id:guid}/admins", AddAdminAsync);
+        platform.MapPost("/tenants/{id:guid}/suspend", SuspendAsync);
+        platform.MapPost("/tenants/{id:guid}/resume", ResumeAsync);
+        return api;
+    }
+
+    private static async Task<IResult> CreateAsync(
+        CreateCompanyRequest request,
+        ClaimsPrincipal principal,
+        ICommandHandler<CreateCompanyCommand, PlatformResult> handler,
+        CancellationToken cancellationToken) =>
+        Answer(await handler.HandleAsync(new CreateCompanyCommand(request.Name ?? string.Empty, request.Code ?? string.Empty, request.TimeZoneId, Operator(principal)), cancellationToken));
+
+    private static async Task<IResult> AddAdminAsync(
+        Guid id,
+        AddAdminRequest request,
+        ClaimsPrincipal principal,
+        ICommandHandler<AddCompanyAdminCommand, PlatformResult> handler,
+        CancellationToken cancellationToken) =>
+        Answer(await handler.HandleAsync(
+            new AddCompanyAdminCommand(new TenantId(id), request.LocalName ?? string.Empty, request.DisplayName ?? string.Empty, Operator(principal)),
+            cancellationToken));
+
+    private static async Task<IResult> SuspendAsync(
+        Guid id,
+        ClaimsPrincipal principal,
+        ICommandHandler<ChangeCompanyStatusCommand, PlatformResult> handler,
+        CancellationToken cancellationToken) =>
+        Answer(await handler.HandleAsync(new ChangeCompanyStatusCommand(new TenantId(id), TenantStatus.Suspended, Operator(principal)), cancellationToken));
+
+    private static async Task<IResult> ResumeAsync(
+        Guid id,
+        ClaimsPrincipal principal,
+        ICommandHandler<ChangeCompanyStatusCommand, PlatformResult> handler,
+        CancellationToken cancellationToken) =>
+        Answer(await handler.HandleAsync(new ChangeCompanyStatusCommand(new TenantId(id), TenantStatus.Active, Operator(principal)), cancellationToken));
+
+    private static UserId Operator(ClaimsPrincipal principal) =>
+        new(Guid.Parse(principal.FindFirstValue(ClaimTypes.NameIdentifier) ?? throw new InvalidOperationException("The session has no user.")));
+
+    private static IResult Answer(PlatformResult result) => result switch
+    {
+        CompanyCreated created => TypedResults.Created($"/api/v1/platform/tenants/{created.Company.Value}", new CompanyCreatedView(created.Company.Value)),
+        CompanyAdminAdded added => TypedResults.Ok(new CompanyAdminView(added.Admin.Value, added.SignInName, added.ActivationCode.Code, added.ActivationCode.ExpiresAt)),
+        CompanyStatusChanged => TypedResults.NoContent(),
+        CompanyNotFound => Problems.Of(StatusCodes.Status404NotFound, "not-found", "No such company."),
+        CompanyCodeTaken => Problems.Of(StatusCodes.Status409Conflict, "company-code-taken", "Another company uses this code."),
+        CompanyHasAdmin => Problems.Of(StatusCodes.Status409Conflict, "company-has-admin", "The company already has an activated admin."),
+        SignInNameTaken => Problems.Of(StatusCodes.Status409Conflict, "sign-in-name-taken", "This sign-in name is taken."),
+        PlatformRequestRejected rejected => Problems.InvalidField(rejected.Field, "This value is not valid."),
+    };
+
+    internal sealed record CreateCompanyRequest(string? Name, string? Code, string? TimeZoneId);
+
+    internal sealed record AddAdminRequest(string? LocalName, string? DisplayName);
+
+    internal sealed record CompanyCreatedView(Guid Id);
+
+    internal sealed record CompanyAdminView(Guid UserId, string SignInName, string ActivationCode, DateTimeOffset ExpiresAt);
+}
