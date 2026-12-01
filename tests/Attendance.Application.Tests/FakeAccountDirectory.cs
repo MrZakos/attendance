@@ -123,6 +123,19 @@ internal sealed class FakeAccountDirectory : IAccountDirectory
         return Task.FromResult<CreateAccountResult>(created);
     }
 
+    public Task<IReadOnlyDictionary<string, ExistingAccount>> FindManyAsync(
+        TenantId company,
+        IReadOnlyCollection<SignInName> names,
+        CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyDictionary<string, ExistingAccount>>(names
+            .Select(name => name.ToString())
+            .Distinct(StringComparer.Ordinal)
+            .Where(Accounts.ContainsKey)
+            .ToDictionary(
+                name => name,
+                name => new ExistingAccount(Accounts[name].UserId, !ActivatedUsers.Contains(Accounts[name].UserId) && !UnavailableNames.Contains(name)),
+                StringComparer.Ordinal));
+
     public Task<UserId?> FindAsync(SignInName signInName, CancellationToken cancellationToken) =>
         Task.FromResult<UserId?>(Accounts.TryGetValue(signInName.ToString(), out var account) ? account.UserId : null);
 

@@ -57,6 +57,7 @@ flowchart LR
 | [#10](https://github.com/MrZakos/attendance/pull/10) | 5c-1 Teams and managers | **3 should-fix over four rounds**, all in the cross-database role update: a stale Manager role after a partial failure, a dirty change tracker on retry, a false 412 after a retried commit |
 | [#11](https://github.com/MrZakos/attendance/pull/11) | CI flake fix | **Blocker in Claude Code's first fix:** the reviewer's probe showed the `Source` check could never match the real exception. It also traced the real cause, a connection left open without the company set |
 | [#12](https://github.com/MrZakos/attendance/pull/12) | 5c-2 Employees | **4 should-fix**: an edit not safe to retry across the two databases, a half-done deactivation invisible to the admin, a timing-dependent test, an optional `teamId` that silently removed the team |
+| [#15](https://github.com/MrZakos/attendance/pull/15) | Demo accounts | **Plan review:** 4 blocking problems before any code (passwords against the rules, a migrator that would not start, a back door through the real operator, gaps in the repair). **PR review:** 1 blocker (switch-off cannot undo what visitors built with the demo operator) and 4 should-fix over four rounds |
 | [#14](https://github.com/MrZakos/attendance/pull/14) | 5c-3 Resets | **3 should-fix over four rounds**: resetting the authenticator before the password let an intruder keep a passkey; a reset made an activated employee look new; a test that could fail at random. CI then caught a false failure in a test's timing. One finding became an owner decision: admins sign in again before a reset |
 
 ## Where Claude Code added value
@@ -64,7 +65,7 @@ flowchart LR
 - **Speed with a quality bar.** Phases 0-4 and five Phase 5 pull requests in about 22.5 hours of elapsed time, from the first commit on 2026-11-30 to PR #12 on 2026-12-01. Each has full tests, about 450 automated tests in all, 134 of them end to end against real SQL Server and Redis containers.
 - **Security depth.** Row-level security with a least-privilege login, server-side sessions, MFA and passkeys, rate limits, an OpenAPI-driven cross-company guard, and a STRIDE threat model kept current per pull request.
 - **Research.** Live probes of four free time APIs before choosing D1, and checks of package versions and licences (MediatR's licence change ruled it out in D11).
-- **Finding its own mistakes before the owner did.** Before any merge, the independent reviews caught 30 findings rated blocker, high, medium or should-fix, plus Phase 2's seven ungraded issues and many minor ones (table above).
+- **Finding its own mistakes before the owner did.** Before any merge, the independent reviews caught 35 findings rated blocker, high, medium or should-fix, plus Phase 2's seven ungraded issues and many minor ones (table above).
 - **Root-causing a flaky test.** It failed CI once in PR #9 and was re-run. When it failed again in PR #10, it was traced instead of re-run: the independent review found the cause after Claude Code's first fix missed (PR #11). The fix closed a real production gap, where a query could run without the company set.
 
 ## Where its output needed review, correction or a person

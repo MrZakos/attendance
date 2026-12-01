@@ -27,6 +27,22 @@ internal sealed class EfEmployeeRoster(AttendanceDbContext db, IUnitOfWork unitO
     public Task<bool> IsEmployedAsync(TenantId company, UserId user, CancellationToken cancellationToken) =>
         db.Employees.AnyAsync(employee => employee.TenantId == company && employee.UserId == user, cancellationToken);
 
+    public Task<IReadOnlyList<EmployeeRecord>> FindManyAsync(
+        TenantId company,
+        IReadOnlyCollection<string> personnelNumbers,
+        IReadOnlyCollection<UserId> users,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(personnelNumbers);
+        ArgumentNullException.ThrowIfNull(users);
+
+        var numbers = personnelNumbers.ToList();
+        var accounts = users.ToList();
+        return RecordsAsync(
+            db.Employees.AsNoTracking().Where(employee => employee.TenantId == company && (numbers.Contains(employee.PersonnelNumber) || accounts.Contains(employee.UserId))),
+            cancellationToken);
+    }
+
     public async Task<EmployeeSaveResult> AddAsync(Employee employee, AuditEntry audit, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(employee);

@@ -126,7 +126,8 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
   - `GET /{id}`;
   - `PUT /{id}` sets the display name and the team (null means no team);
   - `POST /{id}/deactivate` and `POST /{id}/reactivate`;
-  - `POST /{id}/activation-code` (password reset) and `POST /{id}/second-factor/reset`.
+  - `POST /{id}/activation-code` (password reset) and `POST /{id}/second-factor/reset`;
+  - `POST /import`, `text/csv`, at most 500 rows (`EmployeeCsv.MostRows`) and 1 MiB (`EmployeeEndpoints.LargestImport`, the same as the gateway's cap).
 
   PUT rather than PATCH: both fields are always sent, so "no team" needs no rule for absent against null.
 - An employee's version is `{employee row version}.{account concurrency stamp}` (`EmployeeVersion`), so a change on either side changes it. A sign-in that updates the account row (a failed attempt, a TOTP step) changes it too.
@@ -165,6 +166,19 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
 - `OperatorBootstrapper` ignores `demo@platform`, and the configured operator may not use that name.
 - The values live in `DemoCredentials`, the README and `.gitleaks.toml` (an exact allowlist); `DemoAccountTests` checks that the three agree.
 - Phase 9: set `demo-accounts` per environment. Once authenticator keys are stored protected, the migrator needs the API's data-protection setup to write the demo keys.
+
+- The CSV import (`ImportEmployeesHandler`):
+  - Parsing (`EmployeeCsv`): `,` or `;` (whichever the first line has more of outside quotes), RFC 4180 quotes, an optional header `personnelNumber,displayName,localName,team`, strict UTF-8 with or without a byte-order mark; blank lines are skipped.
+  - The whole file is validated first, with two batch lookups (`IAccountDirectory.FindManyAsync`, `IEmployeeRoster.FindManyAsync`):
+    - each field;
+    - duplicates inside the file (personnel numbers ignoring case, as the database does);
+    - numbers or names held by someone else, including a sign-in name that belongs to an admin or an activated non-employee;
+    - unknown teams, matched by name ignoring case.
+
+    Any problem gives 400 `import-rejected` with every problem keyed `line N: field`, plus `unknownTeams`, and nothing is saved (owner decision 2).
+  - Then each row goes through `AddEmployeeHandler`. A row whose personnel number and sign-in name already belong to the same employee is `Unchanged` and gets no new code, so codes already handed out stay valid; a lost code is reissued with the password reset.
+  - Rows are added one by one, without the request's cancellation, so a disconnect does not stop a file half-way. A race between the check and the add is reported as a `Failed` row with its problem code.
+  - The answer is `no-store`, and the run is audited as `employees.imported` with the counts.
 
 ## Teams and managers
 
