@@ -18,7 +18,7 @@ Multi-tenant employee attendance system. Employees clock in and out; every clock
 aspire run
 ```
 
-The Aspire dashboard shows `sql`, `redis`, `migrations`, `api`, `gateway` and `worker`. `migrations` applies the schema and prepares the API's own database login, then finishes; the API starts after it, and the gateway after the API. Browsers and clients use the gateway, http://localhost:5080; the API itself is internal. The API's health endpoint is `/health` and includes the database.
+The Aspire dashboard shows `sql`, `redis`, `migrations`, `api`, `gateway`, `worker`, `prometheus` and `grafana`. `migrations` applies the schema and prepares the API's own database login, then finishes; the API starts after it, and the gateway after the API. Browsers and clients use the gateway, http://localhost:5080; the API itself is internal. The API's health endpoint is `/health` and includes the database.
 
 The first operator is created by `migrations`.
 1. Its activation code is the secret parameter `operator-activation-code` on the dashboard.
@@ -28,6 +28,8 @@ The first operator is created by `migrations`.
 The company admin adds employees with `POST /api/v1/employees`. Each employee gets a one-time activation code to hand over.
 
 An activated employee clocks with `POST /api/v1/me/clock-in` and `POST /api/v1/me/clock-out`. Each call sends a new UUID in the `Idempotency-Key` header, and a retry sends the same one. `GET /api/v1/me/status` and `GET /api/v1/me/timesheet?from=2026-12-01&to=2026-12-31` read the results back. Every time comes from time.now, or from time.foo when time.now fails.
+
+Prometheus and Grafana start with the app. Open Grafana from its link on the dashboard to see the "Attendance core metrics" dashboard: requests, response times, rate-limit refusals, clock actions by outcome and time-source health.
 
 Every POST needs the token from `GET /auth/antiforgery` in the `X-XSRF-TOKEN` header. The Scalar page at `/scalar` lists the endpoints, and the published contract is `docs/openapi/v1.json`.
 

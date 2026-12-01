@@ -19,7 +19,7 @@ public sealed class OpenApiTests(AppHostFixture fixture)
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         var live = JsonNode.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
-        var published = Path.Combine(RepositoryRoot(), "docs", "openapi", "v1.json");
+        var published = RepositoryFiles.PathOf("docs", "openapi", "v1.json");
         if (string.Equals(Environment.GetEnvironmentVariable(RewriteVariable), "1", StringComparison.Ordinal))
         {
             Directory.CreateDirectory(Path.GetDirectoryName(published)!);
@@ -28,16 +28,5 @@ public sealed class OpenApiTests(AppHostFixture fixture)
 
         var committed = JsonNode.Parse(await File.ReadAllTextAsync(published, cancellationToken));
         JsonNode.DeepEquals(live, committed).ShouldBeTrue($"docs/openapi/v1.json is out of date; run the end-to-end tests once with {RewriteVariable}=1 and commit the file.");
-    }
-
-    private static string RepositoryRoot()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "Attendance.slnx")))
-        {
-            directory = directory.Parent;
-        }
-
-        return directory?.FullName ?? throw new InvalidOperationException("The repository root was not found.");
     }
 }

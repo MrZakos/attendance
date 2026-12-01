@@ -7,7 +7,8 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Http.Resilience;
 using Microsoft.Extensions.Logging;
-using OpenTelemetry;
+using OpenTelemetry.Exporter;
+using OpenTelemetry.Logs;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Trace;
 
@@ -19,6 +20,8 @@ public static class ServiceDefaultsExtensions
     private const string HealthPath = "/health";
     private const string AlivePath = "/alive";
     private const string OtlpEndpointKey = "OTEL_EXPORTER_OTLP_ENDPOINT";
+    private const string PrometheusEndpointKey = "Observability:PrometheusOtlpEndpoint";
+    private const string PrometheusExporter = "prometheus";
     private const string AttendanceMeters = "Attendance.*";
     private const string AttendanceSources = "Attendance.*";
     private const double DevelopmentTraceRatio = 1.0;
@@ -48,42 +51,69 @@ public static class ServiceDefaultsExtensions
     {
         ArgumentNullException.ThrowIfNull(app);
 
-        app.MapHealthChecks(HealthPath).AllowAnonymous().DisableRateLimiting();
+        app.MapHealthChecks(HealthPath).AllowAnonymous().DisableRateLimiting().DisableHttpMetrics();
         app.MapHealthChecks(AlivePath, new HealthCheckOptions { Predicate = registration => registration.Tags.Contains(LiveTag) })
             .AllowAnonymous()
-            .DisableRateLimiting();
+            .DisableRateLimiting()
+            .DisableHttpMetrics();
 
         return app;
     }
 
     private static void ConfigureTelemetry<TBuilder>(this TBuilder builder) where TBuilder : IHostApplicationBuilder
     {
-        builder.Logging.AddOpenTelemetry(logging =>
-        {
-            logging.IncludeFormattedMessage = true;
-            logging.IncludeScopes = true;
-        });
-
+        var toDashboard = !string.IsNullOrWhiteSpace(builder.Configuration[OtlpEndpointKey]);
+        var prometheus = builder.Configuration[PrometheusEndpointKey];
         var telemetry = builder.Services.AddOpenTelemetry()
-            .WithMetrics(metrics => metrics
-                .AddAspNetCoreInstrumentation()
-                .AddHttpClientInstrumentation()
-                .AddRuntimeInstrumentation()
-                .AddMeter(AttendanceMeters));
+            .WithLogging(
+                logging =>
+                {
+                    if (toDashboard)
+                    {
+                        logging.AddOtlpExporter();
+                    }
+                },
+                options =>
+                {
+                    options.IncludeFormattedMessage = true;
+                    options.IncludeScopes = true;
+                })
+            .WithMetrics(metrics =>
+            {
+                metrics
+                    .AddAspNetCoreInstrumentation()
+                    .AddHttpClientInstrumentation()
+                    .AddRuntimeInstrumentation()
+                    .AddMeter(AttendanceMeters);
+                if (toDashboard)
+                {
+                    metrics.AddOtlpExporter();
+                }
 
-        if (string.IsNullOrWhiteSpace(builder.Configuration[OtlpEndpointKey]))
+                if (!string.IsNullOrWhiteSpace(prometheus))
+                {
+                    metrics.AddOtlpExporter(PrometheusExporter, (exporter, reader) =>
+                    {
+                        exporter.Endpoint = new Uri(prometheus);
+                        exporter.Protocol = OtlpExportProtocol.HttpProtobuf;
+                        exporter.Headers = string.Empty;
+                        reader.TemporalityPreference = MetricReaderTemporalityPreference.Cumulative;
+                    });
+                }
+            });
+
+        if (!toDashboard)
         {
             return;
         }
 
         var traceRatio = builder.Environment.IsDevelopment() ? DevelopmentTraceRatio : ProductionTraceRatio;
-        telemetry
-            .WithTracing(tracing => tracing
-                .AddSource(builder.Environment.ApplicationName, AttendanceSources)
-                .SetSampler(new ParentBasedSampler(new TraceIdRatioBasedSampler(traceRatio)))
-                .AddAspNetCoreInstrumentation(options => options.Filter = context => !IsHealthProbe(context.Request.Path))
-                .AddHttpClientInstrumentation())
-            .UseOtlpExporter();
+        telemetry.WithTracing(tracing => tracing
+            .AddSource(builder.Environment.ApplicationName, AttendanceSources)
+            .SetSampler(new ParentBasedSampler(new TraceIdRatioBasedSampler(traceRatio)))
+            .AddAspNetCoreInstrumentation(options => options.Filter = context => !IsHealthProbe(context.Request.Path))
+            .AddHttpClientInstrumentation()
+            .AddOtlpExporter());
     }
 
     private static bool IsHealthProbe(PathString path) =>

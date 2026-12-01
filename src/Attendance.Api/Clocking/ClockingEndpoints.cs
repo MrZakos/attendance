@@ -50,10 +50,11 @@ public static class ClockingEndpoints
         ClaimsPrincipal principal,
         ITenantContext tenants,
         ICommandHandler<ClockInCommand, ClockOutcome> handler,
+        ClockMetrics metrics,
         CancellationToken cancellationToken) =>
         IdempotencyKeyHeader.TryRead(request, out var key)
             ? Write(await handler.HandleAsync(new ClockInCommand(Company(tenants), SessionFacts.User(principal), key), cancellationToken), response)
-            : MissingKey();
+            : MissingKey(metrics, ClockInHandler.Action);
 
     private static async Task<IResult> ClockOutAsync(
         HttpRequest request,
@@ -61,10 +62,11 @@ public static class ClockingEndpoints
         ClaimsPrincipal principal,
         ITenantContext tenants,
         ICommandHandler<ClockOutCommand, ClockOutcome> handler,
+        ClockMetrics metrics,
         CancellationToken cancellationToken) =>
         IdempotencyKeyHeader.TryRead(request, out var key)
             ? Write(await handler.HandleAsync(new ClockOutCommand(Company(tenants), SessionFacts.User(principal), key), cancellationToken), response)
-            : MissingKey();
+            : MissingKey(metrics, ClockOutHandler.Action);
 
     private static async Task<IResult> StatusAsync(
         ClaimsPrincipal principal,
@@ -111,8 +113,11 @@ public static class ClockingEndpoints
         return Problems.Of(rejected.Status, rejected.Code, rejected.Title);
     }
 
-    private static IResult MissingKey() =>
-        Problems.Of(StatusCodes.Status400BadRequest, "idempotency-key-required", $"Send a UUID in the {IdempotencyKeyHeader.Name} header.");
+    private static IResult MissingKey(ClockMetrics metrics, string action)
+    {
+        metrics.Record(action, ClockCodes.IdempotencyKeyRequired);
+        return Problems.Of(StatusCodes.Status400BadRequest, ClockCodes.IdempotencyKeyRequired, $"Send a UUID in the {IdempotencyKeyHeader.Name} header.");
+    }
 
     private static IResult NotAnEmployee() =>
         Problems.Of(StatusCodes.Status403Forbidden, ClockCodes.NotAnEmployee, "This account has no employee record.");

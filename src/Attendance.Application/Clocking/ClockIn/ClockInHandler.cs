@@ -9,7 +9,10 @@ public sealed class ClockInHandler(IClockingStore store, ClockSteps steps) : ICo
 {
     public const string Action = "clock-in";
 
-    public async Task<ClockOutcome> HandleAsync(ClockInCommand command, CancellationToken cancellationToken)
+    public Task<ClockOutcome> HandleAsync(ClockInCommand command, CancellationToken cancellationToken) =>
+        steps.CountAsync(Action, () => DecideAsync(command, cancellationToken));
+
+    private async Task<ClockOutcome> DecideAsync(ClockInCommand command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
 
@@ -40,7 +43,7 @@ public sealed class ClockInHandler(IClockingStore store, ClockSteps steps) : ICo
         {
             if (!open.FlagIfOpenLongerThan(reading.Settings.MissingClockOutLimit, reading.Time.Time.Moment))
             {
-                return await steps.AnswerAsync(request, alreadyIn);
+                return await steps.AnswerAsync(request, alreadyIn, ClockCodes.AlreadyClockedIn);
             }
 
             store.Record(command.Company, ClockSteps.Entry(command.User, "shift.flagged", AuditActors.Shift(open.Id), new { Reason = "missing-clock-out", FlaggedAt = reading.Time.Time.Moment }));
@@ -54,6 +57,6 @@ public sealed class ClockInHandler(IClockingStore store, ClockSteps steps) : ICo
         store.Add(shift);
         store.Add(steps.Punch(shift, ClockEventKind.In, reading, request.Key));
         store.Record(command.Company, ClockSteps.Entry(command.User, "clock.in", AuditActors.Shift(shift.Id), new { At = shift.Start.Moment, Source = shift.Start.Origin }));
-        return await steps.CommitAsync(request, steps.Answers.Shift(ClockCodes.Created, shift, reading.Settings.TimeZoneId), alreadyIn);
+        return await steps.CommitAsync(request, steps.Answers.Shift(ClockCodes.Created, shift, reading.Settings.TimeZoneId), ClockCodes.Recorded, alreadyIn);
     }
 }
