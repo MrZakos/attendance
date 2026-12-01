@@ -1,4 +1,4 @@
-<!-- A snapshot of the Claude Code project memory note for this system, taken on 2026-12-01 after PR #12. Claude Code reads it at the start of every session; links to the owner's unrelated memory notes are flattened. -->
+<!-- A snapshot of the Claude Code project memory note for this system, taken on 2026-12-01 after PR #12. Claude Code reads it at the start of every session; links to the owner's unrelated memory notes are flattened, and one reference to another project is removed. -->
 
 Employee attendance SaaS: .NET 11 + Aspire 17 + SQL Server + React; every clock-in/out time comes from an external Europe/Zurich time API.
 

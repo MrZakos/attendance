@@ -87,4 +87,4 @@ flowchart LR
 ## What is not included, and why
 
 - **Session transcripts.** They contain secrets and other private data. The plans, pull request descriptions, commit trailers, the memory snapshot and this page are the evidence instead.
-- **Paths to the owner's other private repositories,** which the Phase 0 plan reused patterns from. They are redacted in the copied plans.
+- **References to the owner's other private repositories,** whose patterns the Phase 0 plan reused. They are redacted in the copied plans.
