@@ -8,6 +8,8 @@ public static class ClockCodes
     public const int Unavailable = 503;
     public const int Created = 201;
     public const int Ok = 200;
+    public const string Recorded = "recorded";
+    public const string Replayed = "replayed";
     public const string CompanySuspended = "company-suspended";
     public const string NotAnEmployee = "not-an-employee";
     public const string EmployeeInactive = "employee-inactive";

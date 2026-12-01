@@ -7,11 +7,12 @@ using Attendance.Application.Persistence;
 using Attendance.Domain.Identity;
 using Attendance.Domain.Shifts;
 using Attendance.Domain.Time;
+using Microsoft.Extensions.Diagnostics.Metrics.Testing;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Attendance.Application.Tests;
 
-public sealed class ClockingHandlerTests
+public sealed class ClockingHandlerTests : IDisposable
 {
     private static readonly TenantId Company = new(Guid.NewGuid());
     private static readonly UserId User = new(Guid.NewGuid());
@@ -22,6 +23,10 @@ public sealed class ClockingHandlerTests
     private readonly FakeUnitOfWork _unitOfWork = new();
     private readonly FakeAuditLog _audit = new();
     private readonly FakeClockSettings _settings = new();
+    private readonly TestMeterFactory _meters = new();
+    private readonly ClockMetrics _metrics;
+
+    public ClockingHandlerTests() => _metrics = new ClockMetrics(_meters);
 
     [Fact]
     public async Task ClockInOpensAShiftWithTheProvidersEvidence()
@@ -237,6 +242,24 @@ public sealed class ClockingHandlerTests
         rejected.RetryAfter.ShouldBe(TimeSpan.FromSeconds(1));
     }
 
+    [Fact]
+    public async Task EveryActionIsCountedByOutcome()
+    {
+        using var actions = new MetricCollector<long>(_meters, ClockMetrics.MeterName, ClockMetrics.ActionsInstrument);
+
+        await ClockIn();
+        _idempotency.Claim = new IdempotencyReplay(new IdempotencyResponse(201, "stored"));
+        await ClockIn();
+        _store.State = null;
+        await ClockOut();
+
+        actions.GetMeasurementSnapshot()
+            .Select(measurement => $"{measurement.Tags[ClockMetrics.ActionTag]} {measurement.Tags[ClockMetrics.OutcomeTag]}")
+            .ShouldBe(["clock-in recorded", "clock-in replayed", $"clock-out {ClockCodes.NotAnEmployee}"]);
+    }
+
+    public void Dispose() => _meters.Dispose();
+
     private static DateTimeOffset At(string value) => DateTimeOffset.Parse(value, CultureInfo.InvariantCulture);
 
     private static Shift Open(string clockIn) => Shift.Open(new ShiftId(Guid.NewGuid()), Company, Employee, ClockTime.External(At(clockIn), "time.now"));
@@ -249,7 +272,8 @@ public sealed class ClockingHandlerTests
         new FakeClockAnswers(),
         _unitOfWork,
         new FakeIdGenerator(),
-        new FakeTimeProvider(At("2026-12-01T07:00:05Z")));
+        new FakeTimeProvider(At("2026-12-01T07:00:05Z")),
+        _metrics);
 
     private Task<ClockOutcome> ClockIn() =>
         new ClockInHandler(_store, Steps()).HandleAsync(new ClockInCommand(Company, User, Guid.NewGuid()), TestContext.Current.CancellationToken);

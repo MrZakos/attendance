@@ -9,7 +9,10 @@ public sealed class ClockOutHandler(IClockingStore store, ClockSteps steps) : IC
 {
     public const string Action = "clock-out";
 
-    public async Task<ClockOutcome> HandleAsync(ClockOutCommand command, CancellationToken cancellationToken)
+    public async Task<ClockOutcome> HandleAsync(ClockOutCommand command, CancellationToken cancellationToken) =>
+        steps.Counted(Action, await DecideAsync(command, cancellationToken));
+
+    private async Task<ClockOutcome> DecideAsync(ClockOutCommand command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
 
@@ -28,7 +31,9 @@ public sealed class ClockOutHandler(IClockingStore store, ClockSteps steps) : IC
 
         if (state.Shift is not { Status: ShiftStatus.Open } shift)
         {
-            return await steps.AnswerAsync(request, state.Shift is { Status: ShiftStatus.MissingClockOut } ? PastLimit() : NotClockedIn());
+            return state.Shift is { Status: ShiftStatus.MissingClockOut }
+                ? await steps.AnswerAsync(request, PastLimit(), ClockCodes.ClockOutPastLimit)
+                : await steps.AnswerAsync(request, NotClockedIn(), ClockCodes.NotClockedIn);
         }
 
         return await steps.ReadClockAsync(command.Company, settings, request, Action, cancellationToken) switch
@@ -43,7 +48,7 @@ public sealed class ClockOutHandler(IClockingStore store, ClockSteps steps) : IC
         {
             ShiftClosed => await ClosedAsync(command, shift, request, reading),
             ShiftExceededLimit exceeded => await PastLimitAsync(command, shift, request, reading, exceeded),
-            ShiftNotOpen => await steps.AnswerAsync(request, NotClockedIn()),
+            ShiftNotOpen => await steps.AnswerAsync(request, NotClockedIn(), ClockCodes.NotClockedIn),
             ClockOutNotAfterClockIn => await steps.RejectAsync(
                 request,
                 new ClockRejected(ClockCodes.Conflict, ClockCodes.ClockOutBeforeClockIn, "The time source gave a clock-out before the clock-in; try again.", null)),
@@ -53,7 +58,7 @@ public sealed class ClockOutHandler(IClockingStore store, ClockSteps steps) : IC
     {
         store.Add(steps.Punch(shift, ClockEventKind.Out, reading, request.Key));
         store.Record(command.Company, ClockSteps.Entry(command.User, "clock.out", AuditActors.Shift(shift.Id), new { At = reading.Time.Time.Moment, Source = reading.Time.Time.Origin, shift.Duration }));
-        return steps.CommitAsync(request, steps.Answers.Shift(ClockCodes.Ok, shift, reading.Settings.TimeZoneId), null);
+        return steps.CommitAsync(request, steps.Answers.Shift(ClockCodes.Ok, shift, reading.Settings.TimeZoneId), ClockCodes.Recorded, null);
     }
 
     private Task<ClockOutcome> PastLimitAsync(ClockOutCommand command, Shift shift, IdempotencyRequest request, ClockReadingTaken reading, ShiftExceededLimit exceeded)
@@ -61,7 +66,7 @@ public sealed class ClockOutHandler(IClockingStore store, ClockSteps steps) : IC
         store.Record(
             command.Company,
             ClockSteps.Entry(command.User, "clock.out-refused", AuditActors.Shift(shift.Id), new { At = reading.Time.Time.Moment, Source = reading.Time.Time.Origin, exceeded.Elapsed, exceeded.Limit }));
-        return steps.CommitAsync(request, PastLimit(), null);
+        return steps.CommitAsync(request, PastLimit(), ClockCodes.ClockOutPastLimit, null);
     }
 
     private IdempotencyResponse NotClockedIn() =>
