@@ -1,4 +1,4 @@
-<!-- Approved by the owner in Claude Code plan mode on 2026-12-01. Copied unchanged except for redacted paths to another private repository. -->
+<!-- Approved by the owner in Claude Code plan mode on 2026-12-01. Copied unchanged except for redacted references to another private repository. -->
 
 # Phase 3 - Identity and access
 

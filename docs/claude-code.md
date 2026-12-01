@@ -37,9 +37,9 @@ flowchart LR
 3. **Decisions as prompts.** Open product questions went to the owner as multiple-choice prompts with a recommended option, for example the Phase 5 questions and the choice of CI-only verification.
 4. **Implementation.** Claude Code wrote the code, tests, EF Core migrations (generated, then extended with row-level security helpers), OpenAPI contract, CI workflow, threat model and docs.
 5. **Local verification.** `dotnet build -c Release` with warnings and analyzers as errors, then the unit suites, before every push. Until partway through Phase 5b the end-to-end suite also ran locally.
-6. **An independent review per pull request, from Phase 2 (PR #3) on.** A separate agent with a fresh context reviewed each change, read-only. It was briefed with the scope and the rules but not with Claude Code's own conclusions. Fixes went back to the same reviewer until it reported nothing above minor. A few findings were deferred on purpose or left as designed, for example the data protection key ring (Phase 9); the pull request says so each time.
-7. **CI and merge.** A pull request was merged (squash) only with CI green and, from #3 on, nothing above minor left from the review.
-8. **Memory.** `CLAUDE.md` and a project memory note were updated in each pull request, and the specification's decision log after each phase; Phase 5's comes after 5e. That let the work continue across automatic context compactions.
+6. **An independent review per pull request, from Phase 2 (PR #3) on.** A separate agent with a fresh context reviewed each change, read-only. It was briefed with the scope and the rules but not with Claude Code's own conclusions. From PR #10 on, fixes went back to the same reviewer until it reported nothing above minor; before that, fixes were checked by their tests and CI. A few findings were deferred on purpose or left as designed, for example the data protection key ring (Phase 9); the pull request says so each time.
+7. **CI and merge.** A pull request was merged (squash) only with CI green and, from #3 on, nothing above minor left open from the review, except findings deferred on purpose and stated in the pull request.
+8. **Memory.** `CLAUDE.md` was updated in each pull request, the project memory note as the work went on (the snapshot in `.claude/memory/` is from 2026-12-01), and the specification's decision log after each phase; Phase 5's comes after 5e. That let the work continue across automatic context compactions.
 
 ## Evidence by pull request
 
@@ -64,7 +64,7 @@ flowchart LR
 - **Security depth.** Row-level security with a least-privilege login, server-side sessions, MFA and passkeys, rate limits, an OpenAPI-driven cross-company guard, and a STRIDE threat model kept current per pull request.
 - **Research.** Live probes of four free time APIs before choosing D1, and checks of package versions and licences (MediatR's licence change ruled it out in D11).
 - **Finding its own mistakes before the owner did.** Before any merge, the independent reviews caught 27 findings rated blocker, high, medium or should-fix, plus Phase 2's seven ungraded issues and many minor ones (table above).
-- **Root-causing a flaky test.** It failed CI once in PR #9 and was re-run. When it failed again in PR #10, Claude Code traced it instead, and the fix closed a real production gap, where a query could run without the company set.
+- **Root-causing a flaky test.** It failed CI once in PR #9 and was re-run. When it failed again in PR #10, it was traced instead of re-run: the independent review found the cause after Claude Code's first fix missed (PR #11). The fix closed a real production gap, where a query could run without the company set.
 
 ## Where its output needed review, correction or a person
 

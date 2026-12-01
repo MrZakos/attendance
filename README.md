@@ -98,9 +98,9 @@ The system is **not ready for paying customers yet**. The core protections are b
 | Features | Password and authenticator resets (5c-3); CSV import (5c-4); manual shifts, corrections and manager views (5d); the missing clock-out sweep, idempotency cleanup, worker login and audit query (5e) | 5 |
 | Payroll hand-off | Month lock and reopen, CSV and XLSX export, retention purge, one-person data export | 6 |
 | User interface | React app in German and English, installable on phones | 7 |
-| Security headers | HSTS, a self-only Content Security Policy, `X-Content-Type-Options`, `frame-ancestors 'none'` (specification section 5) | 7 |
+| Security headers | HSTS, a self-only Content Security Policy, `X-Content-Type-Options`, `frame-ancestors 'none'` (specification section 5) | 7 (proposed; the specification sets no phase) |
 | Hardening | Load test of the shift-change peak (shared time readings), security review and penetration test, outage drills, alerts, restore drill, runbooks | 8 |
-| Supply chain | Dependency, licence and container scanning, CodeQL and an OWASP ZAP baseline in CI (gitleaks already runs) | 8 |
+| Supply chain | Dependency, licence and container scanning and an OWASP ZAP baseline in CI. gitleaks and Dependabot already run; CodeQL needs paid GitHub Advanced Security on a private repository | 8 (proposed; the specification sets no phase) |
 | Hosting | Azure Switzerland North: Container Apps, Azure SQL Database, Key Vault; staging and production; migrations as a job; trusted networks for forwarded headers; the production passkey domain and a non-default operator sign-in name; production monitoring | 9 |
 | Secrets and keys | Key Vault for the data protection key ring, then protected authenticator keys; TLS and a rotated password on the provided Redis (an owner action) | 9 |
 | Legal and launch | Signed data processing agreement; pilot and acceptance with the Zurich customer; how breaks of 30 min or more are recorded (D7) | 8, 9 |
@@ -109,7 +109,7 @@ The specification's go-live test cases (section 8):
 
 | Case | Status |
 | --- | --- |
-| The DST cases for 2026 and 2027 through the API | Spring forward, fall back and the repeated hour pass in CI with scripted provider times, and a provider answer inside the skipped hour is rejected. The manual entry in the skipped hour reaches the API with manual shifts in 5d; the domain tests cover it today |
+| The DST cases for 2026 and 2027 through the API | Spring forward, fall back and the repeated hour pass in CI with scripted provider times, and a provider answer inside the skipped hour is rejected. The manual entry in the skipped hour reaches the API with manual shifts in 5d; the domain tests cover it for 2026 |
 | The same idempotency key twice gives one shift; two keys in parallel give one 201 and one 409 | Passes in CI |
 | A slow primary provider falls back; both failing gives 503, nothing written, the attempt audited | Passes in CI |
 | A provider offset against the IANA rules, or more than 2 min off the server clock, is rejected | Passes; the alert comes in Phase 8 |

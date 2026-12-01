@@ -1,6 +1,6 @@
 # Work plans
 
-Before each phase, Claude Code wrote a plan in plan mode and the owner approved it before any code was written. These are those plans, word for word, recovered from the session because each approval reused one plan file. Paths to the owner's other private repository, whose patterns Phase 0 reused, are redacted.
+Before each phase, Claude Code wrote a plan in plan mode and the owner approved it before any code was written. These are those plans, recovered from the session because each approval reused one plan file, and copied word for word except for references to the owner's other private repository, whose patterns Phase 0 reused: those are redacted.
 
 | Plan | Approved |
 | --- | --- |

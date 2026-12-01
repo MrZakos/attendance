@@ -1,4 +1,4 @@
-<!-- Approved by the owner in Claude Code plan mode on 2026-11-30. Copied unchanged except for redacted paths to another private repository. -->
+<!-- Approved by the owner in Claude Code plan mode on 2026-11-30. Copied unchanged except for redacted references to another private repository. -->
 
 # Phase 0 - Foundation for the Employee Attendance System
 
@@ -12,7 +12,7 @@ Phase 0 builds the skeleton that every later phase plugs into, and adds no busin
 
 ## Concerns, named before any code
 
-1. **Aspire 17 needs the Aspire CLI to build the AppHost.** It takes the dashboard and DCP from the installed CLI bundle (ASPIRE013). Aspire CLI 17.0.0 is installed locally. CI installs `Aspire.Cli` at the AppHost's own `Aspire.Hosting.AppHost` version before building, the same way the owner's other backend does in the owner's existing Aspire backend (a private repository, path redacted).
+1. **Aspire 17 needs the Aspire CLI to build the AppHost.** It takes the dashboard and DCP from the installed CLI bundle (ASPIRE013). Aspire CLI 17.0.0 is installed locally. CI installs `Aspire.Cli` at the AppHost's own `Aspire.Hosting.AppHost` version before building, the same way the owner's existing Aspire backend does (a private repository, path redacted).
 2. **The local `dotnet new` Aspire templates are stale (13.1.2).** They would produce the deprecated `Aspire.AppHost.Sdk` format, whose ASPIRE012 warning fails a warnings-as-errors build. I write the projects by hand in the Aspire 17 format of the owner's existing Aspire backend (a private repository, path redacted): `Microsoft.NET.Sdk`, `Aspire.Hosting.AppHost` and `Aspire.Hosting.Dotnet`, with projects added by `AddDotnetProject`.
 3. **No comments in code** (your guideline). Boilerplate comments are left out, and intent goes into names.
 4. **The production Redis secret is not used yet.** Phase 0 uses only the local Redis container. In publish mode the AppHost reads `ConnectionStrings:redis` from a secret parameter, which is set at deployment in Phase 9. The connection string you pasted is never written to the repository.
