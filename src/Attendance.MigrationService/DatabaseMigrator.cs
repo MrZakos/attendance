@@ -33,6 +33,20 @@ internal sealed partial class DatabaseMigrator(
 
             await apiLogin.EnsureAsync(cancellationToken);
             await operators.EnsureAsync(cancellationToken);
+            await DemoAsync(cancellationToken);
+            return true;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            LogFailed(exception);
+            return false;
+        }
+    }
+
+    private async Task DemoAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
             if (demoOptions.Value.Enabled)
             {
                 await demo.EnsureAsync(cancellationToken);
@@ -41,13 +55,10 @@ internal sealed partial class DatabaseMigrator(
             {
                 await demo.RetireAsync(cancellationToken);
             }
-
-            return true;
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            LogFailed(exception);
-            return false;
+            LogDemoFailed(exception, demoOptions.Value.Enabled);
         }
     }
 
@@ -60,6 +71,9 @@ internal sealed partial class DatabaseMigrator(
 
     [LoggerMessage(Level = LogLevel.Information, Message = "{Context} is up to date; {Count} migrations applied")]
     private partial void LogMigrated(string context, int count);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "The demo accounts step failed and is retried on the next run (demo enabled: {Enabled})")]
+    private partial void LogDemoFailed(Exception exception, bool enabled);
 
     [LoggerMessage(Level = LogLevel.Critical, Message = "Database migration failed")]
     private partial void LogFailed(Exception exception);

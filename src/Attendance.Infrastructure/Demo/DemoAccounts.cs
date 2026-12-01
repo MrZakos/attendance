@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using System.Text.Json;
 using Attendance.Application.Accounts;
 using Attendance.Application.Audit;
@@ -288,16 +289,17 @@ public sealed partial class DemoAccounts(
 
     private async Task RepairAsync(DemoUser person, CancellationToken cancellationToken)
     {
+        var repaired = new List<string>();
         for (var attempt = 1; attempt <= MostAttempts; attempt++)
         {
-            if (await TryRepairAsync(person, cancellationToken) is not { } repair)
+            if (await TryRepairAsync(person, repaired, cancellationToken) is not { } user)
             {
                 continue;
             }
 
-            if (repair.Repaired.Count > 0)
+            if (repaired.Count > 0)
             {
-                await AuditRepairAsync(person, repair);
+                await AuditRepairAsync(person, new Repair(user, repaired));
             }
 
             return;
@@ -306,23 +308,22 @@ public sealed partial class DemoAccounts(
         throw new InvalidOperationException($"{person.SignInName} kept changing while it was repaired.");
     }
 
-    private async Task<Repair?> TryRepairAsync(DemoUser person, CancellationToken cancellationToken)
+    private async Task<UserId?> TryRepairAsync(DemoUser person, List<string> repaired, CancellationToken cancellationToken)
     {
         var isOperator = person == DemoCredentials.Operator;
         await using var scope = isOperator ? scopes.CreateAsyncScope() : CompanyScope();
         var account = new AccountRepair(person, isOperator, scope.ServiceProvider);
-        var repaired = new List<string>();
         var user = await account.FreshAsync();
         if (!user.IsActive)
         {
             await (isOperator ? SetOperatorActiveAsync(active: true, cancellationToken) : SetActiveAsync(account.Accounts, IdOf(user), active: true, cancellationToken));
-            repaired.Add("active");
+            Note(repaired, "active");
         }
 
         if (!Verifies(account.Users, user, person.Password))
         {
             await ReplacePasswordAsync(account, cancellationToken);
-            repaired.Add("password");
+            Note(repaired, "password");
         }
 
         user = await account.FreshAsync();
@@ -333,44 +334,81 @@ public sealed partial class DemoAccounts(
                 return null;
             }
 
-            repaired.Add("lockout");
+            Note(repaired, "lockout");
         }
 
-        return await RepairSecondFactorAsync(account, repaired, cancellationToken) ? new Repair(IdOf(user), repaired) : null;
+        return await RepairFactorsAsync(account, repaired, cancellationToken) ? IdOf(user) : null;
     }
 
-    private static async Task<bool> RepairSecondFactorAsync(AccountRepair account, List<string> repaired, CancellationToken cancellationToken)
+    private static async Task<bool> RepairFactorsAsync(AccountRepair account, List<string> repaired, CancellationToken cancellationToken)
     {
         var user = await account.FreshAsync();
+        var extras = await account.Db.UserPasskeys.CountAsync(passkey => passkey.UserId == user.Id, cancellationToken)
+            + await account.Db.UserTokens.Where(token => token.UserId == user.Id).CountAsync(RecoveryCodes, cancellationToken);
         if (account.Person.AuthenticatorKey is not { } key)
         {
-            if (user.TwoFactorEnabled)
+            if (user.TwoFactorEnabled || extras > 0)
             {
                 await account.Accounts.UnderCompanyLockAsync(
                     Company,
                     token => account.Accounts.ResetSecondFactorAsync(Company, IdOf(user), token),
                     cancellationToken);
-                repaired.Add("second-factor");
+                Note(repaired, "second-factor");
             }
 
             return true;
         }
 
-        if (user.TwoFactorEnabled && string.Equals(await account.Users.GetAuthenticatorKeyAsync(user), key, StringComparison.Ordinal))
+        var keyMatches = user.TwoFactorEnabled && string.Equals(await account.Users.GetAuthenticatorKeyAsync(user), key, StringComparison.Ordinal);
+        if (keyMatches && extras == 0)
         {
             return true;
         }
 
-        await account.KeyStore.SetAuthenticatorKeyAsync(user, key, cancellationToken);
-        user.TwoFactorEnabled = true;
+        if (extras > 0)
+        {
+            await RemoveExtraFactorsAsync(account, user.Id, cancellationToken);
+            user = await account.FreshAsync();
+            Note(repaired, "extra-factors");
+        }
+
+        if (!keyMatches)
+        {
+            await account.KeyStore.SetAuthenticatorKeyAsync(user, key, cancellationToken);
+            user.TwoFactorEnabled = true;
+            Note(repaired, "authenticator");
+        }
+
         if (!(await account.Users.UpdateSecurityStampAsync(user)).Succeeded)
         {
             return false;
         }
 
         await account.Db.AuthSessions.Where(session => session.UserId == user.Id).ExecuteDeleteAsync(cancellationToken);
-        repaired.Add("authenticator");
         return true;
+    }
+
+    private static Task<bool> RemoveExtraFactorsAsync(AccountRepair account, Guid user, CancellationToken cancellationToken)
+    {
+        async Task<bool> RemoveAsync(CancellationToken token)
+        {
+            await account.Db.UserPasskeys.Where(passkey => passkey.UserId == user).ExecuteDeleteAsync(token);
+            await account.Db.UserTokens.Where(candidate => candidate.UserId == user).Where(RecoveryCodes).ExecuteDeleteAsync(token);
+            return true;
+        }
+
+        return account.IsOperator ? RemoveAsync(cancellationToken) : account.Accounts.UnderCompanyLockAsync(Company, RemoveAsync, cancellationToken);
+    }
+
+    private static readonly Expression<Func<IdentityUserToken<Guid>, bool>> RecoveryCodes = token =>
+        token.LoginProvider == AttendanceUserStore.IdentityTokenProvider && token.Name == AttendanceUserStore.RecoveryCodesToken;
+
+    private static void Note(List<string> repaired, string what)
+    {
+        if (!repaired.Contains(what, StringComparer.Ordinal))
+        {
+            repaired.Add(what);
+        }
     }
 
     private static async Task ReplacePasswordAsync(AccountRepair account, CancellationToken cancellationToken)

@@ -1,8 +1,10 @@
 using System.Net;
 using System.Text.Json;
+using Attendance.Domain.Employees;
 using Attendance.Infrastructure;
 using Attendance.Infrastructure.Accounts;
 using Attendance.Infrastructure.Demo;
+using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Attendance.EndToEnd.Tests;
@@ -10,6 +12,7 @@ namespace Attendance.EndToEnd.Tests;
 public sealed class DemoAccountTests(AppHostFixture fixture)
 {
     private const string Actor = "system:demo-accounts";
+    private const string DemoNames = "(N'demo@platform', N'admin@demo', N'manager@demo', N'employee@demo')";
     private readonly Dictionary<string, long> _usedSteps = new(StringComparer.Ordinal);
 
     [Fact]
@@ -20,39 +23,38 @@ public sealed class DemoAccountTests(AppHostFixture fixture)
         await using var services = DemoServices();
         var demo = services.GetRequiredService<DemoAccounts>();
 
-        var resetCode = await BreakAsVisitorsWouldAsync(cancellationToken);
-        await demo.EnsureAsync(cancellationToken);
-
-        var signedIn = await SignInAllAsync(cancellationToken);
-        using (var attempt = fixture.NewBrowser())
+        var (resetCode, passkey) = await BreakAsVisitorsWouldAsync(cancellationToken);
+        using (passkey)
         {
-            (await CodeAsync(
-                attempt.PostAsync("/auth/activate", new { signInName = DemoCredentials.Manager.SignInName, code = resetCode, password = DemoCredentials.Manager.Password }, cancellationToken),
-                HttpStatusCode.BadRequest)).ShouldBe("activation-code-invalid");
-        }
+            await demo.EnsureAsync(cancellationToken);
 
-        var before = await SnapshotAsync(cancellationToken);
-        await demo.EnsureAsync(cancellationToken);
-        (await SnapshotAsync(cancellationToken)).ShouldBe(before);
-        await ShouldAnswerAsync(signedIn[1], HttpStatusCode.OK, cancellationToken);
+            var signedIn = await SignInAllAsync(cancellationToken);
+            await TheDemoIsBackAsync(resetCode, passkey, cancellationToken);
 
-        await demo.RetireAsync(cancellationToken);
-        foreach (var person in DemoCredentials.All)
-        {
-            using var refused = fixture.NewBrowser();
-            (await CodeAsync(refused.PostAsync("/auth/sign-in", new { signInName = person.SignInName, password = person.Password }, cancellationToken), HttpStatusCode.Forbidden))
-                .ShouldBe("account-inactive", person.SignInName);
-        }
+            var before = await SnapshotAsync(cancellationToken);
+            await demo.EnsureAsync(cancellationToken);
+            (await SnapshotAsync(cancellationToken)).ShouldBe(before);
+            await ShouldAnswerAsync(signedIn[1], HttpStatusCode.OK, cancellationToken);
 
-        await ShouldAnswerAsync(signedIn[1], HttpStatusCode.Unauthorized, cancellationToken);
-        await demo.EnsureAsync(cancellationToken);
-        foreach (var browser in signedIn.Concat(await SignInAllAsync(cancellationToken)))
-        {
-            browser.Dispose();
+            await demo.RetireAsync(cancellationToken);
+            foreach (var person in DemoCredentials.All)
+            {
+                using var refused = fixture.NewBrowser();
+                (await CodeAsync(refused.PostAsync("/auth/sign-in", new { signInName = person.SignInName, password = person.Password }, cancellationToken), HttpStatusCode.Forbidden))
+                    .ShouldBe("account-inactive", person.SignInName);
+            }
+
+            (await CountAsync($"SELECT COUNT(*) FROM [AuthSessions] s JOIN [AspNetUsers] u ON u.[Id] = s.[UserId] WHERE u.[UserName] IN {DemoNames};", cancellationToken)).ShouldBe(0);
+            await ShouldAnswerAsync(signedIn[1], HttpStatusCode.Unauthorized, cancellationToken);
+            await demo.EnsureAsync(cancellationToken);
+            foreach (var browser in signedIn.Concat(await SignInAllAsync(cancellationToken)))
+            {
+                browser.Dispose();
+            }
         }
     }
 
-    private async Task<string> BreakAsVisitorsWouldAsync(CancellationToken cancellationToken)
+    private async Task<(string ResetCode, SoftwarePasskey Passkey)> BreakAsVisitorsWouldAsync(CancellationToken cancellationToken)
     {
         var signedIn = await SignInAllAsync(cancellationToken);
         var (platform, admin, employee) = (signedIn[0], signedIn[1], signedIn[3]);
@@ -77,6 +79,9 @@ public sealed class DemoAccountTests(AppHostFixture fixture)
                 ifMatch: settings.Headers.ETag!.Tag));
         }
 
+        var passkey = new SoftwarePasskey();
+        await platform.AddPasskeyAsync(passkey, cancellationToken);
+        await AnsweredAsync(platform.PostAsync("/auth/mfa/recovery-codes", null, cancellationToken));
         using (var suspended = await platform.PostAsync($"/api/v1/platform/tenants/{DemoCredentials.CompanyId.Value}/suspend", null, cancellationToken))
         {
             suspended.StatusCode.ShouldBe(HttpStatusCode.NoContent, await suspended.Content.ReadAsStringAsync(cancellationToken));
@@ -92,12 +97,55 @@ public sealed class DemoAccountTests(AppHostFixture fixture)
             wrong.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
         }
 
+        (await CodeAsync(
+            stranger.PostAsync("/auth/sign-in", new { signInName = DemoCredentials.Admin.SignInName, password = DemoCredentials.Admin.Password }, cancellationToken),
+            HttpStatusCode.Unauthorized)).ShouldBe("invalid-credentials");
         foreach (var browser in signedIn)
         {
             browser.Dispose();
         }
 
-        return resetCode;
+        return (resetCode, passkey);
+    }
+
+    private async Task TheDemoIsBackAsync(string resetCode, SoftwarePasskey passkey, CancellationToken cancellationToken)
+    {
+        using (var attempt = fixture.NewBrowser())
+        {
+            (await CodeAsync(
+                attempt.PostAsync("/auth/activate", new { signInName = DemoCredentials.Manager.SignInName, code = resetCode, password = DemoCredentials.Manager.Password }, cancellationToken),
+                HttpStatusCode.BadRequest)).ShouldBe("activation-code-invalid");
+        }
+
+        using (var visitor = fixture.NewBrowser())
+        {
+            (await CodeAsync(visitor.PasskeySignInResponseAsync(passkey, cancellationToken), HttpStatusCode.Unauthorized)).ShouldBe("invalid-credentials");
+        }
+
+        (await CountAsync(
+            """
+            SELECT (SELECT COUNT(*) FROM [AspNetUserPasskeys] p JOIN [AspNetUsers] u ON u.[Id] = p.[UserId] WHERE u.[UserName] = N'demo@platform')
+                 + (SELECT COUNT(*) FROM [AspNetUserTokens] t JOIN [AspNetUsers] u ON u.[Id] = t.[UserId] WHERE u.[UserName] = N'demo@platform' AND t.[Name] = N'RecoveryCodes');
+            """,
+            cancellationToken)).ShouldBe(0);
+        foreach (var person in new[] { DemoCredentials.Manager, DemoCredentials.Employee })
+        {
+            (await fixture.TeamOfAsync(person.SignInName, cancellationToken)).ShouldBe(DemoCredentials.TeamId.Value, person.SignInName);
+            var status = await fixture.QueryAsync(
+                "SELECT e.[Status] FROM [Employees] e JOIN [AspNetUsers] u ON u.[Id] = e.[UserId] WHERE u.[UserName] = @name;",
+                cancellationToken,
+                new SqlParameter("@name", person.SignInName));
+            ((byte)status.ShouldHaveSingleItem()[0]).ShouldBe((byte)EmployeeStatus.Active, person.SignInName);
+        }
+
+        (await fixture.IsManagerAsync(DemoCredentials.Manager.SignInName, cancellationToken)).ShouldBeTrue();
+        (await fixture.IsManagerAsync(DemoCredentials.Employee.SignInName, cancellationToken)).ShouldBeFalse();
+        (await CountAsync(
+            $"""
+            SELECT COUNT(*) FROM [TeamManagers] m JOIN [Employees] e ON e.[Id] = m.[EmployeeId] JOIN [AspNetUsers] u ON u.[Id] = e.[UserId]
+            WHERE m.[TeamId] = '{DemoCredentials.TeamId.Value}' AND u.[UserName] = N'manager@demo';
+            """,
+            cancellationToken)).ShouldBe(1);
     }
 
     private async Task<BrowserClient[]> SignInAllAsync(CancellationToken cancellationToken)
@@ -144,15 +192,34 @@ public sealed class DemoAccountTests(AppHostFixture fixture)
 
     private async Task<string> SnapshotAsync(CancellationToken cancellationToken)
     {
-        var audits = await fixture.QueryAsync(
-            "SELECT (SELECT COUNT(*) FROM [AuditEvents] WHERE [Actor] = @actor) + (SELECT COUNT(*) FROM [PlatformAuditEvents] WHERE [Actor] = @actor);",
-            cancellationToken,
-            new Microsoft.Data.SqlClient.SqlParameter("@actor", Actor));
-        var stamps = await fixture.QueryAsync(
-            "SELECT [UserName], [SecurityStamp] FROM [AspNetUsers] WHERE [UserName] IN (N'demo@platform', N'admin@demo', N'manager@demo', N'employee@demo') ORDER BY [UserName];",
+        var audits = await CountAsync(
+            $"SELECT (SELECT COUNT(*) FROM [AuditEvents] WHERE [Actor] = N'{Actor}') + (SELECT COUNT(*) FROM [PlatformAuditEvents] WHERE [Actor] = N'{Actor}');",
             cancellationToken);
-        return $"{audits[0][0]}|{string.Join(";", stamps.Select(row => $"{row[0]}={row[1]}"))}";
+        var accounts = await fixture.QueryAsync(
+            $"SELECT [UserName], [SecurityStamp], [ConcurrencyStamp] FROM [AspNetUsers] WHERE [UserName] IN {DemoNames} ORDER BY [UserName];",
+            cancellationToken);
+        var roles = await fixture.QueryAsync(
+            $"""
+            SELECT u.[UserName], r.[Name] FROM [AspNetUserRoles] m JOIN [AspNetUsers] u ON u.[Id] = m.[UserId] JOIN [AspNetRoles] r ON r.[Id] = m.[RoleId]
+            WHERE u.[UserName] IN {DemoNames} ORDER BY u.[UserName], r.[Name];
+            """,
+            cancellationToken);
+        var versions = await fixture.QueryAsync(
+            $"""
+            SELECT [RowVersion] FROM [Tenants] WHERE [Id] = '{DemoCredentials.CompanyId.Value}'
+            UNION ALL SELECT [RowVersion] FROM [Teams] WHERE [Id] = '{DemoCredentials.TeamId.Value}';
+            """,
+            cancellationToken);
+        return string.Join(
+            "|",
+            audits,
+            string.Join(";", accounts.Select(row => string.Join(",", row))),
+            string.Join(";", roles.Select(row => string.Join(",", row))),
+            string.Join(";", versions.Select(row => Convert.ToHexString((byte[])row[0]))));
     }
+
+    private async Task<int> CountAsync(string sql, CancellationToken cancellationToken) =>
+        (int)(await fixture.QueryAsync(sql, cancellationToken)).ShouldHaveSingleItem()[0];
 
     private ServiceProvider DemoServices()
     {
