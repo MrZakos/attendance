@@ -22,12 +22,7 @@ internal static class SecurityMigrations
             """);
 
         var predicates = tables
-            .SelectMany(table => new[]
-            {
-                $"ADD FILTER PREDICATE {Predicate}([{TenantTables.TenantIdColumn}]) ON [dbo].[{table}]",
-                $"ADD BLOCK PREDICATE {Predicate}([{TenantTables.TenantIdColumn}]) ON [dbo].[{table}] AFTER INSERT",
-                $"ADD BLOCK PREDICATE {Predicate}([{TenantTables.TenantIdColumn}]) ON [dbo].[{table}] AFTER UPDATE",
-            })
+            .SelectMany(AddedPredicates)
             .Prepend($"ADD FILTER PREDICATE {Predicate}([Id]) ON [dbo].[{TenantTables.CompaniesTable}]");
         migrationBuilder.Sql($"""
             CREATE SECURITY POLICY {Policy}
@@ -43,6 +38,18 @@ internal static class SecurityMigrations
         migrationBuilder.Sql($"DROP SCHEMA [{Schema}];");
     }
 
+    public static void AddToTenantIsolation(this MigrationBuilder migrationBuilder, params string[] tables) =>
+        migrationBuilder.Sql($"""
+            ALTER SECURITY POLICY {Policy}
+            {string.Join("," + Environment.NewLine, tables.SelectMany(AddedPredicates))};
+            """);
+
+    public static void RemoveFromTenantIsolation(this MigrationBuilder migrationBuilder, params string[] tables) =>
+        migrationBuilder.Sql($"""
+            ALTER SECURITY POLICY {Policy}
+            {string.Join("," + Environment.NewLine, tables.SelectMany(DroppedPredicates))};
+            """);
+
     public static void AddCompanyRowBlockPredicates(this MigrationBuilder migrationBuilder) =>
         migrationBuilder.Sql($"""
             ALTER SECURITY POLICY {Policy}
@@ -56,6 +63,20 @@ internal static class SecurityMigrations
             DROP BLOCK PREDICATE ON [dbo].[{TenantTables.CompaniesTable}] AFTER INSERT,
             DROP BLOCK PREDICATE ON [dbo].[{TenantTables.CompaniesTable}] AFTER UPDATE;
             """);
+
+    private static string[] AddedPredicates(string table) =>
+    [
+        $"ADD FILTER PREDICATE {Predicate}([{TenantTables.TenantIdColumn}]) ON [dbo].[{table}]",
+        $"ADD BLOCK PREDICATE {Predicate}([{TenantTables.TenantIdColumn}]) ON [dbo].[{table}] AFTER INSERT",
+        $"ADD BLOCK PREDICATE {Predicate}([{TenantTables.TenantIdColumn}]) ON [dbo].[{table}] AFTER UPDATE",
+    ];
+
+    private static string[] DroppedPredicates(string table) =>
+    [
+        $"DROP FILTER PREDICATE ON [dbo].[{table}]",
+        $"DROP BLOCK PREDICATE ON [dbo].[{table}] AFTER INSERT",
+        $"DROP BLOCK PREDICATE ON [dbo].[{table}] AFTER UPDATE",
+    ];
 
     public static void RevokeFromAppRole(this MigrationBuilder migrationBuilder, string table, string permissions) =>
         migrationBuilder.Sql($"REVOKE {permissions} ON [dbo].[{table}] FROM [{DatabasePrincipals.AppRole}];");

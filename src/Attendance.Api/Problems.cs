@@ -17,6 +17,14 @@ public static class Problems
 
     public static IResult AccountInactive() => Of(StatusCodes.Status403Forbidden, "account-inactive", "This account is deactivated.");
 
+    public static IResult PreconditionRequired() =>
+        Of(StatusCodes.Status428PreconditionRequired, "precondition-required", "Send the ETag you read in If-Match.");
+
+    public static IResult StaleVersion() =>
+        Of(StatusCodes.Status412PreconditionFailed, "stale-version", "It changed since you read it; read it again.");
+
+    public static IResult NotFound(string title) => Of(StatusCodes.Status404NotFound, "not-found", title);
+
     public static IResult CompanySuspended() => Of(StatusCodes.Status403Forbidden, "company-suspended", "This company is suspended.");
 
     public static IResult MfaRequired() => Of(StatusCodes.Status403Forbidden, "mfa-required", "Two-step sign-in is needed first.");

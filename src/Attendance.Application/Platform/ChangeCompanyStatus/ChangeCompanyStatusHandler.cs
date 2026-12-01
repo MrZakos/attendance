@@ -37,7 +37,7 @@ public sealed class ChangeCompanyStatusHandler(ICompanyRegistry companies, IAudi
             return new CompanyNotFound();
         }
 
-        await audit.WritePlatformAsync(entry, cancellationToken);
+        await audit.WritePlatformAsync(entry, CancellationToken.None);
         return new CompanyStatusChanged(command.Status);
     }
 }

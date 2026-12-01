@@ -10,31 +10,31 @@ public sealed partial class AuthAudit(IAuditLog audit, TimeProvider clock, ILogg
 {
     private const string NoCompanyCode = "none";
 
-    public Task RecordAsync(SignInStep step, string attempt, string? typedSignInName, CancellationToken cancellationToken) => step switch
+    public Task RecordAsync(SignInStep step, string attempt, string? typedSignInName) => step switch
     {
-        SignedIn { SecondFactorPending: true } signedIn => RecordAsync(signedIn.User, "auth.signed-in-to-enrol", cancellationToken),
-        SignedIn signedIn => RecordAsync(signedIn.User, "auth.signed-in", cancellationToken),
-        CredentialsRejected { User: { } user } => RecordFailureAsync(user, "auth.sign-in-failed", cancellationToken),
+        SignedIn { SecondFactorPending: true } signedIn => RecordAsync(signedIn.User, "auth.signed-in-to-enrol"),
+        SignedIn signedIn => RecordAsync(signedIn.User, "auth.signed-in"),
+        CredentialsRejected { User: { } user } => RecordFailureAsync(user, "auth.sign-in-failed"),
         CredentialsRejected => UnknownAccount(attempt, typedSignInName),
-        AccountInactive inactive => RecordAsync(inactive.User, "auth.sign-in-refused", cancellationToken),
-        CompanySuspended suspended => RecordAsync(suspended.User, "auth.sign-in-refused", cancellationToken),
+        AccountInactive inactive => RecordAsync(inactive.User, "auth.sign-in-refused"),
+        CompanySuspended suspended => RecordAsync(suspended.User, "auth.sign-in-refused"),
         AuthenticatorCodeNeeded or PasskeyNeeded => Task.CompletedTask,
     };
 
-    public Task RecordActivationFailureAsync(AttendanceUser? user, string? typedSignInName, CancellationToken cancellationToken) =>
-        user is null ? UnknownAccount("activation", typedSignInName) : RecordFailureAsync(user, "auth.activation-failed", cancellationToken);
+    public Task RecordActivationFailureAsync(AttendanceUser? user, string? typedSignInName) =>
+        user is null ? UnknownAccount("activation", typedSignInName) : RecordFailureAsync(user, "auth.activation-failed");
 
-    public Task RecordAsync(AttendanceUser user, string action, CancellationToken cancellationToken)
+    public Task RecordAsync(AttendanceUser user, string action)
     {
         ArgumentNullException.ThrowIfNull(user);
 
-        return WriteAsync(user, action, new { SignInName = user.UserName }, cancellationToken);
+        return WriteAsync(user, action, new { SignInName = user.UserName });
     }
 
-    private Task RecordFailureAsync(AttendanceUser user, string action, CancellationToken cancellationToken) =>
-        WriteAsync(user, action, new { SignInName = user.UserName, LockedOut = user.LockoutEnd > clock.GetUtcNow() }, cancellationToken);
+    private Task RecordFailureAsync(AttendanceUser user, string action) =>
+        WriteAsync(user, action, new { SignInName = user.UserName, LockedOut = user.LockoutEnd > clock.GetUtcNow() });
 
-    private Task WriteAsync(AttendanceUser user, string action, object data, CancellationToken cancellationToken)
+    private Task WriteAsync(AttendanceUser user, string action, object data)
     {
         var account = new UserId(user.Id);
         var entry = new AuditEntry(
@@ -43,8 +43,8 @@ public sealed partial class AuthAudit(IAuditLog audit, TimeProvider clock, ILogg
             AuditActors.Account(account),
             JsonSerializer.Serialize(data));
         return user.TenantId is { } company
-            ? audit.WriteAsync(new TenantId(company), entry, cancellationToken)
-            : audit.WritePlatformAsync(entry, cancellationToken);
+            ? audit.WriteAsync(new TenantId(company), entry, CancellationToken.None)
+            : audit.WritePlatformAsync(entry, CancellationToken.None);
     }
 
     private Task UnknownAccount(string attempt, string? typedSignInName)

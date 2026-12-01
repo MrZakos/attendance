@@ -4,6 +4,7 @@ using Attendance.Application.Audit;
 using Attendance.Application.Companies;
 using Attendance.Application.Identity;
 using Attendance.Application.Messaging;
+using Attendance.Application.Teams;
 using Attendance.Domain.Accounts;
 using Attendance.Domain.Employees;
 using Attendance.Domain.Identity;
@@ -15,7 +16,8 @@ public sealed class AddEmployeeHandler(
     IAccountDirectory accounts,
     IEmployeeRoster roster,
     IAuditLog audit,
-    IIdGenerator ids)
+    IIdGenerator ids,
+    ITeamDirectory teams)
     : ICommandHandler<AddEmployeeCommand, AddEmployeeResult>
 {
     public const int LongestPersonnelNumber = 50;
@@ -52,6 +54,11 @@ public sealed class AddEmployeeHandler(
             return new EmployeeRejected("localName");
         }
 
+        if (command.TeamId is { } team && (team == Guid.Empty || !await teams.ExistsAsync(command.Company, new TeamId(team), cancellationToken)))
+        {
+            return new EmployeeTeamMissing();
+        }
+
         var request = new EmployeeRequest(command, personnelNumber, displayName, signInName);
         var existing = await accounts.FindAsync(signInName, cancellationToken);
         if (await roster.FindByPersonnelNumberAsync(command.Company, personnelNumber, cancellationToken) is { } holder)
@@ -78,6 +85,7 @@ public sealed class AddEmployeeHandler(
         }
 
         var employee = new Employee(new EmployeeId(ids.NewId()), company, account.User, request.PersonnelNumber);
+        employee.AssignTo(request.Command.TeamId is { } team ? new TeamId(team) : null);
         var saved = await roster.AddAsync(employee, Entry(request, employee.Id, "employee.added", account.Renewed), cancellationToken);
         if (saved is not EmployeeSaved)
         {
@@ -96,7 +104,15 @@ public sealed class AddEmployeeHandler(
             return new EmployeePersonnelNumberTaken();
         }
 
-        await audit.WriteAsync(request.Command.Company, Entry(request, holder.Employee, "employee.code-reissued", renewed: true), cancellationToken);
+        var entry = Entry(request, holder.Employee, "employee.code-reissued", renewed: true);
+        if (request.Command.TeamId is { } team && holder.Team != new TeamId(team))
+        {
+            await roster.MoveToTeamAsync(request.Command.Company, holder.Employee, new TeamId(team), entry, CancellationToken.None);
+        }
+        else
+        {
+            await audit.WriteAsync(request.Command.Company, entry, CancellationToken.None);
+        }
         return new EmployeeAdded(holder.Employee, request.PersonnelNumber, request.DisplayName, request.SignInName.ToString(), issued.ActivationCode);
     }
 
@@ -109,6 +125,7 @@ public sealed class AddEmployeeHandler(
             request.PersonnelNumber,
             SignInName = request.SignInName.ToString(),
             request.DisplayName,
+            request.Command.TeamId,
             Renewed = renewed,
         }));
 

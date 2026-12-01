@@ -10,7 +10,6 @@ using Attendance.Application.Clocking.GetStatus;
 using Attendance.Application.Clocking.GetTimesheet;
 using Attendance.Application.Messaging;
 using Attendance.Application.Tenancy;
-using Attendance.Domain.Identity;
 
 namespace Attendance.Api.Clocking;
 
@@ -53,7 +52,7 @@ public static class ClockingEndpoints
         ClockMetrics metrics,
         CancellationToken cancellationToken) =>
         IdempotencyKeyHeader.TryRead(request, out var key)
-            ? Write(await handler.HandleAsync(new ClockInCommand(Company(tenants), SessionFacts.User(principal), key), cancellationToken), response)
+            ? Write(await handler.HandleAsync(new ClockInCommand(tenants.RequiredCompany(), SessionFacts.User(principal), key), cancellationToken), response)
             : MissingKey(metrics, ClockInHandler.Action);
 
     private static async Task<IResult> ClockOutAsync(
@@ -65,7 +64,7 @@ public static class ClockingEndpoints
         ClockMetrics metrics,
         CancellationToken cancellationToken) =>
         IdempotencyKeyHeader.TryRead(request, out var key)
-            ? Write(await handler.HandleAsync(new ClockOutCommand(Company(tenants), SessionFacts.User(principal), key), cancellationToken), response)
+            ? Write(await handler.HandleAsync(new ClockOutCommand(tenants.RequiredCompany(), SessionFacts.User(principal), key), cancellationToken), response)
             : MissingKey(metrics, ClockOutHandler.Action);
 
     private static async Task<IResult> StatusAsync(
@@ -73,7 +72,7 @@ public static class ClockingEndpoints
         ITenantContext tenants,
         IQueryHandler<GetStatusQuery, StatusResult> handler,
         CancellationToken cancellationToken) =>
-        await handler.HandleAsync(new GetStatusQuery(Company(tenants), SessionFacts.User(principal)), cancellationToken) switch
+        await handler.HandleAsync(new GetStatusQuery(tenants.RequiredCompany(), SessionFacts.User(principal)), cancellationToken) switch
         {
             StatusView view => TypedResults.Ok(ClockViews.Status(view)),
             StatusNotAnEmployee => NotAnEmployee(),
@@ -86,7 +85,7 @@ public static class ClockingEndpoints
         ITenantContext tenants,
         IQueryHandler<GetTimesheetQuery, TimesheetResult> handler,
         CancellationToken cancellationToken) =>
-        await handler.HandleAsync(new GetTimesheetQuery(Company(tenants), SessionFacts.User(principal), from, to), cancellationToken) switch
+        await handler.HandleAsync(new GetTimesheetQuery(tenants.RequiredCompany(), SessionFacts.User(principal), from, to), cancellationToken) switch
         {
             TimesheetView view => TypedResults.Ok(ClockViews.Timesheet(view)),
             TimesheetRangeRejected rejected => Problems.InvalidField(rejected.Field, $"The range must run forwards and cover at most {GetTimesheetHandler.LongestRangeDays} days."),
@@ -121,7 +120,4 @@ public static class ClockingEndpoints
 
     private static IResult NotAnEmployee() =>
         Problems.Of(StatusCodes.Status403Forbidden, ClockCodes.NotAnEmployee, "This account has no employee record.");
-
-    private static TenantId Company(ITenantContext tenants) =>
-        tenants.TenantId ?? throw new InvalidOperationException("The request has no company.");
 }

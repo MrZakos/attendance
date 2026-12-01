@@ -13,6 +13,8 @@ public static class AuditActors
 
     public static string Shift(ShiftId shift) => string.Create(CultureInfo.InvariantCulture, $"Shift/{shift.Value:N}");
 
+    public static string Team(TeamId team) => string.Create(CultureInfo.InvariantCulture, $"Team/{team.Value:N}");
+
     public static string Employee(EmployeeId employee) => string.Create(CultureInfo.InvariantCulture, $"Employee/{employee.Value:N}");
 
     public static string Account(UserId user) => string.Create(CultureInfo.InvariantCulture, $"Account/{user.Value:N}");

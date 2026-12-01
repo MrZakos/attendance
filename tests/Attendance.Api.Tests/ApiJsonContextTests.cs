@@ -4,7 +4,7 @@ namespace Attendance.Api.Tests;
 
 public sealed class ApiJsonContextTests
 {
-    private static readonly string[] SourceGeneratedAreas = ["Attendance.Api.Employees", "Attendance.Api.Clocking", "Attendance.Api.Platform", "Attendance.Api.Company"];
+    private static readonly string[] SourceGeneratedAreas = ["Attendance.Api.Employees", "Attendance.Api.Clocking", "Attendance.Api.Platform", "Attendance.Api.Company", "Attendance.Api.Teams"];
 
     [Fact]
     public void EveryRequestAndResponseOfTheBusinessEndpointsIsSourceGenerated()

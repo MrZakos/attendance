@@ -48,7 +48,7 @@ public sealed class CreateCompanyHandler(ICompanyRegistry companies, IAuditLog a
             return new CompanyCodeTaken();
         }
 
-        await audit.WritePlatformAsync(entry, cancellationToken);
+        await audit.WritePlatformAsync(entry, CancellationToken.None);
         return new CompanyCreated(company.Id);
     }
 }

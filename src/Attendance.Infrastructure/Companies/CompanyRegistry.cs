@@ -45,7 +45,7 @@ internal sealed class CompanyRegistry(TenantDbContextFactory contexts, IIdGenera
         var found = await context.Tenants.AsNoTracking()
             .Select(tenant => new { Tenant = tenant, Version = EF.Property<byte[]>(tenant, RowVersion) })
             .SingleOrDefaultAsync(cancellationToken);
-        return found is null ? null : new CompanyRecord(found.Tenant, Convert.ToBase64String(found.Version));
+        return found is null ? null : new CompanyRecord(found.Tenant, RowVersions.Encode(found.Version));
     }
 
     public async Task<CompanyChangeResult> ChangeAsync(
@@ -64,14 +64,9 @@ internal sealed class CompanyRegistry(TenantDbContextFactory contexts, IIdGenera
         }
 
         var version = context.Entry(tenant).Property<byte[]>(RowVersion);
-        if (expectedVersion is not null)
+        if (expectedVersion is not null && !RowVersions.Matches(version.CurrentValue, expectedVersion))
         {
-            if (!TryDecode(expectedVersion, out var expected))
-            {
-                return new CompanyChangeStale();
-            }
-
-            version.OriginalValue = expected;
+            return new CompanyChangeStale();
         }
 
         context.AuditEvents.Add(AuditRecords.Company(company, change(tenant), ids, clock));
@@ -86,18 +81,6 @@ internal sealed class CompanyRegistry(TenantDbContextFactory contexts, IIdGenera
 
         await cache.RemoveAsync(CachedClockSettings.Key(company), CancellationToken.None);
 
-        return new CompanyChangeSaved(new CompanyRecord(tenant, Convert.ToBase64String(version.CurrentValue)));
-    }
-
-    private static bool TryDecode(string version, out byte[] bytes)
-    {
-        bytes = new byte[version.Length];
-        if (Convert.TryFromBase64String(version, bytes, out var written))
-        {
-            bytes = bytes[..written];
-            return true;
-        }
-
-        return false;
+        return new CompanyChangeSaved(new CompanyRecord(tenant, RowVersions.Encode(version.CurrentValue)));
     }
 }

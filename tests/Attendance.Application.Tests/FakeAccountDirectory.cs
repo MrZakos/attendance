@@ -19,6 +19,26 @@ internal sealed class FakeAccountDirectory : IAccountDirectory
 
     public List<AuditEntry> PlatformAudit { get; } = [];
 
+    public int LockedRuns { get; private set; }
+
+    public int RoleSyncs { get; private set; }
+
+    public HashSet<UserId> Managers { get; } = [];
+
+    public async Task<T> UnderCompanyLockAsync<T>(TenantId company, Func<CancellationToken, Task<T>> work, CancellationToken cancellationToken)
+    {
+        LockedRuns++;
+        return await work(cancellationToken);
+    }
+
+    public Task SyncManagerRolesAsync(TenantId company, IReadOnlyCollection<UserId> managers, CancellationToken cancellationToken)
+    {
+        RoleSyncs++;
+        Managers.Clear();
+        Managers.UnionWith(managers);
+        return Task.CompletedTask;
+    }
+
     public Task<CreateAccountResult> CreateAsync(NewAccount account, CancellationToken cancellationToken)
     {
         var name = account.SignInName.ToString();

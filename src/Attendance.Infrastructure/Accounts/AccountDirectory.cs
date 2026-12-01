@@ -89,6 +89,51 @@ internal sealed class AccountDirectory(
         return outcome;
     }
 
+    public async Task<T> UnderCompanyLockAsync<T>(TenantId company, Func<CancellationToken, Task<T>> work, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(work);
+
+        var outcome = default(T)!;
+        await db.InTransactionAsync(async token =>
+        {
+            await AccountLocks.TakeCompanyLockAsync(db, company, token);
+            outcome = await work(token);
+            return true;
+        }, cancellationToken);
+        return outcome;
+    }
+
+    public async Task SyncManagerRolesAsync(TenantId company, IReadOnlyCollection<UserId> managers, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(managers);
+
+        if (db.Database.CurrentTransaction is null)
+        {
+            throw new InvalidOperationException("Manager roles change only under the company lock.");
+        }
+
+        var role = AccountRoles.Ids[AccountRoles.Manager];
+        var wanted = managers.Select(manager => manager.Value).Distinct().ToList();
+        var members = await db.Users.Where(user => user.TenantId == company.Value && wanted.Contains(user.Id)).CountAsync(cancellationToken);
+        if (members != wanted.Count)
+        {
+            throw new InvalidOperationException("A manager's account belongs to another company.");
+        }
+
+        var holders = await (from membership in db.UserRoles
+                             join user in db.Users on membership.UserId equals user.Id
+                             where membership.RoleId == role && user.TenantId == company.Value
+                             select membership.UserId).ToListAsync(cancellationToken);
+        var removed = holders.Where(holder => !wanted.Contains(holder)).ToList();
+        if (removed.Count > 0)
+        {
+            await db.UserRoles.Where(membership => membership.RoleId == role && removed.Contains(membership.UserId)).ExecuteDeleteAsync(cancellationToken);
+        }
+
+        db.UserRoles.AddRange(wanted.Except(holders).Select(user => new IdentityUserRole<Guid> { UserId = user, RoleId = role }));
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
     private async Task<bool> IsPendingEmployeeAsync(AttendanceUser account, TenantId company) =>
         account.TenantId == company.Value
         && account.PasswordHash is null
