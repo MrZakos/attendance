@@ -12,7 +12,7 @@ Phase 0 builds the skeleton that every later phase plugs into, and adds no busin
 
 ## Concerns, named before any code
 
-1. **Aspire 17 needs the Aspire CLI to build the AppHost.** It takes the dashboard and DCP from the installed CLI bundle (ASPIRE013). Aspire CLI 17.0.0 is installed locally. CI installs `Aspire.Cli` at the AppHost's own `Aspire.Hosting.AppHost` version before building, the same way your backend does in the owner's existing Aspire backend (a private repository, path redacted).
+1. **Aspire 17 needs the Aspire CLI to build the AppHost.** It takes the dashboard and DCP from the installed CLI bundle (ASPIRE013). Aspire CLI 17.0.0 is installed locally. CI installs `Aspire.Cli` at the AppHost's own `Aspire.Hosting.AppHost` version before building, the same way the owner's other backend does in the owner's existing Aspire backend (a private repository, path redacted).
 2. **The local `dotnet new` Aspire templates are stale (13.1.2).** They would produce the deprecated `Aspire.AppHost.Sdk` format, whose ASPIRE012 warning fails a warnings-as-errors build. I write the projects by hand in the Aspire 17 format of the owner's existing Aspire backend (a private repository, path redacted): `Microsoft.NET.Sdk`, `Aspire.Hosting.AppHost` and `Aspire.Hosting.Dotnet`, with projects added by `AddDotnetProject`.
 3. **No comments in code** (your guideline). Boilerplate comments are left out, and intent goes into names.
 4. **The production Redis secret is not used yet.** Phase 0 uses only the local Redis container. In publish mode the AppHost reads `ConnectionStrings:redis` from a secret parameter, which is set at deployment in Phase 9. The connection string you pasted is never written to the repository.
@@ -43,7 +43,7 @@ Three things arrive with their own phases: the MigrationService (P2), the Domain
    - `gh repo create MrZakos/attendance --private --source . --remote origin`.
    - First commit on `main`: `.gitattributes` (`* text=auto eol=lf`), `.gitignore` (.NET and Node), and `README.md`. Push `main`, then branch to `phase-0-foundation`.
 2. **Build configuration**
-   - `global.json`: SDK 11.0.100, `rollForward: latestFeature`, the same pin as your backend.
+   - `global.json`: SDK 11.0.100, `rollForward: latestFeature`, the same pin as the owner's other backend.
    - `Directory.Build.props`: `net11.0`, nullable and implicit usings on, warnings as errors, `AnalysisLevel latest-recommended`, code style enforced in build, `InvariantGlobalization`, and Meziantou.Analyzer 3.0.343. Runtime async stays off until the Phase 8 load test, as the spec says.
    - `Directory.Packages.props`: central package versions, holding only what Phase 0 uses.
    - `.editorconfig`: file-scoped namespaces and naming rules.
@@ -82,7 +82,7 @@ Three things arrive with their own phases: the MigrationService (P2), the Domain
     - `README.md`: what the system is, links to the spec and summary, prerequisites (.NET SDK 11.0.100, Aspire CLI 17.0.0, Docker, and Node 24 through `nvm use 24.14.0` from Phase 7), and how to run and test.
     - `CLAUDE.md`: no code comments; secrets only in user secrets or deployment secrets; the spec doc is the source of truth; plan first; one pull request per phase; verify before claiming.
     - `docs/threat-model.md`: a STRIDE table covering clocking, corrections, exports, operator access, the time sources and Redis, with the mitigations the spec defines.
-11. **Ship:** commit with the message from a file, push, and `gh pr create`. When CI is green, squash-merge and delete the branch, following your 2026-11-26 rule to merge verified pull requests yourself. Then report.
+11. **Ship:** commit with the message from a file, push, and `gh pr create`. When CI is green, squash-merge and delete the branch, following the owner's rule to merge verified pull requests yourself. Then report.
 
 ## Verification
 

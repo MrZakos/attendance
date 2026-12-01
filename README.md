@@ -41,14 +41,14 @@ Not deployed yet. These links are filled in after the first deployment (Phase 9)
 3. **What starts**: the dashboard shows `sql`, `redis`, `migrations`, `api`, `gateway`, `worker`, `prometheus` and `grafana`.
    - `migrations` applies the schema and prepares the API's own database login, then finishes. The API starts after it, and the gateway after the API.
    - Browsers and clients use the gateway, http://localhost:5080; the API itself is internal.
-   - The API's health endpoint is `/health` and includes the database.
+   - The API's health check, which includes the database, is at http://localhost:5180/health; the gateway's own `/health` on port 5080 checks only the gateway.
    - The Scalar page at http://localhost:5080/scalar lists the endpoints, and the published contract is [`docs/openapi/v1.json`](docs/openapi/v1.json).
 4. **Secrets**: the AppHost generates the SQL passwords, the operator's activation code (`operator-activation-code`) and Grafana's admin password (`grafana-admin-password`) as parameters. The dashboard shows them. Aspire keeps them in `%USERPROFILE%\.aspire\secrets\<UserSecretsId>\Development.json`, not in `dotnet user-secrets`.
 5. **Sign in as the first operator**: `migrations` creates it.
    1. Activate `operator@platform` with `POST /auth/activate` and the `operator-activation-code`.
    2. Sign in with `POST /auth/sign-in`, then enrol an authenticator app through `/auth/mfa/authenticator`, or a passkey through `/auth/passkeys`.
 
-   Every POST needs the token from `GET /auth/antiforgery` in the `X-XSRF-TOKEN` header.
+   Every POST, PUT, PATCH and DELETE needs the token from `GET /auth/antiforgery` in the `X-XSRF-TOKEN` header, with the cookies kept between calls. The token belongs to the signed-in user, so fetch it again after signing in. An authenticator app can be enrolled with plain HTTP calls; a passkey needs a WebAuthn client, such as a browser.
 6. **Stop** with Ctrl+C.
 
 ### Using the API
@@ -72,7 +72,7 @@ Prometheus and Grafana start with the app. Open Grafana from its link on the das
 
 ## Production readiness
 
-The system is **not ready for paying customers yet**. What protects customer data is built and tested; the rest is planned in Phases 5-9 of the specification.
+The system is **not ready for paying customers yet**. The core protections are built and tested: company isolation, accounts with MFA, server-side sessions and rate limits. Further security work, hosting and the remaining features are listed below and planned in Phases 5-9 of the specification.
 
 ### Implemented in the code, and tested
 
@@ -88,7 +88,7 @@ The system is **not ready for paying customers yet**. What protects customer dat
   - about 450 tests, 134 of them end to end against real SQL Server and Redis;
   - a secret scan.
 
-  The live time-source contract tests run nightly.
+  The live time-source contract tests are a separate workflow, scheduled nightly and runnable on demand.
 - **Security documentation:** a [STRIDE threat model](docs/threat-model.md) and a [decision record](DECISIONS.md).
 
 ### Outstanding
@@ -98,7 +98,9 @@ The system is **not ready for paying customers yet**. What protects customer dat
 | Features | Password and authenticator resets (5c-3); CSV import (5c-4); manual shifts, corrections and manager views (5d); the missing clock-out sweep, idempotency cleanup, worker login and audit query (5e) | 5 |
 | Payroll hand-off | Month lock and reopen, CSV and XLSX export, retention purge, one-person data export | 6 |
 | User interface | React app in German and English, installable on phones | 7 |
+| Security headers | HSTS, a self-only Content Security Policy, `X-Content-Type-Options`, `frame-ancestors 'none'` (specification section 5) | 7 |
 | Hardening | Load test of the shift-change peak (shared time readings), security review and penetration test, outage drills, alerts, restore drill, runbooks | 8 |
+| Supply chain | Dependency, licence and container scanning, CodeQL and an OWASP ZAP baseline in CI (gitleaks already runs) | 8 |
 | Hosting | Azure Switzerland North: Container Apps, Azure SQL Database, Key Vault; staging and production; migrations as a job; trusted networks for forwarded headers; the production passkey domain and a non-default operator sign-in name; production monitoring | 9 |
 | Secrets and keys | Key Vault for the data protection key ring, then protected authenticator keys; TLS and a rotated password on the provided Redis (an owner action) | 9 |
 | Legal and launch | Signed data processing agreement; pilot and acceptance with the Zurich customer; how breaks of 30 min or more are recorded (D7) | 8, 9 |
@@ -107,7 +109,7 @@ The specification's go-live test cases (section 8):
 
 | Case | Status |
 | --- | --- |
-| The four DST cases for 2026 and 2027 through the API | Passes in CI |
+| The DST cases for 2026 and 2027 through the API | Spring forward, fall back and the repeated hour pass in CI with scripted provider times, and a provider answer inside the skipped hour is rejected. The manual entry in the skipped hour reaches the API with manual shifts in 5d; the domain tests cover it today |
 | The same idempotency key twice gives one shift; two keys in parallel give one 201 and one 409 | Passes in CI |
 | A slow primary provider falls back; both failing gives 503, nothing written, the attempt audited | Passes in CI |
 | A provider offset against the IANA rules, or more than 2 min off the server clock, is rejected | Passes; the alert comes in Phase 8 |
@@ -137,8 +139,8 @@ dotnet test -c Release
   - the SQL Server id order and the company carried by a pooled context;
   - TOTP against the RFC 6238 vectors, activation-code and recovery-code formats, and the password rules.
   - The live contract tests run only with `ATTENDANCE_LIVE_TESTS=1`.
-- `tests/Attendance.Api.Tests`: the production cookie settings, the MFA rules, problem codes, the JSON context, the Idempotency-Key header and the forwarded headers from the gateway.
-- `tests/Attendance.Gateway.Tests`: the gateway on a real Kestrel against a stub API: the per-address allowance, requests in flight, body size, its own health, and the client address it forwards; plus the address grouping shared with the API.
+- `tests/Attendance.Api.Tests`: the production cookie settings, the MFA and passkey rules, problem codes, the JSON context and the Idempotency-Key header.
+- `tests/Attendance.Gateway.Tests`: the gateway on a real Kestrel against a stub API: the per-address allowance, requests in flight, body size, its own health, and the client address it forwards; plus the address grouping and the trusted forwarded headers shared with the API.
 - `tests/Attendance.Architecture.Tests`: the layer rules (Domain, then Application, then Infrastructure; no layer depends on a host).
 - `tests/Attendance.EndToEnd.Tests` needs Docker. It starts the whole AppHost once through Aspire.Hosting.Testing, with real SQL Server and Redis containers, and checks:
   - company isolation: the query filter and row-level security;

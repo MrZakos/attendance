@@ -11,7 +11,7 @@ Claude Code wrote this system, from the specification to the code, tests, migrat
 | Work plans, one per phase, each approved by the owner before any code | [`.claude/plans/`](../.claude/plans/) |
 | Decisions, alternatives, edge cases, exclusions and limitations | [`DECISIONS.md`](../DECISIONS.md) |
 | Specification (living document, written with Claude) | [Specification and Implementation Plan](https://claude.ai/artifact/2Bn8VRswC8dcU11gqaxbWB) |
-| Every change | Pull requests [#1](https://github.com/MrZakos/attendance/pull/1) to the latest, each with a description of what changed, what was checked and what the review found |
+| Every change | Pull requests [#1](https://github.com/MrZakos/attendance/pull/1) to the latest, each with a description of what changed and what was checked, and from #3 on what the independent review found |
 
 Commits made by Claude Code carry `Co-Authored-By: Claude Opus 5.5` and a `Claude-Session` link.
 
@@ -29,17 +29,17 @@ flowchart LR
     ci -->|failures| code
     review -->|clean| merge["Squash merge"]
     ci -->|green| merge
-    merge --> memory["CLAUDE.md, spec,<br/>memory updated"]
+    merge --> memory["CLAUDE.md and<br/>memory updated"]
 ```
 
 1. **Specification first.** Claude Code drafted the specification as a Claude Doc. It researched the time providers (live probes on 2026-11-30), checked package versions, and put the twelve decisions D1-D12 to the owner as prompts, each with a recommended default and alternatives. The owner changed two of them: D1, dropping Azure Maps for time.foo, and D7, no break tracking.
 2. **Plan mode for every phase.** Before writing code, Claude Code wrote a plan and the owner approved it. The plan named the files, the tests and the risks. Six plans cover Phases 0-5.
-3. **Decisions as prompts.** Open product questions went to the owner as multiple-choice prompts with a recommended option, for example the four Phase 5 questions and the choice of CI-only verification.
+3. **Decisions as prompts.** Open product questions went to the owner as multiple-choice prompts with a recommended option, for example the Phase 5 questions and the choice of CI-only verification.
 4. **Implementation.** Claude Code wrote the code, tests, EF Core migrations (generated, then extended with row-level security helpers), OpenAPI contract, CI workflow, threat model and docs.
-5. **Local verification.** `dotnet build -c Release` with warnings and analyzers as errors, then the unit suites, before every push. Until Phase 5 the end-to-end suite also ran locally.
-6. **An independent review per pull request.** A separate agent with a fresh context reviewed each change, read-only. It was briefed with the scope and the rules but not with Claude Code's own conclusions. Findings were fixed and sent back to the same reviewer until it reported none.
-7. **CI and merge.** A pull request was merged (squash) only with CI green and the review clean.
-8. **Memory.** `CLAUDE.md`, the specification's decision log and a project memory note were updated after each pull request. That let the work continue across automatic context compactions.
+5. **Local verification.** `dotnet build -c Release` with warnings and analyzers as errors, then the unit suites, before every push. Until partway through Phase 5b the end-to-end suite also ran locally.
+6. **An independent review per pull request, from Phase 2 (PR #3) on.** A separate agent with a fresh context reviewed each change, read-only. It was briefed with the scope and the rules but not with Claude Code's own conclusions. Fixes went back to the same reviewer until it reported nothing above minor. A few findings were deferred on purpose or left as designed, for example the data protection key ring (Phase 9); the pull request says so each time.
+7. **CI and merge.** A pull request was merged (squash) only with CI green and, from #3 on, nothing above minor left from the review.
+8. **Memory.** `CLAUDE.md` and a project memory note were updated in each pull request, and the specification's decision log after each phase; Phase 5's comes after 5e. That let the work continue across automatic context compactions.
 
 ## Evidence by pull request
 
@@ -52,7 +52,7 @@ flowchart LR
 | [#5](https://github.com/MrZakos/attendance/pull/5) | 3b Passkeys | **4 medium, 3 low**: replayable captured sign-in, a thief's sessions surviving a passkey removal, no size limits, origin checked only against a header |
 | [#6](https://github.com/MrZakos/attendance/pull/6) | 4a Employees | **1 medium, 4 low**: a second add revoking the code the first had just returned; a suspended company's admin could still add employees |
 | [#7](https://github.com/MrZakos/attendance/pull/7) | 4b Clocking API | **1 should-fix**: clock-out read the latest shift instead of the open one; 3 minor |
-| [#8](https://github.com/MrZakos/attendance/pull/8) | 5a Gateway | **1 blocker** (paths under `/health/` skipped the rate limits) and 3 should-fix. The end-to-end suite also caught a rule that broke JSON clients (66 failures) |
+| [#8](https://github.com/MrZakos/attendance/pull/8) | 5a Gateway | **1 blocker** (paths under `/health/` skipped the rate limits) and 3 should-fix: Aspire's publish-mode forwarded-headers switch, one address holding every slot, chunked bodies |
 | [#9](https://github.com/MrZakos/attendance/pull/9) | 5b Metrics | **2 should-fix**: a histogram sum read as a counter; some clock answers uncounted |
 | [#10](https://github.com/MrZakos/attendance/pull/10) | 5c-1 Teams and managers | **3 should-fix over four rounds**, all in the cross-database role update: a stale Manager role after a partial failure, a dirty change tracker on retry, a false 412 after a retried commit |
 | [#11](https://github.com/MrZakos/attendance/pull/11) | CI flake fix | **Blocker in Claude Code's first fix:** the reviewer's probe showed the `Source` check could never match the real exception. It also traced the real cause, a connection left open without the company set |
@@ -60,11 +60,11 @@ flowchart LR
 
 ## Where Claude Code added value
 
-- **Speed with a quality bar.** Phases 0-4 and five Phase 5 pull requests, in about two days. Each has full tests, about 450 automated tests in all, 134 of them end to end against real SQL Server and Redis containers.
+- **Speed with a quality bar.** Phases 0-4 and five Phase 5 pull requests in about 22.5 hours of elapsed time, from the first commit on 2026-11-30 to PR #12 on 2026-12-01. Each has full tests, about 450 automated tests in all, 134 of them end to end against real SQL Server and Redis containers.
 - **Security depth.** Row-level security with a least-privilege login, server-side sessions, MFA and passkeys, rate limits, an OpenAPI-driven cross-company guard, and a STRIDE threat model kept current per pull request.
 - **Research.** Live probes of four free time APIs before choosing D1, and checks of package versions and licences (MediatR's licence change ruled it out in D11).
-- **Finding its own mistakes before the owner did.** The independent reviews caught about 35 findings rated blocker, high, medium or should-fix before any merge, plus many minor ones (table above; Phase 2's seven issues were not graded and are counted in).
-- **Root-causing a flaky test** rather than re-running it: the fix closed a real production gap, where a query could run without the company set.
+- **Finding its own mistakes before the owner did.** Before any merge, the independent reviews caught 27 findings rated blocker, high, medium or should-fix, plus Phase 2's seven ungraded issues and many minor ones (table above).
+- **Root-causing a flaky test.** It failed CI once in PR #9 and was re-run. When it failed again in PR #10, Claude Code traced it instead, and the fix closed a real production gap, where a query could run without the company set.
 
 ## Where its output needed review, correction or a person
 
@@ -77,14 +77,14 @@ flowchart LR
 **Decided or done by a person (the owner).**
 - Every product decision (D1-D12 and the later ones in `DECISIONS.md`), including the two changes to Claude Code's recommendations: D1 and D7.
 - Plan approval before every phase.
-- Secrets: the production Redis connection string stays in secrets only. Enabling TLS on Redis and rotating its password is an owner action, still open.
-- The environment: when a local `aspire run` exhausted the machine's memory in Phase 5b, Claude Code stopped it, and the owner chose to run heavy tests in CI.
+- Secrets: the production Redis connection string is kept out of the repository and every document, and goes into the deployment secrets in Phase 9. Enabling TLS on Redis and rotating its password is an owner action, still open.
+- The environment: when the machine ran critically low on memory during a local `aspire run` in Phase 5b, Claude Code stopped it, and the owner chose to run heavy tests in CI.
 
 **Limits to keep in mind.**
-- The Phase 5 end-to-end suite has run in CI only; the full local walkthrough is planned after Phase 5e.
-- The reviews are another Claude Code agent, not a human security review. The specification keeps a penetration test and a human security review in Phase 8.
+- Since partway through Phase 5b, the end-to-end suite has run in CI only; the full local walkthrough is planned after Phase 5e.
+- The reviews are another Claude Code agent, not an external review. The specification keeps a security review and a penetration test in Phase 8.
 
 ## What is not included, and why
 
-- **Session transcripts.** They contain the production Redis connection string, pasted in chat once, and other private data. The plans, pull request descriptions, commit trailers, the memory snapshot and this page are the evidence instead.
+- **Session transcripts.** They contain secrets and other private data. The plans, pull request descriptions, commit trailers, the memory snapshot and this page are the evidence instead.
 - **Paths to the owner's other private repositories,** which the Phase 0 plan reused patterns from. They are redacted in the copied plans.

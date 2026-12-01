@@ -12,7 +12,7 @@ Dates are absolute. "Owner" is the product owner who answered every decision pro
 
 ## 1. Product and architecture decisions (D1-D12, 2026-11-30)
 
-Each decision was put to the owner as a prompt with a recommended default. Eleven defaults were accepted; D1 and D7 changed.
+Each decision was put to the owner as a prompt with a recommended default. When they were answered on 2026-11-30, eleven defaults were accepted and D7 changed. Later that day D1's fallback changed from Azure Maps to time.foo.
 
 | # | Decision | Chosen | Alternatives weighed | Why |
 | --- | --- | --- | --- | --- |
@@ -48,7 +48,7 @@ Each decision was put to the owner as a prompt with a recommended default. Eleve
 | 2026-12-01 | Admins can reactivate employees | Reactivation restores access, not manager links |
 | 2026-12-01 | A password reset (a new activation code) ends all of the person's sessions at once | Phase 5c-3 |
 | 2026-12-01 | Add a YARP gateway with rate limits, and Prometheus and Grafana with a few core metrics | Gateway in Phase 5a, metrics in 5b; Prometheus and Grafana run locally only, production monitoring is decided in Phase 9 |
-| 2026-12-01 | Heavy test runs in CI, one local walkthrough after Phase 5e | The developer machine ran out of memory during a local `aspire run` |
+| 2026-12-01 | Heavy test runs in CI, one local walkthrough after Phase 5e | The developer machine ran critically low on memory during a local `aspire run` |
 | 2026-12-01 | The README becomes a welcome page with Mermaid architecture diagrams as the last step of Phase 5 | Diagrams change in the same pull request as the code |
 
 ## 3. Technical decisions made while building
@@ -62,7 +62,7 @@ Each decision was put to the owner as a prompt with a recommended default. Eleve
 | Sessions | Server-side sessions (`SqlTicketStore`, table `AuthSessions`); the cookie holds only a key | Self-contained cookie tickets | Sign-out, deactivation and factor changes end sessions at once |
 | MFA | The default authorization policy, not a check per endpoint | Attribute per endpoint | A forgotten attribute cannot open an endpoint |
 | Clocking idempotency | `Idempotency-Key` per clock action; the answer commits with the writes (`StageCompletion`) and replays byte for byte; the same key on the other action gets 422 | Unique constraints only | Retries over flaky mobile networks give exactly one shift and the same answer |
-| Concurrency on edits | `ETag` from row versions and `If-Match` on every change (428 without, 412 stale). A change that already took effect answers 200 even with an old version (RFC 9110 allows it), so retries are safe. Employee edits check the team against the employee row and the name against the account stamp | Last writer wins | Two admins cannot silently overwrite each other, and a retry after a lost answer does not get a false 412 |
+| Concurrency on edits | `ETag` from row versions, and `If-Match` on every edit of company settings, teams and employees (428 without, 412 when stale). Two edits that span both databases, a team's managers and an employee's name and team, answer 200 with an old version when the requested state is already in place (RFC 9110 allows it). An employee edit checks the team against the employee row and the name against the account stamp. Deactivation and reactivation are actions that can be repeated and take no `If-Match` | Last writer wins | Two admins cannot silently overwrite each other, and a retry after a lost answer across the two databases does not get a false 412 |
 | Cross-database writes | Account changes in one company run under the SQL application lock `company-accounts:{id}`. Writes are ordered so that a partial failure is visible and repeating the request finishes it. The Manager role is recomputed for the whole company from the team links on every managers request | A distributed transaction | The two contexts cannot share a transaction. Idempotent, self-repairing steps are simpler and observable |
 | Retry strategy | `AttendanceExecutionStrategy`: EF's transient errors, plus severity 20 and above, plus SqlClient's lost-connection `InvalidOperationException`s matched by message. `OnRetry` drops a leftover transaction and closes the connection | EF's default list | Linux reports a closed connection as severity 20, and a killed pooled connection can surface as an `InvalidOperationException`. Builds ship English resources only, so the message match does not depend on the server's language |
 | Front door | A YARP gateway project (the only published endpoint); the API is internal | The Aspire YARP container | Rate-limiter policies need code. The gateway limits per client address, requests in flight, body size and time; the API keeps the per-user, per-company and sign-in limits, because only it can read the session |
@@ -72,7 +72,7 @@ Each decision was put to the owner as a prompt with a recommended default. Eleve
 | API contract | `docs/openapi/v1.json` is the published contract; `OpenApiTests` fails on drift | A generated document only | The Phase 7 client is generated from a reviewed file |
 | Cross-company 404 | Another company's id answers 404 like a missing one, wherever it sits. `CrossCompanyTests` reads the contract and fails when a uuid has no cross-company attempt; each attempt first succeeds with the company's own ids | Tests written per endpoint by hand | A new endpoint cannot ship without isolation coverage |
 | Ids | Strongly typed ids with EF value converters and default type mappings | Raw `Guid`s | An employee id cannot be passed where a team id is expected |
-| Time handling | NodaTime for work dates and DST; clock times stored as `datetimeoffset(7)` with the provider's offset; durations as whole seconds, truncated | `DateTime` with local time | The repeated autumn hour and the skipped spring hour stay unambiguous |
+| Time handling | NodaTime for work dates and DST; clock times stored as `datetimeoffset(7)` with the provider's offset; durations stored as 100 ns ticks (end minus start) and reported as whole seconds, truncated | `DateTime` with local time | The repeated autumn hour and the skipped spring hour stay unambiguous |
 | Audit | Company audit events commit with their change. Audits written after a commit that cannot share its transaction use no cancellation token | Writing audits on a best-effort basis | A disconnecting client cannot skip an audit |
 | Code style | No comments; analyzers (Meziantou and .NET) as errors; warnings as errors | Comments and warnings | Names carry the intent, and quality gates are enforced by the build |
 
@@ -86,7 +86,7 @@ Each decision was put to the owner as a prompt with a recommended default. Eleve
 | Double submit or parallel clock-ins | Idempotency key with replay; a unique index allows one open shift per employee | End-to-end retries and parallel keys |
 | Forgotten clock-out | Flagged at the next clock-in or when a clock-out comes past the limit; never closed with an invented time; the sweep job comes in Phase 5e | End-to-end missing clock-out limit |
 | Another company's ids in a path, query or body | 404, indistinguishable from a missing id | `CrossCompanyTests` over every id in the contract |
-| A client forging `X-Forwarded-For` | Forwarded headers accepted only from configured networks | Gateway and API tests |
+| A client forging `X-Forwarded-For` | Forwarded headers accepted only from configured networks | Gateway tests (`TrustedForwardingTests`, `GatewayTests`) |
 | An office behind one address at shift change | Per-address token bucket of 600, refilling 10 a second, configurable; tuned by the Phase 8 load test | Gateway tests |
 | A partial failure across the two databases (manager roles, employee edits, deactivation) | Each step is idempotent; repeating the request finishes it; roles are recomputed company-wide; the employee answer shows `accountActive` | Unit tests; end-to-end managers and deactivation |
 | A killed or failed-over pooled connection | The connection is closed and the work retried on a fresh one with the company set again | `KilledPooledSessionComesBackWithTheSameCompany`; strategy and interceptor unit tests |
@@ -123,12 +123,12 @@ Each decision was put to the owner as a prompt with a recommended default. Eleve
 | The data protection key ring is in the same database, so a database copy is enough to forge sessions | Phase 9: Key Vault wraps the key ring, then authenticator keys are stored protected |
 | Rate limits and the 60 s settings cache count per API replica | N replicas allow N times the limits; the Phase 8 load test tunes them |
 | time.foo allows 120 calls a minute per address, so the shift-change peak of 200 clock actions a second needs shared readings | Phase 8 |
-| Role, MFA and deactivation changes reach an open session within 1 minute (security-stamp interval); deletions of sessions take effect at once | By design; documented in the threat model |
+| Role and MFA changes and a company suspension reach an open session within 1 minute (the security-stamp interval). A deactivation deletes sessions at once; only a sign-in racing it lasts until that check | By design; documented in the threat model |
 | A clock-in racing a deactivation can open a shift after it | Flagged by the Phase 5e sweep |
 | A post-commit audit can still be lost if the process crashes right after the commit | Accepted; documented |
 | An employee's version changes on some sign-ins (failed attempts, TOTP steps), which can cause an occasional 412 for an admin editing at that moment | Accepted; the admin re-reads |
 | SqlClient lost-connection errors are matched by their English text | Builds ship English resources only; to recheck on SqlClient upgrades |
 | Prometheus and Grafana are local only; Azure Monitor and alerts are not set up | Phases 8 and 9 |
-| Phase 5 end-to-end tests run in CI only; the full local `aspire run` walkthrough is pending | After Phase 5e, when the machine has memory free |
+| Since partway through Phase 5b, end-to-end tests run in CI only; the full local `aspire run` walkthrough is pending | After Phase 5e, when the machine has memory free |
 | Breaks of 30 min or more are not recorded (D7) | The customer documents them another way (open with the owner) |
 | No user interface yet (API only) | Phase 7 |
