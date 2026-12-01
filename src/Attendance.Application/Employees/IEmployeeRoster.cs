@@ -12,5 +12,17 @@ public interface IEmployeeRoster
 
     Task<EmployeeSaveResult> AddAsync(Employee employee, AuditEntry audit, CancellationToken cancellationToken);
 
-    Task MoveToTeamAsync(TenantId company, EmployeeId employee, TeamId team, AuditEntry audit, CancellationToken cancellationToken);
+    Task ChangeTeamAsync(TenantId company, EmployeeId employee, TeamId? team, AuditEntry audit, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<EmployeeRecord>> ListAsync(TenantId company, EmployeeListFilter filter, CancellationToken cancellationToken);
+
+    Task<EmployeeRecord?> FindAsync(TenantId company, EmployeeId employee, CancellationToken cancellationToken);
+
+    Task DeactivateAsync(
+        TenantId company,
+        EmployeeId employee,
+        Func<EmployeeDeactivation, IReadOnlyList<AuditEntry>> describe,
+        CancellationToken cancellationToken);
+
+    Task ReactivateAsync(TenantId company, EmployeeId employee, AuditEntry audit, CancellationToken cancellationToken);
 }

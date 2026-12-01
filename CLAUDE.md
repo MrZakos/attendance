@@ -92,7 +92,7 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
   - at most 10 per person; `/auth` request bodies are capped at 64 KB, and credential JSON at 16 KB;
   - adding one follows the enrolment rule;
   - removing one needs a fresh two-step sign-in, and is refused for the last factor of someone who needs MFA.
-- An audit written after its change has committed uses no cancellation token (`AuthAudit`, the platform handlers, the code reissue), so a committed change is always audited, even when the client has gone.
+- An audit written after its change has committed uses no cancellation token (`AuthAudit`, the platform handlers, the code reissue), so a client that goes away cannot skip it; only a crash or a failed insert right after the commit can.
 - Enrolling or removing a second factor rotates the security stamp and ends all of the person's sessions. The device that made the change gets a new session with its original sign-in time.
 - Anonymous `/auth` POSTs are limited per IPv4 address or IPv6 /64: `Auth:SignInAttemptsPerMinute`, 60 by default.
 - Operator bootstrap:
@@ -113,8 +113,26 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
 
   A retry finishes a half-done add. The endpoint takes no Idempotency-Key, so no plaintext code is ever stored; the answer is `no-store`, as is every answer that carries an activation code.
 - Every business endpoint declares its answers (`Produces`, `ProducesProblem`), so the document can generate the Phase 7 client; the `/auth` answers are not declared yet.
-- Versioned resources (company settings, teams) answer with an `ETag` holding their row version, and a change needs it in `If-Match`: 428 `precondition-required` without it (`*` counts as missing), 412 `stale-version` when it is old, also for a change that would change nothing; the one exception is a team's managers change that has already succeeded (below). `EntityTags` reads and writes the header for every such endpoint.
+- Versioned resources (company settings, teams, employees) answer with an `ETag` holding their version, and a change needs it in `If-Match`: 428 `precondition-required` without it (`*` counts as missing), 412 `stale-version` when it is old, also for a change that would change nothing. The exceptions are a team's managers change that already matches, and an employee edit, which checks each half on its own (below). `EntityTags` reads and writes the header for every such endpoint.
 - An id of another company answers 404 `not-found`, like a missing one, wherever it sits: path, query or body. `CrossCompanyTests` reads `docs/openapi/v1.json` and fails when a uuid in the contract (a parameter, or a property of the JSON body or its items) has no cross-company attempt. Each attempt is first made with the company's own ids and must succeed, so a wrong path cannot pass as a 404. Only the operator's platform paths and the client-chosen `Idempotency-Key` are exempt.
+
+## Employees
+
+- `/api/v1/employees`, for company admins:
+  - `GET` lists in pages by personnel number: `after` is the previous page's `next`, `limit` runs from 1 to 200 (default 50), and `teamId` and `status` filter;
+  - `GET /{id}`;
+  - `PUT /{id}` sets the display name and the team (null means no team);
+  - `POST /{id}/deactivate` and `POST /{id}/reactivate`.
+
+  PUT rather than PATCH: both fields are always sent, so "no team" needs no rule for absent against null.
+- An employee's version is `{employee row version}.{account concurrency stamp}` (`EmployeeVersion`), so a change on either side changes it. A sign-in that updates the account row (a failed attempt, a TOTP step) changes it too.
+- An edit checks each half against its own part: a team change against the employee part, a rename against the account part. A half that already matches is done, so a retry after a partial failure completes instead of answering 412. The team change commits with its `employee.team-changed` audit. The rename is audited (`employee.renamed`) after the account commits, so the audit never records a rename that did not happen; a crash or a failed audit insert right after that commit, or a retry after a lost commit acknowledgement, can leave a rename unaudited. `teamId` is required (`JsonRequired`), so leaving the team out cannot drop it; a missing display name gets the field's own 400.
+- Deactivation runs under the company lock and can be repeated safely.
+  1. The attendance side commits first: the employee becomes inactive, an open shift is flagged `MissingClockOut` whatever its length, and the person's manager links are removed (their teams' versions bump). All of it is audited (`employee.deactivated`, plus `shift.flagged` per shift).
+  2. The account then becomes inactive and its sessions are deleted at once. A sign-in racing it keeps its session only until the next security-stamp check (1 minute), which refuses an inactive account.
+  3. The company's Manager roles are synced.
+
+  Answers carry `accountActive` beside `status`, so a deactivation that stopped half way shows, and repeating it finishes. Adding a pending employee again while a deactivation lands between its two locked steps can answer 201 with a code the inactive account cannot use. Reactivation restores the employee and the account, not the manager links. A clock-in racing a deactivation can still open a shift afterwards; the Phase 5e sweep flags it.
 
 ## Teams and managers
 

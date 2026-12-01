@@ -1,8 +1,16 @@
 using System.Security.Claims;
 using Attendance.Api.Auth;
+using Attendance.Application.Employees;
 using Attendance.Application.Employees.AddEmployee;
+using Attendance.Application.Employees.DeactivateEmployee;
+using Attendance.Application.Employees.EditEmployee;
+using Attendance.Application.Employees.GetEmployee;
+using Attendance.Application.Employees.ListEmployees;
+using Attendance.Application.Employees.ReactivateEmployee;
 using Attendance.Application.Messaging;
 using Attendance.Application.Tenancy;
+using Attendance.Domain.Employees;
+using Attendance.Domain.Identity;
 
 namespace Attendance.Api.Employees;
 
@@ -19,8 +27,124 @@ public static class EmployeeEndpoints
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);
+        employees.MapGet("/", ListAsync)
+            .Produces<EmployeePageResponse>()
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status404NotFound);
+        employees.MapGet("/{id:guid}", GetAsync).Produces<EmployeeResponse>().ProducesProblem(StatusCodes.Status404NotFound);
+        employees.MapPut("/{id:guid}", EditAsync)
+            .Produces<EmployeeResponse>()
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status412PreconditionFailed)
+            .ProducesProblem(StatusCodes.Status428PreconditionRequired);
+        employees.MapPost("/{id:guid}/deactivate", DeactivateAsync).Produces<EmployeeResponse>().ProducesProblem(StatusCodes.Status404NotFound);
+        employees.MapPost("/{id:guid}/reactivate", ReactivateAsync).Produces<EmployeeResponse>().ProducesProblem(StatusCodes.Status404NotFound);
         return api;
     }
+
+    private static async Task<IResult> ListAsync(
+        Guid? teamId,
+        EmployeeStatus? status,
+        string? after,
+        int? limit,
+        ITenantContext tenants,
+        IQueryHandler<ListEmployeesQuery, ListEmployeesResult> handler,
+        CancellationToken cancellationToken) =>
+        await handler.HandleAsync(new ListEmployeesQuery(tenants.RequiredCompany(), teamId, status, after, limit), cancellationToken) switch
+        {
+            EmployeesListed listed => TypedResults.Ok(new EmployeePageResponse([.. listed.Page.Items.Select(Response)], listed.Page.Next)),
+            EmployeeListRejected rejected => Problems.InvalidField(rejected.Field, "This value is missing or not allowed."),
+            EmployeeListTeamMissing => Problems.NotFound("No such team."),
+        };
+
+    private static async Task<IResult> GetAsync(
+        Guid id,
+        ITenantContext tenants,
+        IQueryHandler<GetEmployeeQuery, EmployeeView?> handler,
+        HttpResponse response,
+        CancellationToken cancellationToken) =>
+        Answer(
+            await handler.HandleAsync(new GetEmployeeQuery(tenants.RequiredCompany(), new EmployeeId(id)), cancellationToken) is { } employee
+                ? new EmployeeAnswered(employee)
+                : new EmployeeNotFound(),
+            response);
+
+    private static async Task<IResult> EditAsync(
+        Guid id,
+        EditEmployeeRequest request,
+        HttpRequest httpRequest,
+        ClaimsPrincipal principal,
+        ITenantContext tenants,
+        ICommandHandler<EditEmployeeCommand, EmployeeResult> handler,
+        HttpResponse response,
+        CancellationToken cancellationToken)
+    {
+        if (EntityTags.ExpectedVersion(httpRequest) is not { } expectedVersion)
+        {
+            return Problems.PreconditionRequired();
+        }
+
+        var command = new EditEmployeeCommand(
+            tenants.RequiredCompany(),
+            SessionFacts.User(principal),
+            new EmployeeId(id),
+            request.DisplayName,
+            request.TeamId,
+            expectedVersion);
+        return Answer(await handler.HandleAsync(command, cancellationToken), response);
+    }
+
+    private static async Task<IResult> DeactivateAsync(
+        Guid id,
+        ClaimsPrincipal principal,
+        ITenantContext tenants,
+        ICommandHandler<DeactivateEmployeeCommand, EmployeeResult> handler,
+        HttpResponse response,
+        CancellationToken cancellationToken) =>
+        Answer(
+            await handler.HandleAsync(new DeactivateEmployeeCommand(tenants.RequiredCompany(), SessionFacts.User(principal), new EmployeeId(id)), cancellationToken),
+            response);
+
+    private static async Task<IResult> ReactivateAsync(
+        Guid id,
+        ClaimsPrincipal principal,
+        ITenantContext tenants,
+        ICommandHandler<ReactivateEmployeeCommand, EmployeeResult> handler,
+        HttpResponse response,
+        CancellationToken cancellationToken) =>
+        Answer(
+            await handler.HandleAsync(new ReactivateEmployeeCommand(tenants.RequiredCompany(), SessionFacts.User(principal), new EmployeeId(id)), cancellationToken),
+            response);
+
+    private static IResult Answer(EmployeeResult result, HttpResponse response)
+    {
+        if (result is EmployeeAnswered { Employee: var employee })
+        {
+            EntityTags.Write(response, employee.Version);
+        }
+
+        return result switch
+        {
+            EmployeeAnswered answered => TypedResults.Ok(Response(answered.Employee)),
+            EmployeeInvalid invalid => Problems.InvalidField(invalid.Field, "This value is missing or not allowed."),
+            EmployeeNotFound => Problems.NotFound("No such employee."),
+            EmployeeStale => Problems.StaleVersion(),
+            EmployeeTeamNotFound => Problems.NotFound("No such team."),
+        };
+    }
+
+    private static EmployeeResponse Response(EmployeeView employee) =>
+        new(
+            employee.Id.Value,
+            employee.PersonnelNumber,
+            employee.DisplayName,
+            employee.SignInName,
+            employee.Team?.Value,
+            employee.Status,
+            employee.Activated,
+            employee.AccountActive,
+            employee.Version);
 
     private static async Task<IResult> AddAsync(
         AddEmployeeRequest request,

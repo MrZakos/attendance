@@ -154,7 +154,7 @@ internal sealed class EfTeamDirectory(AttendanceDbContext db, IUnitOfWork unitOf
             : (null, new TeamStale());
     }
 
-    private async Task<IReadOnlyCollection<UserId>> CompanyManagersAsync(TenantId company, CancellationToken cancellationToken) =>
+    public async Task<IReadOnlyCollection<UserId>> CompanyManagersAsync(TenantId company, CancellationToken cancellationToken) =>
         await (from link in db.TeamManagers.AsNoTracking()
                join employee in db.Employees.AsNoTracking() on link.EmployeeId equals employee.Id
                where link.TenantId == company && employee.TenantId == company
