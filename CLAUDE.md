@@ -116,6 +116,23 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
 - Versioned resources (company settings, teams) answer with an `ETag` holding their row version, and a change needs it in `If-Match`: 428 `precondition-required` without it (`*` counts as missing), 412 `stale-version` when it is old, also for a change that would change nothing; the one exception is a team's managers change that has already succeeded (below). `EntityTags` reads and writes the header for every such endpoint.
 - An id of another company answers 404 `not-found`, like a missing one, wherever it sits: path, query or body. `CrossCompanyTests` reads `docs/openapi/v1.json` and fails when a uuid in the contract (a parameter, or a property of the JSON body or its items) has no cross-company attempt. Each attempt is first made with the company's own ids and must succeed, so a wrong path cannot pass as a 404. Only the operator's platform paths and the client-chosen `Idempotency-Key` are exempt.
 
+## Employees
+
+- `/api/v1/employees`, for company admins:
+  - `GET` lists in pages by personnel number: `after` is the previous page's `next`, `limit` runs from 1 to 200 (default 50), and `teamId` and `status` filter;
+  - `GET /{id}`;
+  - `PUT /{id}` sets the display name and the team (null means no team);
+  - `POST /{id}/deactivate` and `POST /{id}/reactivate`.
+
+  PUT rather than PATCH: both fields are always sent, so "no team" needs no rule for absent against null.
+- An employee's version is `{employee row version}.{account concurrency stamp}`, so a change on either side changes it. A sign-in that updates the account row (a failed attempt, a TOTP step) changes it too. An edit needs it in `If-Match`. As for managers, an edit that already matches is answered 200 even with an old version.
+- Deactivation runs under the company lock and can be repeated safely.
+  1. The attendance side commits first: the employee becomes inactive, an open shift is flagged `MissingClockOut` whatever its length, and the person's manager links are removed (their teams' versions bump). All of it is audited.
+  2. The account then becomes inactive and its sessions are deleted at once.
+  3. The company's Manager roles are synced.
+
+  Reactivation restores the employee and the account, not the manager links. A clock-in racing a deactivation can still open a shift afterwards; the Phase 5e sweep flags it.
+
 ## Teams and managers
 
 - `/api/v1/teams`, for company admins: `GET` (an array), `POST`, `PATCH /{id}` (rename) and `PUT /{id}/managers`, which replaces the list (at most 20 active employees of the company). Both changes need the team's version in `If-Match`, and a managers change bumps it. Names are trimmed, 1 to 100 characters, and unique per company, case-insensitively through the database collation. `POST /api/v1/employees` takes an optional `teamId`; adding a pending employee again moves them to that team.

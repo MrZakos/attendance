@@ -19,6 +19,12 @@ internal sealed class FakeAccountDirectory : IAccountDirectory
 
     public List<AuditEntry> PlatformAudit { get; } = [];
 
+    private readonly Dictionary<UserId, int> _versions = [];
+
+    public Dictionary<UserId, string> DisplayNames { get; } = [];
+
+    public HashSet<UserId> Inactive { get; } = [];
+
     public int LockedRuns { get; private set; }
 
     public int RoleSyncs { get; private set; }
@@ -29,6 +35,35 @@ internal sealed class FakeAccountDirectory : IAccountDirectory
     {
         LockedRuns++;
         return await work(cancellationToken);
+    }
+
+    public Task<IReadOnlyDictionary<UserId, AccountFacts>> DescribeAsync(
+        TenantId company,
+        IReadOnlyCollection<UserId> users,
+        CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyDictionary<UserId, AccountFacts>>(users.Distinct().ToDictionary(
+            user => user,
+            user => new AccountFacts(
+                Accounts.First(entry => entry.Value.UserId == user).Key,
+                DisplayNames.GetValueOrDefault(user, string.Empty),
+                ActivatedUsers.Contains(user),
+                $"a{_versions.GetValueOrDefault(user)}")));
+
+    public Task RenameAsync(UserId user, string displayName, CancellationToken cancellationToken)
+    {
+        DisplayNames[user] = displayName;
+        _versions[user] = _versions.GetValueOrDefault(user) + 1;
+        return Task.CompletedTask;
+    }
+
+    public Task SetActiveAsync(UserId user, bool active, CancellationToken cancellationToken)
+    {
+        if (active ? Inactive.Remove(user) : Inactive.Add(user))
+        {
+            _versions[user] = _versions.GetValueOrDefault(user) + 1;
+        }
+
+        return Task.CompletedTask;
     }
 
     public Task SyncManagerRolesAsync(TenantId company, IReadOnlyCollection<UserId> managers, CancellationToken cancellationToken)
@@ -70,6 +105,7 @@ internal sealed class FakeAccountDirectory : IAccountDirectory
         var renewed = Accounts.TryGetValue(name, out var existing);
         var provided = existing ?? NewCode(new UserId(Guid.NewGuid()));
         Accounts[name] = provided;
+        DisplayNames[provided.UserId] = displayName;
         return Task.FromResult<EmployeeAccountResult>(new EmployeeAccountProvided(provided.UserId, renewed));
     }
 

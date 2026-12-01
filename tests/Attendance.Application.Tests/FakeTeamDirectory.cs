@@ -97,8 +97,13 @@ internal sealed class FakeTeamDirectory : ITeamDirectory
 
     private Task<TeamManagersChange> Answered(Team team) => Refused(new TeamAnswered(View(team)));
 
-    private Task<TeamManagersChange> Refused(TeamResult result) =>
-        Task.FromResult(new TeamManagersChange(result, [.. Managers.Values.SelectMany(links => links).Distinct().Select(employee => Accounts[employee])]));
+    public Task<IReadOnlyCollection<UserId>> CompanyManagersAsync(TenantId company, CancellationToken cancellationToken) =>
+        Task.FromResult(CompanyManagers());
+
+    private Task<TeamManagersChange> Refused(TeamResult result) => Task.FromResult(new TeamManagersChange(result, CompanyManagers()));
+
+    private IReadOnlyCollection<UserId> CompanyManagers() =>
+        [.. Managers.Values.SelectMany(links => links).Distinct().Select(employee => Accounts[employee])];
 
     private TeamView View(Team team) => new(team.Id, team.Name, Managers.GetValueOrDefault(team.Id) ?? [], Version);
 }

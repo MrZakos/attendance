@@ -31,5 +31,7 @@ public sealed class Employee
 
     public void Deactivate() => Status = EmployeeStatus.Inactive;
 
+    public void Reactivate() => Status = EmployeeStatus.Active;
+
     public void AssignTo(TeamId? team) => TeamId = team;
 }

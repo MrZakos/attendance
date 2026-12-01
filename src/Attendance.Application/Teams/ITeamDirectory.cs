@@ -10,6 +10,8 @@ public interface ITeamDirectory
 
     Task<bool> ExistsAsync(TenantId company, TeamId team, CancellationToken cancellationToken);
 
+    Task<IReadOnlyCollection<UserId>> CompanyManagersAsync(TenantId company, CancellationToken cancellationToken);
+
     Task<TeamResult> AddAsync(Team team, AuditEntry audit, CancellationToken cancellationToken);
 
     Task<TeamResult> RenameAsync(

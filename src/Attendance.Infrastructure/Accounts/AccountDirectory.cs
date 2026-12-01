@@ -134,6 +134,47 @@ internal sealed class AccountDirectory(
         await db.SaveChangesAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyDictionary<UserId, AccountFacts>> DescribeAsync(
+        TenantId company,
+        IReadOnlyCollection<UserId> users,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(users);
+
+        var wanted = users.Select(user => user.Value).ToList();
+        var found = await db.Users.AsNoTracking()
+            .Where(user => user.TenantId == company.Value && wanted.Contains(user.Id))
+            .Select(user => new { user.Id, user.UserName, user.DisplayName, Activated = user.PasswordHash != null, user.ConcurrencyStamp })
+            .ToListAsync(cancellationToken);
+        return found.ToDictionary(
+            user => new UserId(user.Id),
+            user => new AccountFacts(user.UserName ?? string.Empty, user.DisplayName, user.Activated, user.ConcurrencyStamp ?? string.Empty));
+    }
+
+    public Task RenameAsync(UserId user, string displayName, CancellationToken cancellationToken) =>
+        db.Users
+            .Where(account => account.Id == user.Value)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(account => account.DisplayName, displayName)
+                    .SetProperty(account => account.ConcurrencyStamp, Guid.NewGuid().ToString()),
+                cancellationToken);
+
+    public async Task SetActiveAsync(UserId user, bool active, CancellationToken cancellationToken)
+    {
+        await db.Users
+            .Where(account => account.Id == user.Value && account.IsActive != active)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(account => account.IsActive, active)
+                    .SetProperty(account => account.ConcurrencyStamp, Guid.NewGuid().ToString()),
+                cancellationToken);
+        if (!active)
+        {
+            await db.AuthSessions.Where(session => session.UserId == user.Value).ExecuteDeleteAsync(cancellationToken);
+        }
+    }
+
     private async Task<bool> IsPendingEmployeeAsync(AttendanceUser account, TenantId company) =>
         account.TenantId == company.Value
         && account.PasswordHash is null

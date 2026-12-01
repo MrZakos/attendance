@@ -107,7 +107,7 @@ public sealed class AddEmployeeHandler(
         var entry = Entry(request, holder.Employee, "employee.code-reissued", renewed: true);
         if (request.Command.TeamId is { } team && holder.Team != new TeamId(team))
         {
-            await roster.MoveToTeamAsync(request.Command.Company, holder.Employee, new TeamId(team), entry, CancellationToken.None);
+            await roster.ChangeTeamAsync(request.Command.Company, holder.Employee, new TeamId(team), entry, CancellationToken.None);
         }
         else
         {

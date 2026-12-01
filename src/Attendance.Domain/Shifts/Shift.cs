@@ -70,9 +70,11 @@ public sealed class Shift
         return new ShiftClosed(Id, elapsed);
     }
 
-    public bool FlagIfOpenLongerThan(TimeSpan limit, DateTimeOffset now)
+    public bool FlagIfOpenLongerThan(TimeSpan limit, DateTimeOffset now) => now - Start.Moment > limit && FlagMissingClockOut();
+
+    public bool FlagMissingClockOut()
     {
-        if (Status != ShiftStatus.Open || now - Start.Moment <= limit)
+        if (Status != ShiftStatus.Open)
         {
             return false;
         }
