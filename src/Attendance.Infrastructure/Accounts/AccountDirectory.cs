@@ -89,6 +89,35 @@ internal sealed class AccountDirectory(
         return outcome;
     }
 
+    public async Task<T> UnderCompanyLockAsync<T>(TenantId company, Func<CancellationToken, Task<T>> work, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(work);
+
+        var outcome = default(T)!;
+        await db.InTransactionAsync(async token =>
+        {
+            await AccountLocks.TakeCompanyLockAsync(db, company, token);
+            outcome = await work(token);
+            return true;
+        }, cancellationToken);
+        return outcome;
+    }
+
+    public async Task SetManagerRoleAsync(UserId user, bool manager, CancellationToken cancellationToken)
+    {
+        var account = await users.FindByIdAsync(user.Value.ToString())
+            ?? throw new InvalidOperationException("An employee's account is missing.");
+        var holds = await users.IsInRoleAsync(account, AccountRoles.Manager);
+        if (manager && !holds)
+        {
+            Ensure(await users.AddToRoleAsync(account, AccountRoles.Manager), "Granting the manager role");
+        }
+        else if (!manager && holds)
+        {
+            Ensure(await users.RemoveFromRoleAsync(account, AccountRoles.Manager), "Removing the manager role");
+        }
+    }
+
     private async Task<bool> IsPendingEmployeeAsync(AttendanceUser account, TenantId company) =>
         account.TenantId == company.Value
         && account.PasswordHash is null

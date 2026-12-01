@@ -1,4 +1,5 @@
 using Attendance.Domain.Employees;
+using Attendance.Domain.Teams;
 using Attendance.Domain.Tenants;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -17,6 +18,7 @@ internal sealed class EmployeeConfiguration : IEntityTypeConfiguration<Employee>
         builder.Property(employee => employee.UserId);
         builder.Property(employee => employee.PersonnelNumber).HasMaxLength(50);
         builder.Property(employee => employee.Status);
+        builder.Property(employee => employee.TeamId);
         builder.Ignore(employee => employee.CanClock);
         builder.Property<byte[]>("RowVersion").IsRowVersion();
 
@@ -27,6 +29,12 @@ internal sealed class EmployeeConfiguration : IEntityTypeConfiguration<Employee>
             .IsUnique()
             .IncludeProperties(employee => employee.Status)
             .HasDatabaseName("UX_Employees_UserId");
+        builder.HasIndex(employee => new { employee.TenantId, employee.TeamId }).HasDatabaseName("IX_Employees_Team");
         builder.HasOne<Tenant>().WithMany().HasForeignKey(employee => employee.TenantId).OnDelete(DeleteBehavior.NoAction);
+        builder.HasOne<Team>()
+            .WithMany()
+            .HasForeignKey(employee => new { employee.TenantId, employee.TeamId })
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.NoAction);
     }
 }

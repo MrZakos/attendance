@@ -33,7 +33,7 @@ public static class EmployeeEndpoints
         response.Headers.CacheControl = "no-store";
         var company = tenants.TenantId ?? throw new InvalidOperationException("The request has no company.");
         var result = await handler.HandleAsync(
-            new AddEmployeeCommand(company, SessionFacts.User(principal), request.PersonnelNumber, request.DisplayName, request.LocalName),
+            new AddEmployeeCommand(company, SessionFacts.User(principal), request.PersonnelNumber, request.DisplayName, request.LocalName, request.TeamId),
             cancellationToken);
         return result switch
         {
@@ -49,7 +49,8 @@ public static class EmployeeEndpoints
             EmployeeRejected rejected => Problems.InvalidField(rejected.Field, "This value is missing or not allowed."),
             EmployeePersonnelNumberTaken => Problems.Of(StatusCodes.Status409Conflict, "personnel-number-taken", "Another employee has this personnel number."),
             EmployeeSignInNameTaken => Problems.Of(StatusCodes.Status409Conflict, "sign-in-name-taken", "This sign-in name belongs to another account."),
-            EmployeeCompanyMissing => Problems.Of(StatusCodes.Status404NotFound, "not-found", "The company was not found."),
+            EmployeeCompanyMissing => Problems.NotFound("The company was not found."),
+            EmployeeTeamMissing => Problems.NotFound("No such team."),
             EmployeeCompanyInactive => Problems.CompanySuspended(),
         };
     }

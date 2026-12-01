@@ -8,6 +8,7 @@ using Attendance.Api.Employees;
 using Attendance.Api.Json;
 using Attendance.Api.RateLimiting;
 using Attendance.Api.Platform;
+using Attendance.Api.Teams;
 using Attendance.Application;
 using Attendance.Application.Clocking;
 using Attendance.Infrastructure;
@@ -78,6 +79,7 @@ var api = app.MapGroup("/api/v{version:apiVersion}").WithApiVersionSet(versions)
 api.MapPlatformEndpoints();
 api.MapCompanyEndpoints();
 api.MapEmployeeEndpoints();
+api.MapTeamEndpoints();
 api.MapClockingEndpoints();
 app.MapDefaultEndpoints();
 

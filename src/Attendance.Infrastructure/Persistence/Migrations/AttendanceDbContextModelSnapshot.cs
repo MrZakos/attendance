@@ -17,7 +17,7 @@ partial class AttendanceDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261201100031_EmployeeAccountsAndSkew";
+    public override string LastMigrationId => "20261201133506_TeamsAndManagers";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -99,6 +99,9 @@ partial class AttendanceDbContextModelSnapshot : ModelSnapshot
                 b.Property<byte>("Status")
                     .HasColumnType("tinyint");
 
+                b.Property<Guid?>("TeamId")
+                    .HasColumnType("uniqueidentifier");
+
                 b.Property<Guid>("UserId")
                     .HasColumnType("uniqueidentifier");
 
@@ -107,6 +110,9 @@ partial class AttendanceDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("TenantId", "PersonnelNumber")
                     .IsUnique()
                     .HasDatabaseName("UX_Employees_PersonnelNumber");
+
+                b.HasIndex("TenantId", "TeamId")
+                    .HasDatabaseName("IX_Employees_Team");
 
                 var index = b.HasIndex("TenantId", "UserId")
                     .IsUnique()
@@ -279,6 +285,58 @@ partial class AttendanceDbContextModelSnapshot : ModelSnapshot
                     });
             });
 
+        modelBuilder.Entity("Attendance.Domain.Teams.Team", b =>
+            {
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<Guid>("Id")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("nvarchar(100)");
+
+                b.Property<byte[]>("RowVersion")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("rowversion");
+
+                b.HasKey("TenantId", "Id");
+
+                b.HasIndex("TenantId", "Name")
+                    .IsUnique()
+                    .HasDatabaseName("UX_Teams_Name");
+
+                b.ToTable("Teams", t =>
+                    {
+                        t.HasCheckConstraint("CK_Teams_TenantId", "[TenantId] <> '00000000-0000-0000-0000-000000000000'");
+                    });
+            });
+
+        modelBuilder.Entity("Attendance.Domain.Teams.TeamManager", b =>
+            {
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<Guid>("TeamId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<Guid>("EmployeeId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.HasKey("TenantId", "TeamId", "EmployeeId");
+
+                b.HasIndex("TenantId", "EmployeeId")
+                    .HasDatabaseName("IX_TeamManagers_Employee");
+
+                b.ToTable("TeamManagers", t =>
+                    {
+                        t.HasCheckConstraint("CK_TeamManagers_TenantId", "[TenantId] <> '00000000-0000-0000-0000-000000000000'");
+                    });
+            });
+
         modelBuilder.Entity("Attendance.Domain.Tenants.Tenant", b =>
             {
                 b.Property<Guid>("Id")
@@ -412,6 +470,11 @@ partial class AttendanceDbContextModelSnapshot : ModelSnapshot
                     .HasForeignKey("TenantId")
                     .OnDelete(DeleteBehavior.NoAction)
                     .IsRequired();
+
+                b.HasOne("Attendance.Domain.Teams.Team", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "TeamId")
+                    .OnDelete(DeleteBehavior.NoAction);
             });
 
         modelBuilder.Entity("Attendance.Domain.Shifts.ClockEvent", b =>
@@ -434,6 +497,30 @@ partial class AttendanceDbContextModelSnapshot : ModelSnapshot
                 b.HasOne("Attendance.Domain.Employees.Employee", null)
                     .WithMany()
                     .HasForeignKey("TenantId", "EmployeeId")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Attendance.Domain.Teams.Team", b =>
+            {
+                b.HasOne("Attendance.Domain.Tenants.Tenant", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Attendance.Domain.Teams.TeamManager", b =>
+            {
+                b.HasOne("Attendance.Domain.Employees.Employee", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "EmployeeId")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired();
+
+                b.HasOne("Attendance.Domain.Teams.Team", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "TeamId")
                     .OnDelete(DeleteBehavior.NoAction)
                     .IsRequired();
             });

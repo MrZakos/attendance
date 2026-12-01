@@ -25,7 +25,7 @@ The first operator is created by `migrations`.
 2. Activate `operator@platform` with `POST /auth/activate`.
 3. Sign in with `POST /auth/sign-in`, then enrol an authenticator app through `/auth/mfa/authenticator`, or a passkey through `/auth/passkeys`.
 
-The company admin adds employees with `POST /api/v1/employees`. Each employee gets a one-time activation code to hand over.
+The company admin adds employees with `POST /api/v1/employees`. Each employee gets a one-time activation code to hand over. Teams come from `POST /api/v1/teams`; an employee joins one through `teamId` when added, and `PUT /api/v1/teams/{id}/managers` names a team's managers, who must then enrol a second factor.
 
 An activated employee clocks with `POST /api/v1/me/clock-in` and `POST /api/v1/me/clock-out`. Each call sends a new UUID in the `Idempotency-Key` header, and a retry sends the same one. `GET /api/v1/me/status` and `GET /api/v1/me/timesheet?from=2026-12-01&to=2026-12-31` read the results back. Every time comes from time.now, or from time.foo when time.now fails.
 
@@ -43,10 +43,11 @@ dotnet test -c Release
   - shift rules and the missing clock-out limit;
   - DST cases for 2026 and 2027, with manual times in the skipped and repeated hours;
   - month lengths;
-  - sign-in names and company codes.
+  - sign-in names and company codes;
+  - team names.
 - `tests/Attendance.Application.Tests`:
   - `TrustedClock`: validation, failover, provider health, server-clock skew, metrics;
-  - the platform, company-settings, employee and clocking handlers, with fakes: stored and released answers, refusals before the key is claimed, flagging and timesheet totals.
+  - the platform, company-settings, employee, team and clocking handlers, with fakes: stored and released answers, refusals before the key is claimed, flagging and timesheet totals, and the Manager role following the team links.
 - `tests/Attendance.Infrastructure.Tests`:
   - the time.now and time.foo adapters against recorded bodies, timeouts, cancellation and the no-retry registration;
   - the SQL Server id order and the company carried by a pooled context;
@@ -60,7 +61,7 @@ dotnet test -c Release
   - pooled and killed connections, insert-only evidence, shift constraints, DST round trips and the idempotency store;
   - activation, sign-in, lockout, authenticator and recovery codes, sessions and sign-out, antiforgery, roles, operator actions and company settings, through a browser-like client;
   - passkeys, through a software authenticator: P-256, `none` attestation, CBOR;
-  - adding employees, and the OpenAPI document against `docs/openapi/v1.json`;
+  - adding employees; teams and managers, a new manager having to enrol a second factor; another company's ids answering 404 for every id in the contract; and the OpenAPI document against `docs/openapi/v1.json`;
   - clocking against fake time providers: client times ignored, retries and parallel keys, a slow or wrong provider, both providers down, the 2026 and 2027 clock changes, status and timesheets, the missing clock-out limit, the per-user limit, and clocking with Redis stopped.
 
 ## Layout

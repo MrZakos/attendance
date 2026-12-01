@@ -2,6 +2,7 @@ using Attendance.Domain.Audit;
 using Attendance.Domain.Employees;
 using Attendance.Domain.Identity;
 using Attendance.Domain.Shifts;
+using Attendance.Domain.Teams;
 using Attendance.Domain.Tenants;
 using Attendance.Domain.Time;
 using Attendance.Infrastructure.Idempotency;
@@ -19,6 +20,10 @@ public sealed class AttendanceDbContext(DbContextOptions<AttendanceDbContext> op
     public DbSet<Tenant> Tenants => Set<Tenant>();
 
     public DbSet<Employee> Employees => Set<Employee>();
+
+    public DbSet<Team> Teams => Set<Team>();
+
+    public DbSet<TeamManager> TeamManagers => Set<TeamManager>();
 
     public DbSet<Shift> Shifts => Set<Shift>();
 
@@ -49,6 +54,8 @@ public sealed class AttendanceDbContext(DbContextOptions<AttendanceDbContext> op
 
         modelBuilder.Entity<Tenant>().HasQueryFilter(TenantFilter, tenant => tenant.Id == TenantId);
         modelBuilder.Entity<Employee>().HasQueryFilter(TenantFilter, employee => employee.TenantId == TenantId);
+        modelBuilder.Entity<Team>().HasQueryFilter(TenantFilter, team => team.TenantId == TenantId);
+        modelBuilder.Entity<TeamManager>().HasQueryFilter(TenantFilter, link => link.TenantId == TenantId);
         modelBuilder.Entity<Shift>().HasQueryFilter(TenantFilter, shift => shift.TenantId == TenantId);
         modelBuilder.Entity<ClockEvent>().HasQueryFilter(TenantFilter, clockEvent => clockEvent.TenantId == TenantId);
         modelBuilder.Entity<AuditEvent>().HasQueryFilter(TenantFilter, auditEvent => auditEvent.TenantId == TenantId);
