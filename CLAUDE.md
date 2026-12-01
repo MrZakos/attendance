@@ -43,7 +43,7 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
 - Row-level security: the policy `security.TenantIsolation` filters and blocks (after insert, after update) every company table by `SESSION_CONTEXT(N'TenantId')`, and filters `Tenants` by its `Id`; only `dbo` is exempt. `TenantSessionContextInterceptor` sets the value, read-only, on every connection open. `AttendanceSqlServer` forces `ConnectRetryCount=0`, so SqlClient never reconnects behind the interceptor's back.
 - A request without a company gets no context (it throws). Jobs use `TenantDbContextFactory.CreateFor(company)`; only the health check uses the empty company.
 - Idempotency: a request that writes completes its claim with `StageCompletion`, so the completion commits in the same transaction as the writes; `CompleteWithoutChangesAsync` is only for outcomes that wrote nothing. A takeover happens inside one SQL statement and only for a stale claim of the same request or an expired key.
-- A new company table needs: `TenantId` first in its key, `RequireTenant()`, grants through `GrantToAppRole`, and the policy's three predicates (extend it with `ALTER SECURITY POLICY` in the same migration). `DatabaseSecurityTests` fails otherwise; global tables are listed there.
+- A new company table needs: `TenantId` first in its key, `RequireTenant()`, grants through `GrantToAppRole`, and the policy's three predicates through `AddToTenantIsolation` in the same migration (`RemoveFromTenantIsolation` in `Down`, before the table is dropped). `DatabaseSecurityTests` fails otherwise: it pins every grant of the app role and lists the global tables.
 - `ClockEvents` and `AuditEvents` are insert-only for the API. `MAXDOP` is 1, because SESSION_CONTEXT can give wrong results in parallel plans.
 - Reads use row versions (`READ_COMMITTED_SNAPSHOT`), as Azure SQL does by default. Under the container's default locking reads, two account transactions validating user names deadlocked on each other's rows.
 - Contexts come only from `TenantDbContextFactory` (pooled) or the scoped registration that uses it; never register `IDbContextFactory<AttendanceDbContext>`, because a pooled context would keep the previous company.
@@ -56,7 +56,7 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
 - Work on a company outside a company request goes through the Application ports `ICompanyRegistry` and `IAuditLog`, which use `TenantDbContextFactory.CreateFor(company)`.
   - A company change and its company audit event commit in one `SaveChanges`; the platform audit event is written next.
   - An admin invitation commits with its platform audit event.
-- Account changes inside one company serialise on the application lock `company-accounts:{id}` (`AccountLocks`). Admin invitations and activations both take it.
+- Account changes inside one company serialise on the application lock `company-accounts:{id}` (`AccountLocks`). Admin invitations, activations and team manager changes take it; `IAccountDirectory.UnderCompanyLockAsync` runs other work under it.
 - For Phase 9:
   - Azure Container Apps does not honour `WaitForCompletion`, so migrations run as a job there. The predicate exempts the migrator only if its identity maps to `dbo`.
   - Forwarded headers: the gateway's `Ingress:TrustedNetworks` names the Container Apps ingress network, and the API's `Gateway:TrustedNetworks` names the gateway's. Both are required outside Development, and the services refuse to start without them. The gateway reads the client address and scheme from the ingress, then replaces the forwarded headers it sends on. Without this, `__Host-` cookies and antiforgery fail over the internal http hop, and every client shares one rate-limit partition. The AppHost turns off Aspire's own forwarded-headers switch (`DisableForwardedHeaders`), which would trust every caller.
@@ -90,6 +90,7 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
   - at most 10 per person; `/auth` request bodies are capped at 64 KB, and credential JSON at 16 KB;
   - adding one follows the enrolment rule;
   - removing one needs a fresh two-step sign-in, and is refused for the last factor of someone who needs MFA.
+- An audit written after its change has committed uses no cancellation token (`AuthAudit`, the platform handlers, the code reissue), so a committed change is always audited, even when the client has gone.
 - Enrolling or removing a second factor rotates the security stamp and ends all of the person's sessions. The device that made the change gets a new session with its original sign-in time.
 - Anonymous `/auth` POSTs are limited per IPv4 address or IPv6 /64: `Auth:SignInAttemptsPerMinute`, 60 by default.
 - Operator bootstrap:
@@ -110,6 +111,16 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
 
   A retry finishes a half-done add. The endpoint takes no Idempotency-Key, so no plaintext code is ever stored; the answer is `no-store`, as is every answer that carries an activation code.
 - Every business endpoint declares its answers (`Produces`, `ProducesProblem`), so the document can generate the Phase 7 client; the `/auth` answers are not declared yet.
+- Versioned resources (company settings, teams) answer with an `ETag` holding their row version, and a change needs it in `If-Match`: 428 `precondition-required` without it (`*` counts as missing), 412 `stale-version` when it is old, also for a change that would change nothing; the one exception is a team's managers change that has already succeeded (below). `EntityTags` reads and writes the header for every such endpoint.
+- An id of another company answers 404 `not-found`, like a missing one, wherever it sits: path, query or body. `CrossCompanyTests` reads `docs/openapi/v1.json` and fails when a uuid in the contract (a parameter, or a property of the JSON body or its items) has no cross-company attempt. Each attempt is first made with the company's own ids and must succeed, so a wrong path cannot pass as a 404. Only the operator's platform paths and the client-chosen `Idempotency-Key` are exempt.
+
+## Teams and managers
+
+- `/api/v1/teams`, for company admins: `GET` (an array), `POST`, `PATCH /{id}` (rename) and `PUT /{id}/managers`, which replaces the list (at most 20 active employees of the company). Both changes need the team's version in `If-Match`, and a managers change bumps it. Names are trimmed, 1 to 100 characters, and unique per company, case-insensitively through the database collation. `POST /api/v1/employees` takes an optional `teamId`; adding a pending employee again moves them to that team.
+- A manager is an employee linked to a team in `TeamManagers`, and the account's Manager role follows the links. `PUT .../managers` runs under the company lock: it commits the links, then, whatever the outcome (a refusal included), sets the Manager role of every account in the company from all of the company's links. `SyncManagerRolesAsync` writes `AspNetUserRoles` directly, only for the company's accounts, so a sign-in that changes the account row cannot make it fail. A failure in between leaves roles out of step until the next managers request in the company repairs them all; meanwhile a role without links sees no team, and links without the role are refused by the policies.
+- The client's cancellation is honoured until the links commit; the role sync ignores it, and `InTransactionAsync` commits without a token, so finished work is never rolled back by a disconnect.
+- The links commit on the attendance connection inside the accounts transaction. The execution strategy is ambient, so a transient error re-runs the whole work; `ReplaceManagersAsync` therefore starts by clearing the attendance change tracker, and a request whose managers already match is answered 200 even with an old version (RFC 9110 allows it for a change that already succeeded), so the re-run, or a client retrying after a lost answer, does not get a false 412.
+- The Manager role needs a second factor. The next security-stamp check (`Auth:SecurityStampInterval`, 1 minute) turns `mfa_required` on in an open session; the new manager can then only enrol a first factor within 10 minutes of signing in, so usually after signing in again, and cannot clock before. A removed manager keeps the role until that check.
 
 ## Gateway
 

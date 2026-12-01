@@ -42,17 +42,16 @@ public sealed class AddCompanyAdminHandler(ICompanyRegistry companies, IAccountD
         {
             ActiveAdminExists => new CompanyHasAdmin(),
             AdminNameInUse => new SignInNameTaken(),
-            AdminInvited invited => await InvitedAsync(command, signInName, invited, cancellationToken),
+            AdminInvited invited => await InvitedAsync(command, signInName, invited),
         };
     }
 
     private async Task<PlatformResult> InvitedAsync(
         AddCompanyAdminCommand command,
         SignInName signInName,
-        AdminInvited invited,
-        CancellationToken cancellationToken)
+        AdminInvited invited)
     {
-        await audit.WriteAsync(command.Company, Describe(command, signInName, invited), cancellationToken);
+        await audit.WriteAsync(command.Company, Describe(command, signInName, invited), CancellationToken.None);
         return new CompanyAdminAdded(invited.UserId, signInName.ToString(), invited.ActivationCode);
     }
 

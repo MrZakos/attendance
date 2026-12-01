@@ -16,7 +16,7 @@ internal sealed class FakeEmployeeRoster : IEmployeeRoster
     public Task<EmployeeLink?> FindByPersonnelNumberAsync(TenantId company, string personnelNumber, CancellationToken cancellationToken) =>
         Task.FromResult(Employees
             .Where(employee => employee.TenantId == company && string.Equals(employee.PersonnelNumber, personnelNumber, StringComparison.Ordinal))
-            .Select(employee => new EmployeeLink(employee.Id, employee.UserId))
+            .Select(employee => new EmployeeLink(employee.Id, employee.UserId, employee.TeamId))
             .FirstOrDefault());
 
     public Task<bool> IsEmployedAsync(TenantId company, UserId user, CancellationToken cancellationToken) =>
@@ -31,5 +31,12 @@ internal sealed class FakeEmployeeRoster : IEmployeeRoster
         }
 
         return Task.FromResult(NextSave);
+    }
+
+    public Task MoveToTeamAsync(TenantId company, EmployeeId employee, TeamId team, AuditEntry audit, CancellationToken cancellationToken)
+    {
+        Employees.Single(stored => stored.TenantId == company && stored.Id == employee).AssignTo(team);
+        Audit.Add(audit);
+        return Task.CompletedTask;
     }
 }

@@ -14,6 +14,7 @@ public sealed class EmployeeHandlerTests
     private readonly FakeAccountDirectory _accounts = new();
     private readonly FakeEmployeeRoster _roster = new();
     private readonly FakeAuditLog _audit = new();
+    private readonly FakeTeamDirectory _teams = new();
     private readonly TenantId _company;
 
     public EmployeeHandlerTests()
@@ -21,6 +22,41 @@ public sealed class EmployeeHandlerTests
         var tenant = new Tenant(new TenantId(Guid.NewGuid()), "Muster AG", "muster", "Europe/Zurich", TenantSettings.Default);
         _companies.Companies[tenant.Id] = tenant;
         _company = tenant.Id;
+    }
+
+    [Fact]
+    public async Task AnEmployeeCanJoinAnExistingTeam()
+    {
+        var team = new Attendance.Domain.Teams.Team(new TeamId(Guid.NewGuid()), _company, "Kitchen");
+        _teams.Teams[team.Id] = team;
+
+        (await Add("P-2001", "Anna Meier", "anna.meier", team.Id.Value)).ShouldBeOfType<EmployeeAdded>();
+
+        _roster.Employees.ShouldHaveSingleItem().TeamId.ShouldBe(team.Id);
+    }
+
+    [Fact]
+    public async Task AddingAPendingEmployeeAgainMovesThemToTheGivenTeam()
+    {
+        var team = new Attendance.Domain.Teams.Team(new TeamId(Guid.NewGuid()), _company, "Kitchen");
+        _teams.Teams[team.Id] = team;
+        (await Add("P-2003", "Cleo Muster", "cleo")).ShouldBeOfType<EmployeeAdded>();
+
+        (await Add("P-2003", "Cleo Muster", "cleo", team.Id.Value)).ShouldBeOfType<EmployeeAdded>();
+
+        _roster.Employees.ShouldHaveSingleItem().TeamId.ShouldBe(team.Id);
+        _roster.Audit[^1].Action.ShouldBe("employee.code-reissued");
+        _roster.Audit[^1].Data.ShouldContain(team.Id.Value.ToString());
+        _audit.CompanyEntries.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task AnUnknownTeamIsRefusedBeforeAnAccountIsMade()
+    {
+        (await Add("P-2002", "Ben Muster", "ben", Guid.NewGuid())).ShouldBeOfType<EmployeeTeamMissing>();
+
+        _accounts.Accounts.ShouldBeEmpty();
+        _roster.Employees.ShouldBeEmpty();
     }
 
     [Fact]
@@ -127,11 +163,11 @@ public sealed class EmployeeHandlerTests
 
     [Fact]
     public async Task UnknownCompanyIsMissing() =>
-        (await new AddEmployeeHandler(_companies, _accounts, _roster, _audit, new FakeIdGenerator())
+        (await new AddEmployeeHandler(_companies, _accounts, _roster, _audit, new FakeIdGenerator(), _teams)
             .HandleAsync(new AddEmployeeCommand(new TenantId(Guid.NewGuid()), Admin, "P-1", "Anna", "anna"), TestContext.Current.CancellationToken))
         .ShouldBeOfType<EmployeeCompanyMissing>();
 
-    private Task<AddEmployeeResult> Add(string personnelNumber, string displayName, string localName) =>
-        new AddEmployeeHandler(_companies, _accounts, _roster, _audit, new FakeIdGenerator())
-            .HandleAsync(new AddEmployeeCommand(_company, Admin, personnelNumber, displayName, localName), TestContext.Current.CancellationToken);
+    private Task<AddEmployeeResult> Add(string personnelNumber, string displayName, string localName, Guid? team = null) =>
+        new AddEmployeeHandler(_companies, _accounts, _roster, _audit, new FakeIdGenerator(), _teams)
+            .HandleAsync(new AddEmployeeCommand(_company, Admin, personnelNumber, displayName, localName, team), TestContext.Current.CancellationToken);
 }

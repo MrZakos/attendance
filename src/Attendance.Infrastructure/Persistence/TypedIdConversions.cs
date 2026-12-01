@@ -8,12 +8,21 @@ internal static class TypedIdConversions
 {
     public static ModelConfigurationBuilder AddTypedIdConversions(this ModelConfigurationBuilder configurationBuilder)
     {
-        configurationBuilder.Properties<TenantId>().HaveConversion<TenantIdConverter>();
-        configurationBuilder.Properties<EmployeeId>().HaveConversion<EmployeeIdConverter>();
-        configurationBuilder.Properties<ShiftId>().HaveConversion<ShiftIdConverter>();
-        configurationBuilder.Properties<ClockEventId>().HaveConversion<ClockEventIdConverter>();
-        configurationBuilder.Properties<AuditEventId>().HaveConversion<AuditEventIdConverter>();
-        configurationBuilder.Properties<UserId>().HaveConversion<UserIdConverter>();
+        return configurationBuilder
+            .Convert<TenantId, TenantIdConverter>()
+            .Convert<EmployeeId, EmployeeIdConverter>()
+            .Convert<ShiftId, ShiftIdConverter>()
+            .Convert<ClockEventId, ClockEventIdConverter>()
+            .Convert<AuditEventId, AuditEventIdConverter>()
+            .Convert<UserId, UserIdConverter>()
+            .Convert<TeamId, TeamIdConverter>();
+    }
+
+    private static ModelConfigurationBuilder Convert<TId, TConverter>(this ModelConfigurationBuilder configurationBuilder)
+        where TConverter : ValueConverter
+    {
+        configurationBuilder.Properties<TId>().HaveConversion<TConverter>();
+        configurationBuilder.DefaultTypeMapping<TId>().HasConversion<TConverter>();
         return configurationBuilder;
     }
 
@@ -28,4 +37,6 @@ internal static class TypedIdConversions
     private sealed class AuditEventIdConverter() : ValueConverter<AuditEventId, Guid>(id => id.Value, value => new AuditEventId(value));
 
     private sealed class UserIdConverter() : ValueConverter<UserId, Guid>(id => id.Value, value => new UserId(value));
+
+    private sealed class TeamIdConverter() : ValueConverter<TeamId, Guid>(id => id.Value, value => new TeamId(value));
 }

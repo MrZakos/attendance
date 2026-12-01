@@ -41,6 +41,17 @@ public sealed class DatabaseSecurityTests(AppHostFixture fixture)
         ["Tenants"] = ["INSERT", "SELECT", "UPDATE"],
     };
 
+    private static readonly Dictionary<string, string[]> CompanyGrants = new(StringComparer.Ordinal)
+    {
+        ["Employees"] = ["INSERT", "SELECT", "UPDATE"],
+        ["Shifts"] = ["INSERT", "SELECT", "UPDATE"],
+        ["ClockEvents"] = ["INSERT", "SELECT"],
+        ["AuditEvents"] = ["INSERT", "SELECT"],
+        ["IdempotencyKeys"] = ["DELETE", "INSERT", "SELECT", "UPDATE"],
+        ["Teams"] = ["INSERT", "SELECT", "UPDATE"],
+        ["TeamManagers"] = ["DELETE", "INSERT", "SELECT"],
+    };
+
     [Fact]
     public async Task EveryCompanyTableHasAFilterAndBothBlockPredicates()
     {
@@ -121,11 +132,13 @@ public sealed class DatabaseSecurityTests(AppHostFixture fixture)
             .GroupBy(row => (string)row[0], StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.Select(row => (string)row[1]).Order(StringComparer.Ordinal).ToArray(), StringComparer.Ordinal);
 
-        foreach (var (table, expected) in AccountsGrants)
+        foreach (var (table, expected) in AccountsGrants.Concat(CompanyGrants))
         {
             byTable.ShouldContainKey(table);
             byTable[table].ShouldBe(expected, table);
         }
+
+        byTable.Keys.Where(table => !AccountsGrants.ContainsKey(table) && !CompanyGrants.ContainsKey(table)).ShouldBeEmpty();
 
         byTable.ShouldNotContainKey("__AccountsMigrationsHistory");
         byTable.ShouldNotContainKey("__EFMigrationsHistory");

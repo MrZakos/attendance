@@ -25,7 +25,11 @@ public sealed class Employee
 
     public EmployeeStatus Status { get; private set; }
 
+    public TeamId? TeamId { get; private set; }
+
     public bool CanClock => Status == EmployeeStatus.Active;
 
     public void Deactivate() => Status = EmployeeStatus.Inactive;
+
+    public void AssignTo(TeamId? team) => TeamId = team;
 }

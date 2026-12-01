@@ -18,7 +18,7 @@ internal sealed class EfEmployeeRoster(AttendanceDbContext db, IUnitOfWork unitO
     public Task<EmployeeLink?> FindByPersonnelNumberAsync(TenantId company, string personnelNumber, CancellationToken cancellationToken) =>
         db.Employees.AsNoTracking()
             .Where(employee => employee.TenantId == company && employee.PersonnelNumber == personnelNumber)
-            .Select(employee => new EmployeeLink(employee.Id, employee.UserId))
+            .Select(employee => new EmployeeLink(employee.Id, employee.UserId, employee.TeamId))
             .SingleOrDefaultAsync(cancellationToken);
 
     public Task<bool> IsEmployedAsync(TenantId company, UserId user, CancellationToken cancellationToken) =>
@@ -38,6 +38,19 @@ internal sealed class EfEmployeeRoster(AttendanceDbContext db, IUnitOfWork unitO
             UniqueConflict => await AlreadyStoredAsync(employee, cancellationToken),
             ConcurrencyConflict => throw new InvalidOperationException("A new employee cannot conflict on a row version."),
         };
+    }
+
+    public async Task MoveToTeamAsync(TenantId company, EmployeeId employee, TeamId team, AuditEntry audit, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(audit);
+
+        var stored = await db.Employees.SingleAsync(candidate => candidate.TenantId == company && candidate.Id == employee, cancellationToken);
+        stored.AssignTo(team);
+        db.AuditEvents.Add(AuditRecords.Company(company, audit, ids, clock));
+        if (await unitOfWork.CommitAsync(cancellationToken) is not Committed)
+        {
+            throw new InvalidOperationException("Moving an employee to a team conflicted with another change.");
+        }
     }
 
     private async Task<EmployeeSaveResult> AlreadyStoredAsync(Employee employee, CancellationToken cancellationToken) =>

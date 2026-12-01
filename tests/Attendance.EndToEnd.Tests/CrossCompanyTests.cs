@@ -1,0 +1,104 @@
+using System.Net;
+using System.Text.Json.Nodes;
+
+namespace Attendance.EndToEnd.Tests;
+
+public sealed class CrossCompanyTests(AppHostFixture fixture)
+{
+    private const string ClientChosenKey = "Idempotency-Key";
+
+    private static readonly string[] OperatorOnly =
+    [
+        "POST /api/v1/platform/tenants/{id}/admins path:id",
+        "POST /api/v1/platform/tenants/{id}/suspend path:id",
+        "POST /api/v1/platform/tenants/{id}/resume path:id",
+    ];
+
+    [Fact]
+    public async Task EveryIdInTheContractIsNotFoundForAnotherCompany()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var mine = await People.CompanyWithAdminAsync(fixture, cancellationToken);
+        var theirs = await People.CompanyWithAdminAsync(fixture, cancellationToken);
+        var (myTeam, _) = await Teams.CreateAsync(mine, "Mine", cancellationToken);
+        var (theirTeam, theirVersion) = await Teams.CreateAsync(theirs, "Theirs", cancellationToken);
+        var myEmployee = await fixture.EmployeeIdAsync((await People.HiredEmployeeAsync(mine, "una", cancellationToken)).SignInName, cancellationToken);
+        var theirEmployee = await fixture.EmployeeIdAsync((await People.HiredEmployeeAsync(theirs, "tim", cancellationToken)).SignInName, cancellationToken);
+        Attempt[] attempts =
+        [
+            new(
+                "PATCH /api/v1/teams/{id} path:id",
+                async () => await mine.Admin.SendAsync(
+                    HttpMethod.Patch,
+                    $"{Teams.Path}/{myTeam}",
+                    new { name = "Renamed" },
+                    cancellationToken,
+                    ifMatch: $"\"{await Teams.VersionAsync(mine, myTeam, cancellationToken)}\""),
+                () => mine.Admin.SendAsync(HttpMethod.Patch, $"{Teams.Path}/{theirTeam}", new { name = "Taken" }, cancellationToken, ifMatch: $"\"{theirVersion}\"")),
+            new(
+                "PUT /api/v1/teams/{id}/managers path:id",
+                async () => await Teams.SetManagersAsync(mine, myTeam, await Teams.VersionAsync(mine, myTeam, cancellationToken), [], cancellationToken),
+                () => Teams.SetManagersAsync(mine, theirTeam, theirVersion, [], cancellationToken)),
+            new(
+                "PUT /api/v1/teams/{id}/managers body:employeeIds",
+                async () => await Teams.SetManagersAsync(mine, myTeam, await Teams.VersionAsync(mine, myTeam, cancellationToken), [myEmployee], cancellationToken),
+                async () => await Teams.SetManagersAsync(mine, myTeam, await Teams.VersionAsync(mine, myTeam, cancellationToken), [theirEmployee], cancellationToken)),
+            new(
+                "POST /api/v1/employees body:teamId",
+                () => mine.Admin.PostAsync("/api/v1/employees", new { personnelNumber = "P-9001", displayName = "Ida", localName = "ida", teamId = myTeam }, cancellationToken),
+                () => mine.Admin.PostAsync("/api/v1/employees", new { personnelNumber = "P-9002", displayName = "Ivo", localName = "ivo", teamId = theirTeam }, cancellationToken)),
+        ];
+        var contract = IdsIn(JsonNode.Parse(await File.ReadAllTextAsync(RepositoryFiles.PathOf("docs", "openapi", "v1.json"), cancellationToken))!).ToList();
+
+        OperatorOnly.Where(id => !contract.Contains(id, StringComparer.Ordinal)).ShouldBeEmpty();
+        attempts.Select(attempt => attempt.Contract).Order(StringComparer.Ordinal)
+            .ShouldBe(contract.Except(OperatorOnly, StringComparer.Ordinal).Order(StringComparer.Ordinal));
+        foreach (var attempt in attempts)
+        {
+            using (var own = await attempt.Own())
+            {
+                own.IsSuccessStatusCode.ShouldBeTrue($"{attempt.Contract}: {await own.Content.ReadAsStringAsync(cancellationToken)}");
+            }
+
+            using var other = await attempt.Theirs();
+            other.StatusCode.ShouldBe(HttpStatusCode.NotFound, $"{attempt.Contract}: {await other.Content.ReadAsStringAsync(cancellationToken)}");
+            (await BrowserClient.ProblemCodeAsync(other, cancellationToken)).ShouldBe("not-found", attempt.Contract);
+        }
+    }
+
+    private static IEnumerable<string> IdsIn(JsonNode document)
+    {
+        var schemas = document["components"]?["schemas"]?.AsObject();
+        foreach (var (path, operations) in document["paths"]!.AsObject())
+        {
+            foreach (var (method, operation) in operations!.AsObject())
+            {
+                var name = $"{method.ToUpperInvariant()} {path}";
+                foreach (var parameter in operation!["parameters"]?.AsArray() ?? [])
+                {
+                    var parameterName = (string)parameter!["name"]!;
+                    if (IsId(parameter["schema"]) && !string.Equals(parameterName, ClientChosenKey, StringComparison.OrdinalIgnoreCase))
+                    {
+                        yield return $"{name} {(string)parameter["in"]!}:{parameterName}";
+                    }
+                }
+
+                var reference = (string?)operation["requestBody"]?["content"]?["application/json"]?["schema"]?["$ref"];
+                if (reference is not null && schemas?[reference.Split('/')[^1]]?["properties"]?.AsObject() is { } properties)
+                {
+                    foreach (var (property, schema) in properties)
+                    {
+                        if (IsId(schema) || IsId(schema?["items"]))
+                        {
+                            yield return $"{name} body:{property}";
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private static bool IsId(JsonNode? schema) => string.Equals((string?)schema?["format"], "uuid", StringComparison.Ordinal);
+
+    private sealed record Attempt(string Contract, Func<Task<HttpResponseMessage>> Own, Func<Task<HttpResponseMessage>> Theirs);
+}

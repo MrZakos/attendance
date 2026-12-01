@@ -18,6 +18,10 @@ public interface IAccountDirectory
 
     Task<EmployeeCodeResult> IssuePendingEmployeeCodeAsync(TenantId company, UserId user, CancellationToken cancellationToken);
 
+    Task<T> UnderCompanyLockAsync<T>(TenantId company, Func<CancellationToken, Task<T>> work, CancellationToken cancellationToken);
+
+    Task SyncManagerRolesAsync(TenantId company, IReadOnlyCollection<UserId> managers, CancellationToken cancellationToken);
+
     Task<CompanyAdminInvitation> InviteCompanyAdminAsync(
         TenantId company,
         SignInName signInName,

@@ -33,7 +33,7 @@ public static class CompanySettingsEndpoints
         HttpResponse response,
         CancellationToken cancellationToken)
     {
-        if (await handler.HandleAsync(new GetCompanySettingsQuery(Current(tenants)), cancellationToken) is not { } settings)
+        if (await handler.HandleAsync(new GetCompanySettingsQuery(tenants.RequiredCompany()), cancellationToken) is not { } settings)
         {
             return NotFound();
         }
@@ -50,16 +50,15 @@ public static class CompanySettingsEndpoints
         ICommandHandler<UpdateCompanySettingsCommand, UpdateSettingsResult> handler,
         CancellationToken cancellationToken)
     {
-        var ifMatch = httpRequest.Headers.IfMatch.ToString();
-        if (string.IsNullOrWhiteSpace(ifMatch))
+        if (EntityTags.ExpectedVersion(httpRequest) is not { } expectedVersion)
         {
-            return Problems.Of(StatusCodes.Status428PreconditionRequired, "precondition-required", "Send the settings' ETag in If-Match.");
+            return Problems.PreconditionRequired();
         }
 
         var result = await handler.HandleAsync(
             new UpdateCompanySettingsCommand(
-                Current(tenants),
-                ifMatch.Trim().Trim('"'),
+                tenants.RequiredCompany(),
+                expectedVersion,
                 request.MissingClockOutLimitHours is { } hours ? TimeSpan.FromHours(hours) : null,
                 request.RetentionYears,
                 request.RequireEmployeeMfa,
@@ -69,20 +68,17 @@ public static class CompanySettingsEndpoints
         return result switch
         {
             CompanySettingsUpdated updated => Present(updated.Settings, response),
-            CompanySettingsStale => Problems.Of(StatusCodes.Status412PreconditionFailed, "stale-version", "The settings changed since they were read."),
+            CompanySettingsStale => Problems.StaleVersion(),
             CompanySettingsMissing => NotFound(),
             CompanySettingsRejected rejected => Problems.InvalidField(rejected.Field, "This value is out of range."),
         };
     }
 
-    private static TenantId Current(ITenantContext tenants) =>
-        tenants.TenantId ?? throw new InvalidOperationException("No company is set for this request.");
-
     private static Ok<CompanySettingsResponse> Present(CompanySettingsView settings, HttpResponse response)
     {
-        response.Headers.ETag = $"\"{settings.Version}\"";
+        EntityTags.Write(response, settings.Version);
         return TypedResults.Ok(new CompanySettingsResponse(settings.MissingClockOutLimit.TotalHours, settings.RetentionYears, settings.RequireEmployeeMfa));
     }
 
-    private static IResult NotFound() => Problems.Of(StatusCodes.Status404NotFound, "not-found", "No such company.");
+    private static IResult NotFound() => Problems.NotFound("No such company.");
 }
