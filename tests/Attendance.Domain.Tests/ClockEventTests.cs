@@ -35,6 +35,7 @@ public sealed class ClockEventTests
             Zurich.Id,
             "time.now",
             roundTrip,
+            TimeSpan.FromMilliseconds(40),
             providerResponse,
             Guid.NewGuid());
 }

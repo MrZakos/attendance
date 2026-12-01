@@ -1,5 +1,7 @@
 using System.Globalization;
+using Attendance.Application.Accounts;
 using Attendance.Application.Tenancy;
+using Attendance.Domain.Accounts;
 using Attendance.Domain.Employees;
 using Attendance.Domain.Identity;
 using Attendance.Domain.Shifts;
@@ -25,11 +27,21 @@ internal static class Companies
         return id;
     }
 
+    public static async Task<UserId> AccountAsync(AppHostFixture fixture, TenantId tenantId, CancellationToken cancellationToken)
+    {
+        SignInName.TryCreate($"e{Guid.NewGuid():N}"[..20], $"c{tenantId.Value:N}"[..30], out var name).ShouldBeTrue();
+        await using var scope = fixture.AccountServices.CreateAsyncScope();
+        var created = await scope.ServiceProvider.GetRequiredService<IAccountDirectory>()
+            .CreateAsync(new NewAccount(tenantId, name, "Test Employee", AccountRole.Employee), cancellationToken);
+        return created.ShouldBeOfType<AccountCreated>().UserId;
+    }
+
     public static async Task<EmployeeId> HireAsync(AppHostFixture fixture, TenantId tenantId, CancellationToken cancellationToken)
     {
+        var user = await AccountAsync(fixture, tenantId, cancellationToken);
         var id = new EmployeeId(Guid.NewGuid());
         await using var context = fixture.For(tenantId);
-        context.Employees.Add(new Employee(id, tenantId, $"P-{id.Value:N}"));
+        context.Employees.Add(new Employee(id, tenantId, user, $"P-{id.Value:N}"));
         await context.SaveChangesAsync(cancellationToken);
         return id;
     }

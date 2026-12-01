@@ -32,6 +32,13 @@ internal static class AccountsMigrations
     public static void FreezeAccountCompanies(this MigrationBuilder migrationBuilder) =>
         migrationBuilder.Sql($"DENY UPDATE ON [dbo].[AspNetUsers] ([TenantId]) TO [{DatabasePrincipals.AppRole}];");
 
+    public static void LinkEmployeesToAccounts(this MigrationBuilder migrationBuilder) =>
+        migrationBuilder.Sql(
+            "ALTER TABLE [dbo].[Employees] ADD CONSTRAINT [FK_Employees_AspNetUsers_TenantId_UserId] FOREIGN KEY ([TenantId], [UserId]) REFERENCES [dbo].[AspNetUsers] ([TenantId], [Id]);");
+
+    public static void UnlinkEmployeesFromAccounts(this MigrationBuilder migrationBuilder) =>
+        migrationBuilder.Sql("ALTER TABLE [dbo].[Employees] DROP CONSTRAINT [FK_Employees_AspNetUsers_TenantId_UserId];");
+
     public static void LinkUsersToCompanies(this MigrationBuilder migrationBuilder) =>
         migrationBuilder.Sql(
             $"ALTER TABLE [dbo].[AspNetUsers] ADD CONSTRAINT [FK_AspNetUsers_Tenants_TenantId] FOREIGN KEY ([TenantId]) REFERENCES [dbo].[{TenantTables.CompaniesTable}] ([Id]);");

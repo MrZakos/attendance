@@ -43,6 +43,19 @@ internal static class People
         return new IssuedAccount(body.GetProperty("signInName").GetString()!, body.GetProperty("activationCode").GetString()!);
     }
 
+    public static async Task<IssuedAccount> HiredEmployeeAsync(Company company, string localName, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(company);
+
+        using var response = await company.Admin.PostAsync(
+            "/api/v1/employees",
+            new { personnelNumber = $"P-{Guid.NewGuid():N}"[..14], displayName = "Hired Employee", localName },
+            cancellationToken);
+        response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync(cancellationToken));
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken);
+        return new IssuedAccount(body.GetProperty("signInName").GetString()!, body.GetProperty("activationCode").GetString()!);
+    }
+
     public static async Task<IssuedAccount> EmployeeAsync(AppHostFixture fixture, Company company, string localName, CancellationToken cancellationToken)
     {
         SignInName.TryCreate(localName, company.Code, out var name).ShouldBeTrue();

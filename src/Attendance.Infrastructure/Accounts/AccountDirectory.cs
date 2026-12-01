@@ -36,6 +36,65 @@ internal sealed class AccountDirectory(
         return outcome;
     }
 
+    public async Task<UserId?> FindAsync(SignInName signInName, CancellationToken cancellationToken) =>
+        await users.FindByNameAsync(signInName.ToString()) is { } user ? new UserId(user.Id) : null;
+
+    public async Task<EmployeeAccountResult> ProvideEmployeeAccountAsync(
+        TenantId company,
+        SignInName signInName,
+        string displayName,
+        CancellationToken cancellationToken)
+    {
+        EmployeeAccountResult outcome = new EmployeeAccountUnavailable();
+        await db.InTransactionAsync(async token =>
+        {
+            await AccountLocks.TakeCompanyLockAsync(db, company, token);
+            if (await users.FindByNameAsync(signInName.ToString()) is not { } existing)
+            {
+                var created = await CreateUserAsync(new NewAccount(company, signInName, displayName, AccountRole.Employee))
+                    ?? throw new InvalidOperationException("The employee sign-in name was taken during the add.");
+                outcome = new EmployeeAccountProvided(new UserId(created.Id), Renewed: false);
+                return true;
+            }
+
+            if (!await IsPendingEmployeeAsync(existing, company))
+            {
+                outcome = new EmployeeAccountUnavailable();
+                return false;
+            }
+
+            existing.DisplayName = displayName;
+            Ensure(await users.UpdateAsync(existing), "Renaming an employee account");
+            outcome = new EmployeeAccountProvided(new UserId(existing.Id), Renewed: true);
+            return true;
+        }, cancellationToken);
+        return outcome;
+    }
+
+    public async Task<EmployeeCodeResult> IssuePendingEmployeeCodeAsync(TenantId company, UserId user, CancellationToken cancellationToken)
+    {
+        EmployeeCodeResult outcome = new EmployeeCodeRefused();
+        await db.InTransactionAsync(async token =>
+        {
+            await AccountLocks.TakeCompanyLockAsync(db, company, token);
+            if (await users.FindByIdAsync(user.Value.ToString()) is not { } account || !await IsPendingEmployeeAsync(account, company))
+            {
+                outcome = new EmployeeCodeRefused();
+                return false;
+            }
+
+            outcome = new EmployeeCodeIssued(await codes.IssueNewWithinTransactionAsync(account.Id, token));
+            return true;
+        }, cancellationToken);
+        return outcome;
+    }
+
+    private async Task<bool> IsPendingEmployeeAsync(AttendanceUser account, TenantId company) =>
+        account.TenantId == company.Value
+        && account.PasswordHash is null
+        && account.IsActive
+        && await users.IsInRoleAsync(account, AccountRoles.Employee);
+
     public async Task<CompanyAdminInvitation> InviteCompanyAdminAsync(
         TenantId company,
         SignInName signInName,

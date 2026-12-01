@@ -11,5 +11,7 @@ public static class AuditActors
 
     public static string Company(TenantId company) => string.Create(CultureInfo.InvariantCulture, $"Company/{company.Value:N}");
 
+    public static string Employee(EmployeeId employee) => string.Create(CultureInfo.InvariantCulture, $"Employee/{employee.Value:N}");
+
     public static string Account(UserId user) => string.Create(CultureInfo.InvariantCulture, $"Account/{user.Value:N}");
 }

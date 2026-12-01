@@ -91,8 +91,10 @@ public sealed class TenantIsolationTests(AppHostFixture fixture)
         var companyA = await CreateAsync(fixture, cancellationToken);
         var companyB = await CreateAsync(fixture, cancellationToken);
 
+        var accountOfB = await AccountAsync(fixture, companyB, cancellationToken);
+
         await using var context = fixture.For(companyA);
-        context.Employees.Add(new Employee(new EmployeeId(Guid.NewGuid()), companyB, "P-INTRUDER"));
+        context.Employees.Add(new Employee(new EmployeeId(Guid.NewGuid()), companyB, accountOfB, "P-INTRUDER"));
         var failure = await Should.ThrowAsync<DbUpdateException>(() => context.SaveChangesAsync(cancellationToken));
 
         failure.InnerException.ShouldBeOfType<SqlException>().Number.ShouldBe(AdminSql.BlockPredicateViolation);
@@ -105,10 +107,11 @@ public sealed class TenantIsolationTests(AppHostFixture fixture)
         var companyA = await CreateAsync(fixture, cancellationToken);
         var companyB = await CreateAsync(fixture, cancellationToken);
         var employee = await HireAsync(fixture, companyA, cancellationToken);
+        var accountOfB = await AccountAsync(fixture, companyB, cancellationToken);
 
         await using var context = fixture.For(companyA);
         var failure = await Should.ThrowAsync<SqlException>(() => context.Database.ExecuteSqlAsync(
-            $"UPDATE [Employees] SET [TenantId] = {companyB.Value} WHERE [Id] = {employee.Value}",
+            $"UPDATE [Employees] SET [TenantId] = {companyB.Value}, [UserId] = {accountOfB.Value} WHERE [Id] = {employee.Value}",
             cancellationToken));
 
         failure.Number.ShouldBe(AdminSql.BlockPredicateViolation);
@@ -135,7 +138,7 @@ public sealed class TenantIsolationTests(AppHostFixture fixture)
         var cancellationToken = TestContext.Current.CancellationToken;
 
         await using var context = fixture.AsAdmin();
-        context.Employees.Add(new Employee(new EmployeeId(Guid.NewGuid()), default, "P-NOBODY"));
+        context.Employees.Add(new Employee(new EmployeeId(Guid.NewGuid()), default, new UserId(Guid.NewGuid()), "P-NOBODY"));
         var failure = await Should.ThrowAsync<DbUpdateException>(() => context.SaveChangesAsync(cancellationToken));
 
         var sqlFailure = failure.InnerException.ShouldBeOfType<SqlException>();

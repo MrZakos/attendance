@@ -4,12 +4,13 @@ namespace Attendance.Domain.Employees;
 
 public sealed class Employee
 {
-    public Employee(EmployeeId id, TenantId tenantId, string personnelNumber)
+    public Employee(EmployeeId id, TenantId tenantId, UserId userId, string personnelNumber)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(personnelNumber);
 
         Id = id;
         TenantId = tenantId;
+        UserId = userId;
         PersonnelNumber = personnelNumber;
         Status = EmployeeStatus.Active;
     }
@@ -17,6 +18,8 @@ public sealed class Employee
     public EmployeeId Id { get; }
 
     public TenantId TenantId { get; }
+
+    public UserId UserId { get; }
 
     public string PersonnelNumber { get; }
 

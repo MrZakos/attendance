@@ -26,6 +26,7 @@ internal sealed class ClockEventConfiguration : IEntityTypeConfiguration<ClockEv
         builder.Property(clockEvent => clockEvent.TimeZoneId).HasMaxLength(64).IsUnicode(false);
         builder.Property(clockEvent => clockEvent.Provider).HasMaxLength(50).IsUnicode(false);
         builder.Property(clockEvent => clockEvent.RoundTrip).HasColumnName("RoundTripTicks");
+        builder.Property(clockEvent => clockEvent.ServerSkew).HasColumnName("ServerSkewTicks");
         builder.Property(clockEvent => clockEvent.ProviderResponse);
         builder.Property(clockEvent => clockEvent.IdempotencyKey);
 

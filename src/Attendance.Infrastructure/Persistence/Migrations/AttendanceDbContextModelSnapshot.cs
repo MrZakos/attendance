@@ -17,7 +17,7 @@ partial class AttendanceDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261201082933_ReadCommittedSnapshot";
+    public override string LastMigrationId => "20261201100031_EmployeeAccountsAndSkew";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -99,11 +99,20 @@ partial class AttendanceDbContextModelSnapshot : ModelSnapshot
                 b.Property<byte>("Status")
                     .HasColumnType("tinyint");
 
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uniqueidentifier");
+
                 b.HasKey("TenantId", "Id");
 
                 b.HasIndex("TenantId", "PersonnelNumber")
                     .IsUnique()
                     .HasDatabaseName("UX_Employees_PersonnelNumber");
+
+                var index = b.HasIndex("TenantId", "UserId")
+                    .IsUnique()
+                    .HasDatabaseName("UX_Employees_UserId");
+
+                SqlServerIndexBuilderExtensions.IncludeProperties(index, new[] { "Status" });
 
                 b.ToTable("Employees", t =>
                     {
@@ -145,6 +154,10 @@ partial class AttendanceDbContextModelSnapshot : ModelSnapshot
                 b.Property<long>("RoundTrip")
                     .HasColumnType("bigint")
                     .HasColumnName("RoundTripTicks");
+
+                b.Property<long>("ServerSkew")
+                    .HasColumnType("bigint")
+                    .HasColumnName("ServerSkewTicks");
 
                 b.Property<Guid>("ShiftId")
                     .HasColumnType("uniqueidentifier");

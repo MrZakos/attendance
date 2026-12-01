@@ -14,6 +14,7 @@ public sealed class ClockEvent
         string timeZoneId,
         string provider,
         TimeSpan roundTrip,
+        TimeSpan serverSkew,
         string providerResponse,
         Guid idempotencyKey)
     {
@@ -31,6 +32,7 @@ public sealed class ClockEvent
         TimeZoneId = timeZoneId;
         Provider = provider;
         RoundTrip = roundTrip;
+        ServerSkew = serverSkew;
         ProviderResponse = providerResponse;
         IdempotencyKey = idempotencyKey;
     }
@@ -52,6 +54,8 @@ public sealed class ClockEvent
     public string Provider { get; }
 
     public TimeSpan RoundTrip { get; }
+
+    public TimeSpan ServerSkew { get; }
 
     public string ProviderResponse { get; }
 

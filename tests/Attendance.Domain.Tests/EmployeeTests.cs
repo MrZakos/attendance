@@ -8,7 +8,7 @@ public sealed class EmployeeTests
     [Fact]
     public void NewEmployeesMayClock()
     {
-        var employee = new Employee(new EmployeeId(Guid.NewGuid()), new TenantId(Guid.NewGuid()), "P-1001");
+        var employee = new Employee(new EmployeeId(Guid.NewGuid()), new TenantId(Guid.NewGuid()), new UserId(Guid.NewGuid()), "P-1001");
 
         employee.CanClock.ShouldBeTrue();
     }
@@ -16,7 +16,7 @@ public sealed class EmployeeTests
     [Fact]
     public void DeactivatedEmployeesMayNotClock()
     {
-        var employee = new Employee(new EmployeeId(Guid.NewGuid()), new TenantId(Guid.NewGuid()), "P-1001");
+        var employee = new Employee(new EmployeeId(Guid.NewGuid()), new TenantId(Guid.NewGuid()), new UserId(Guid.NewGuid()), "P-1001");
 
         employee.Deactivate();
 
@@ -28,5 +28,5 @@ public sealed class EmployeeTests
     [InlineData("")]
     [InlineData("   ")]
     public void PersonnelNumberIsRequired(string personnelNumber) =>
-        Should.Throw<ArgumentException>(() => new Employee(new EmployeeId(Guid.NewGuid()), new TenantId(Guid.NewGuid()), personnelNumber));
+        Should.Throw<ArgumentException>(() => new Employee(new EmployeeId(Guid.NewGuid()), new TenantId(Guid.NewGuid()), new UserId(Guid.NewGuid()), personnelNumber));
 }
