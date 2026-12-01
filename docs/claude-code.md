@@ -1,0 +1,90 @@
+# How Claude Code was used
+
+Claude Code wrote this system, from the specification to the code, tests, migrations, CI and documentation. The owner made every product decision, approved every plan and held the secrets. This page shows how that worked, with evidence you can check, and where Claude Code's output needed review, correction or a person.
+
+## The deliverables
+
+| Item | Where |
+| --- | --- |
+| Rules Claude Code follows in this repository | [`CLAUDE.md`](../CLAUDE.md) |
+| The `.claude` directory | [`.claude/`](../.claude/): the approved work plans, the independent reviewer's brief, and a snapshot of the project memory |
+| Work plans, one per phase, each approved by the owner before any code | [`.claude/plans/`](../.claude/plans/) |
+| Decisions, alternatives, edge cases, exclusions and limitations | [`DECISIONS.md`](../DECISIONS.md) |
+| Specification (living document, written with Claude) | [Specification and Implementation Plan](https://claude.ai/artifact/2Bn8VRswC8dcU11gqaxbWB) |
+| Every change | Pull requests [#1](https://github.com/MrZakos/attendance/pull/1) to the latest, each with a description of what changed and what was checked, and from #3 on what the independent review found |
+
+Commits made by Claude Code carry `Co-Authored-By: Claude Opus 5.5` and a `Claude-Session` link.
+
+## The workflow
+
+```mermaid
+flowchart LR
+    spec["Specification<br/>(D1-D12 asked as prompts)"] --> plan["Plan mode:<br/>phase plan"]
+    plan -->|owner approves| code["Code, tests,<br/>migrations, docs"]
+    code --> local["Local build (0 warnings)<br/>and unit tests"]
+    local --> pr["Pull request"]
+    pr --> review["Independent review agent<br/>(fresh context, read-only)"]
+    pr --> ci["CI: build, all tests<br/>incl. end to end, gitleaks"]
+    review -->|findings| code
+    ci -->|failures| code
+    review -->|clean| merge["Squash merge"]
+    ci -->|green| merge
+    merge --> memory["CLAUDE.md and<br/>memory updated"]
+```
+
+1. **Specification first.** Claude Code drafted the specification as a Claude Doc. It researched the time providers (live probes on 2026-11-30), checked package versions, and put the twelve decisions D1-D12 to the owner as prompts, each with a recommended default and alternatives. The owner changed two of them: D1, dropping Azure Maps for time.foo, and D7, no break tracking.
+2. **Plan mode for every phase.** Before writing code, Claude Code wrote a plan and the owner approved it. The plan named the files, the tests and the risks. Six plans cover Phases 0-5.
+3. **Decisions as prompts.** Open product questions went to the owner as multiple-choice prompts with a recommended option, for example the Phase 5 questions and the choice of CI-only verification.
+4. **Implementation.** Claude Code wrote the code, tests, EF Core migrations (generated, then extended with row-level security helpers), OpenAPI contract, CI workflow, threat model and docs.
+5. **Local verification.** `dotnet build -c Release` with warnings and analyzers as errors, then the unit suites, before every push. Until partway through Phase 5b the end-to-end suite also ran locally.
+6. **An independent review per pull request, from Phase 2 (PR #3) on.** A separate agent with a fresh context reviewed each change, read-only. It was briefed with the scope and the rules but not with Claude Code's own conclusions. From PR #10 on, fixes went back to the same reviewer until it reported nothing above minor; before that, fixes were checked by their tests and CI. A few findings were deferred on purpose or left as designed, for example the data protection key ring (Phase 9); the pull request says so each time.
+7. **CI and merge.** A pull request was merged (squash) only with CI green and, from #3 on, nothing above minor left open from the review, except findings deferred on purpose and stated in the pull request.
+8. **Memory.** `CLAUDE.md` was updated in each pull request, the project memory note as the work went on (the snapshot in `.claude/memory/` is from 2026-12-01), and the specification's decision log after each phase; Phase 5's comes after 5e. That let the work continue across automatic context compactions.
+
+## Evidence by pull request
+
+| PR | Phase | What the independent review or CI found |
+| --- | --- | --- |
+| [#1](https://github.com/MrZakos/attendance/pull/1) | 0 Foundation | No review recorded. Findings (Asp.Versioning and OpenAPI incompatibility, Redis without TLS, SqlClient and invariant globalization) are in the spec's decision log |
+| [#2](https://github.com/MrZakos/attendance/pull/2) | 1 Domain and trusted time | No review recorded; 78 tests and 2 live provider contract tests green |
+| [#3](https://github.com/MrZakos/attendance/pull/3) | 2 Persistence and isolation | **7 issues**, for example an idempotency takeover that could reset a completed key, an unfiltered companies table, a context created before the company was set, a claim racing a release |
+| [#4](https://github.com/MrZakos/attendance/pull/4) | 3a Accounts and MFA | **2 high, 5 medium**: a correct password reset the failure count before the second step (codes guessable past lockout); session fixation; recovery codes broken after one use and unsalted |
+| [#5](https://github.com/MrZakos/attendance/pull/5) | 3b Passkeys | **4 medium, 3 low**: replayable captured sign-in, a thief's sessions surviving a passkey removal, no size limits, origin checked only against a header |
+| [#6](https://github.com/MrZakos/attendance/pull/6) | 4a Employees | **1 medium, 4 low**: a second add revoking the code the first had just returned; a suspended company's admin could still add employees |
+| [#7](https://github.com/MrZakos/attendance/pull/7) | 4b Clocking API | **1 should-fix**: clock-out read the latest shift instead of the open one; 3 minor |
+| [#8](https://github.com/MrZakos/attendance/pull/8) | 5a Gateway | **1 blocker** (paths under `/health/` skipped the rate limits) and 3 should-fix: Aspire's publish-mode forwarded-headers switch, one address holding every slot, chunked bodies |
+| [#9](https://github.com/MrZakos/attendance/pull/9) | 5b Metrics | **2 should-fix**: a histogram sum read as a counter; some clock answers uncounted |
+| [#10](https://github.com/MrZakos/attendance/pull/10) | 5c-1 Teams and managers | **3 should-fix over four rounds**, all in the cross-database role update: a stale Manager role after a partial failure, a dirty change tracker on retry, a false 412 after a retried commit |
+| [#11](https://github.com/MrZakos/attendance/pull/11) | CI flake fix | **Blocker in Claude Code's first fix:** the reviewer's probe showed the `Source` check could never match the real exception. It also traced the real cause, a connection left open without the company set |
+| [#12](https://github.com/MrZakos/attendance/pull/12) | 5c-2 Employees | **4 should-fix**: an edit not safe to retry across the two databases, a half-done deactivation invisible to the admin, a timing-dependent test, an optional `teamId` that silently removed the team |
+
+## Where Claude Code added value
+
+- **Speed with a quality bar.** Phases 0-4 and five Phase 5 pull requests in about 22.5 hours of elapsed time, from the first commit on 2026-11-30 to PR #12 on 2026-12-01. Each has full tests, about 450 automated tests in all, 134 of them end to end against real SQL Server and Redis containers.
+- **Security depth.** Row-level security with a least-privilege login, server-side sessions, MFA and passkeys, rate limits, an OpenAPI-driven cross-company guard, and a STRIDE threat model kept current per pull request.
+- **Research.** Live probes of four free time APIs before choosing D1, and checks of package versions and licences (MediatR's licence change ruled it out in D11).
+- **Finding its own mistakes before the owner did.** Before any merge, the independent reviews caught 27 findings rated blocker, high, medium or should-fix, plus Phase 2's seven ungraded issues and many minor ones (table above).
+- **Root-causing a flaky test.** It failed CI once in PR #9 and was re-run. When it failed again in PR #10, it was traced instead of re-run: the independent review found the cause after Claude Code's first fix missed (PR #11). The fix closed a real production gap, where a query could run without the company set.
+
+## Where its output needed review, correction or a person
+
+**Corrected through review and CI (Claude Code's own mistakes).**
+- The defects in the table above were all written by Claude Code and caught before merging. The cross-database logic in 5c needed four review rounds.
+- Claude Code's first fix for the flaky test was wrong. It matched the exception's `Source`, which SqlClient's rethrow loses; the reviewer proved this with a probe.
+- Build-time corrections were routine: analyzer errors (unused usings, culture-sensitive string comparisons, methods over the 60-line limit). The build treats warnings as errors, so none reached a pull request.
+- Two first designs needed rework after review: the manager-role update and the employee edit. Both were made retry-safe and self-repairing.
+
+**Decided or done by a person (the owner).**
+- Every product decision (D1-D12 and the later ones in `DECISIONS.md`), including the two changes to Claude Code's recommendations: D1 and D7.
+- Plan approval before every phase.
+- Secrets: the production Redis connection string is kept out of the repository and every document, and goes into the deployment secrets in Phase 9. Enabling TLS on Redis and rotating its password is an owner action, still open.
+- The environment: when the machine ran critically low on memory during a local `aspire run` in Phase 5b, Claude Code stopped it, and the owner chose to run heavy tests in CI.
+
+**Limits to keep in mind.**
+- Since partway through Phase 5b, the end-to-end suite has run in CI only; the full local walkthrough is planned after Phase 5e.
+- The reviews are another Claude Code agent, not an external review. The specification keeps a security review and a penetration test in Phase 8.
+
+## What is not included, and why
+
+- **Session transcripts.** They contain secrets and other private data. The plans, pull request descriptions, commit trailers, the memory snapshot and this page are the evidence instead.
+- **References to the owner's other private repositories,** whose patterns the Phase 0 plan reused. They are redacted in the copied plans.

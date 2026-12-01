@@ -7,6 +7,7 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
 - Specification: https://claude.ai/artifact/2Bn8VRswC8dcU11gqaxbWB. It is a Claude Doc: read it through the Claude Docs connector before changing behaviour, because the owner may have edited it.
 - Summary page: https://claude.ai/artifact/CeLc34fqBNeBV499VAE8mo.
 - Decisions D1-D12 and the decision log are in section 9 of the specification.
+- [`DECISIONS.md`](DECISIONS.md) summarises the decisions, alternatives, edge cases, exclusions and limitations; update it with each decision. [`docs/claude-code.md`](docs/claude-code.md) records how Claude Code is used, and [`.claude/plans/`](.claude/plans/) keeps every approved plan: add each new phase plan there.
 
 ## Rules
 
