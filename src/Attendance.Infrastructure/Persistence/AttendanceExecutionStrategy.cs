@@ -25,7 +25,9 @@ internal sealed class AttendanceExecutionStrategy(ExecutionStrategyDependencies 
 
     protected override void OnRetry()
     {
-        var connection = Dependencies.CurrentContext.Context.Database.GetDbConnection();
+        var database = Dependencies.CurrentContext.Context.Database;
+        database.UseTransaction(null);
+        var connection = database.GetDbConnection();
         if (connection.State != ConnectionState.Closed)
         {
             connection.Close();
