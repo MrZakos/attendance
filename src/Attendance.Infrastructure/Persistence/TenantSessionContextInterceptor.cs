@@ -10,8 +10,18 @@ internal sealed class TenantSessionContextInterceptor : DbConnectionInterceptor
 
     public override void ConnectionOpened(DbConnection connection, ConnectionEndEventData eventData)
     {
-        using var command = SetTenantCommand(connection, eventData);
-        command.ExecuteNonQuery();
+        ArgumentNullException.ThrowIfNull(connection);
+
+        try
+        {
+            using var command = SetTenantCommand(connection, eventData);
+            command.ExecuteNonQuery();
+        }
+        catch
+        {
+            connection.Close();
+            throw;
+        }
     }
 
     public override async Task ConnectionOpenedAsync(
@@ -19,8 +29,18 @@ internal sealed class TenantSessionContextInterceptor : DbConnectionInterceptor
         ConnectionEndEventData eventData,
         CancellationToken cancellationToken = default)
     {
-        await using var command = SetTenantCommand(connection, eventData);
-        await command.ExecuteNonQueryAsync(cancellationToken);
+        ArgumentNullException.ThrowIfNull(connection);
+
+        try
+        {
+            await using var command = SetTenantCommand(connection, eventData);
+            await command.ExecuteNonQueryAsync(cancellationToken);
+        }
+        catch
+        {
+            await connection.CloseAsync();
+            throw;
+        }
     }
 
     private static DbCommand SetTenantCommand(DbConnection connection, ConnectionEndEventData eventData)
