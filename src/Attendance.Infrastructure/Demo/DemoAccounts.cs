@@ -54,6 +54,28 @@ public sealed partial class DemoAccounts(
     public async Task RetireAsync(CancellationToken cancellationToken)
     {
         var retired = new List<string>();
+        List<string> failed;
+        try
+        {
+            failed = await RetireStepsAsync(retired, cancellationToken);
+        }
+        finally
+        {
+            if (retired.Count > 0)
+            {
+                await audit.WritePlatformAsync(Entry("demo.retired", "Platform", new { Retired = retired }), CancellationToken.None);
+                LogRetired(retired);
+            }
+        }
+
+        if (failed.Count > 0)
+        {
+            throw new InvalidOperationException($"These companies created by the demo operator could not be suspended: {string.Join(", ", failed)}.");
+        }
+    }
+
+    private async Task<List<string>> RetireStepsAsync(List<string> retired, CancellationToken cancellationToken)
+    {
         if (await SetOperatorActiveAsync(active: false, cancellationToken))
         {
             retired.Add(DemoCredentials.Operator.SignInName);
@@ -79,17 +101,7 @@ public sealed partial class DemoAccounts(
             }
         }
 
-        var failed = await SuspendVisitorCompaniesAsync(retired, cancellationToken);
-        if (retired.Count > 0)
-        {
-            await audit.WritePlatformAsync(Entry("demo.retired", "Platform", new { Retired = retired }), CancellationToken.None);
-            LogRetired(retired);
-        }
-
-        if (failed.Count > 0)
-        {
-            throw new InvalidOperationException($"These companies created by the demo operator could not be suspended: {string.Join(", ", failed)}.");
-        }
+        return await SuspendVisitorCompaniesAsync(retired, cancellationToken);
     }
 
     private async Task EnsureCompanyAsync(CancellationToken cancellationToken)
