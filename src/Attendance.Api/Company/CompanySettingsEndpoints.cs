@@ -33,7 +33,7 @@ public static class CompanySettingsEndpoints
         HttpResponse response,
         CancellationToken cancellationToken)
     {
-        if (await handler.HandleAsync(new GetCompanySettingsQuery(Current(tenants)), cancellationToken) is not { } settings)
+        if (await handler.HandleAsync(new GetCompanySettingsQuery(tenants.RequiredCompany()), cancellationToken) is not { } settings)
         {
             return NotFound();
         }
@@ -57,7 +57,7 @@ public static class CompanySettingsEndpoints
 
         var result = await handler.HandleAsync(
             new UpdateCompanySettingsCommand(
-                Current(tenants),
+                tenants.RequiredCompany(),
                 expectedVersion,
                 request.MissingClockOutLimitHours is { } hours ? TimeSpan.FromHours(hours) : null,
                 request.RetentionYears,
@@ -74,14 +74,11 @@ public static class CompanySettingsEndpoints
         };
     }
 
-    private static TenantId Current(ITenantContext tenants) =>
-        tenants.TenantId ?? throw new InvalidOperationException("No company is set for this request.");
-
     private static Ok<CompanySettingsResponse> Present(CompanySettingsView settings, HttpResponse response)
     {
         EntityTags.Write(response, settings.Version);
         return TypedResults.Ok(new CompanySettingsResponse(settings.MissingClockOutLimit.TotalHours, settings.RetentionYears, settings.RequireEmployeeMfa));
     }
 
-    private static IResult NotFound() => Problems.Of(StatusCodes.Status404NotFound, "not-found", "No such company.");
+    private static IResult NotFound() => Problems.NotFound("No such company.");
 }

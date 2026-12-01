@@ -36,6 +36,19 @@ public sealed class EmployeeHandlerTests
     }
 
     [Fact]
+    public async Task AddingAPendingEmployeeAgainMovesThemToTheGivenTeam()
+    {
+        var team = new Attendance.Domain.Teams.Team(new TeamId(Guid.NewGuid()), _company, "Kitchen");
+        _teams.Teams[team.Id] = team;
+        (await Add("P-2003", "Cleo Muster", "cleo")).ShouldBeOfType<EmployeeAdded>();
+
+        (await Add("P-2003", "Cleo Muster", "cleo", team.Id.Value)).ShouldBeOfType<EmployeeAdded>();
+
+        _roster.Employees.ShouldHaveSingleItem().TeamId.ShouldBe(team.Id);
+        _audit.CompanyEntries.ShouldHaveSingleItem().Entry.Data.ShouldContain(team.Id.Value.ToString());
+    }
+
+    [Fact]
     public async Task AnUnknownTeamIsRefusedBeforeAnAccountIsMade()
     {
         (await Add("P-2002", "Ben Muster", "ben", Guid.NewGuid())).ShouldBeOfType<EmployeeTeamMissing>();

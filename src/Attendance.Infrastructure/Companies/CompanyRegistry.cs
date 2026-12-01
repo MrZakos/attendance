@@ -45,7 +45,7 @@ internal sealed class CompanyRegistry(TenantDbContextFactory contexts, IIdGenera
         var found = await context.Tenants.AsNoTracking()
             .Select(tenant => new { Tenant = tenant, Version = EF.Property<byte[]>(tenant, RowVersion) })
             .SingleOrDefaultAsync(cancellationToken);
-        return found is null ? null : new CompanyRecord(found.Tenant, Convert.ToBase64String(found.Version));
+        return found is null ? null : new CompanyRecord(found.Tenant, RowVersions.Encode(found.Version));
     }
 
     public async Task<CompanyChangeResult> ChangeAsync(

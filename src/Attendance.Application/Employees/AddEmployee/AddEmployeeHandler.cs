@@ -104,6 +104,11 @@ public sealed class AddEmployeeHandler(
             return new EmployeePersonnelNumberTaken();
         }
 
+        if (request.Command.TeamId is { } team && holder.Team != new TeamId(team))
+        {
+            await roster.AssignTeamAsync(request.Command.Company, holder.Employee, new TeamId(team), cancellationToken);
+        }
+
         await audit.WriteAsync(request.Command.Company, Entry(request, holder.Employee, "employee.code-reissued", renewed: true), cancellationToken);
         return new EmployeeAdded(holder.Employee, request.PersonnelNumber, request.DisplayName, request.SignInName.ToString(), issued.ActivationCode);
     }
@@ -117,6 +122,7 @@ public sealed class AddEmployeeHandler(
             request.PersonnelNumber,
             SignInName = request.SignInName.ToString(),
             request.DisplayName,
+            request.Command.TeamId,
             Renewed = renewed,
         }));
 

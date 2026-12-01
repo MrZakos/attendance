@@ -11,4 +11,6 @@ public interface IEmployeeRoster
     Task<bool> IsEmployedAsync(TenantId company, UserId user, CancellationToken cancellationToken);
 
     Task<EmployeeSaveResult> AddAsync(Employee employee, AuditEntry audit, CancellationToken cancellationToken);
+
+    Task AssignTeamAsync(TenantId company, EmployeeId employee, TeamId team, CancellationToken cancellationToken);
 }

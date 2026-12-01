@@ -24,18 +24,19 @@ public sealed class SetTeamManagersHandler(ITeamDirectory teams, IAccountDirecto
                 command.Company,
                 command.Team,
                 managers,
+                command.ExpectedVersion,
                 before => TeamAudit.Entry(
                     command.Admin,
                     "team.managers-replaced",
                     command.Team,
                     new { Before = before.Select(employee => employee.Value), After = managers.Select(employee => employee.Value) }),
                 token);
-            foreach (var standing in change.Affected)
+            if (change.Result is TeamAnswered)
             {
-                await accounts.SetManagerRoleAsync(standing.User, standing.ManagesTeams, token);
+                await accounts.SyncManagerRolesAsync(command.Company, change.CompanyManagers, token);
             }
 
             return change.Result;
-        }, cancellationToken);
+        }, CancellationToken.None);
     }
 }

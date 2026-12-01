@@ -22,7 +22,7 @@ namespace Attendance.Api.Json;
 [JsonSerializable(typeof(CompanySettingsResponse))]
 [JsonSerializable(typeof(UpdateSettingsRequest))]
 [JsonSerializable(typeof(TeamResponse))]
-[JsonSerializable(typeof(IReadOnlyList<TeamResponse>))]
+[JsonSerializable(typeof(TeamResponse[]))]
 [JsonSerializable(typeof(CreateTeamRequest))]
 [JsonSerializable(typeof(RenameTeamRequest))]
 [JsonSerializable(typeof(TeamManagersRequest))]

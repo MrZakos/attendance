@@ -31,7 +31,7 @@ public static class EmployeeEndpoints
         CancellationToken cancellationToken)
     {
         response.Headers.CacheControl = "no-store";
-        var company = tenants.TenantId ?? throw new InvalidOperationException("The request has no company.");
+        var company = tenants.RequiredCompany();
         var result = await handler.HandleAsync(
             new AddEmployeeCommand(company, SessionFacts.User(principal), request.PersonnelNumber, request.DisplayName, request.LocalName, request.TeamId),
             cancellationToken);

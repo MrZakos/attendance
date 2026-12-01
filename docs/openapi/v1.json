@@ -580,6 +580,26 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "Precondition Failed",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Precondition Required",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         }
       }
@@ -1726,7 +1746,6 @@
           "id",
           "name",
           "managers",
-          "activeMembers",
           "version"
         ],
         "type": "object",
@@ -1744,10 +1763,6 @@
               "type": "string",
               "format": "uuid"
             }
-          },
-          "activeMembers": {
-            "type": "integer",
-            "format": "int32"
           },
           "version": {
             "type": "string"

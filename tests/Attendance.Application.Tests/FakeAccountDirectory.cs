@@ -21,7 +21,9 @@ internal sealed class FakeAccountDirectory : IAccountDirectory
 
     public int LockedRuns { get; private set; }
 
-    public Dictionary<UserId, bool> ManagerRoles { get; } = [];
+    public int RoleSyncs { get; private set; }
+
+    public HashSet<UserId> Managers { get; } = [];
 
     public async Task<T> UnderCompanyLockAsync<T>(TenantId company, Func<CancellationToken, Task<T>> work, CancellationToken cancellationToken)
     {
@@ -29,9 +31,11 @@ internal sealed class FakeAccountDirectory : IAccountDirectory
         return await work(cancellationToken);
     }
 
-    public Task SetManagerRoleAsync(UserId user, bool manager, CancellationToken cancellationToken)
+    public Task SyncManagerRolesAsync(TenantId company, IReadOnlyCollection<UserId> managers, CancellationToken cancellationToken)
     {
-        ManagerRoles[user] = manager;
+        RoleSyncs++;
+        Managers.Clear();
+        Managers.UnionWith(managers);
         return Task.CompletedTask;
     }
 

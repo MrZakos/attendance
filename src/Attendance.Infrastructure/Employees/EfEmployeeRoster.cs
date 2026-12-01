@@ -18,7 +18,7 @@ internal sealed class EfEmployeeRoster(AttendanceDbContext db, IUnitOfWork unitO
     public Task<EmployeeLink?> FindByPersonnelNumberAsync(TenantId company, string personnelNumber, CancellationToken cancellationToken) =>
         db.Employees.AsNoTracking()
             .Where(employee => employee.TenantId == company && employee.PersonnelNumber == personnelNumber)
-            .Select(employee => new EmployeeLink(employee.Id, employee.UserId))
+            .Select(employee => new EmployeeLink(employee.Id, employee.UserId, employee.TeamId))
             .SingleOrDefaultAsync(cancellationToken);
 
     public Task<bool> IsEmployedAsync(TenantId company, UserId user, CancellationToken cancellationToken) =>
@@ -39,6 +39,11 @@ internal sealed class EfEmployeeRoster(AttendanceDbContext db, IUnitOfWork unitO
             ConcurrencyConflict => throw new InvalidOperationException("A new employee cannot conflict on a row version."),
         };
     }
+
+    public Task AssignTeamAsync(TenantId company, EmployeeId employee, TeamId team, CancellationToken cancellationToken) =>
+        db.Employees
+            .Where(stored => stored.TenantId == company && stored.Id == employee)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(stored => stored.TeamId, (TeamId?)team), cancellationToken);
 
     private async Task<EmployeeSaveResult> AlreadyStoredAsync(Employee employee, CancellationToken cancellationToken) =>
         await db.Employees.AsNoTracking().AnyAsync(stored => stored.TenantId == employee.TenantId && stored.Id == employee.Id, cancellationToken)

@@ -58,18 +58,19 @@ public sealed class TeamHandlerTests
     }
 
     [Fact]
-    public async Task ManagersAreReplacedUnderTheCompanyLockAndTheirRolesFollow()
+    public async Task EveryManagersChangeSetsTheCompanysRolesUnderTheLock()
     {
         var team = await TeamAsync("Floor");
         var (anna, annaUser) = Person();
         var (ben, benUser) = Person();
 
         (await SetManagers(team, anna.Value, ben.Value)).ShouldBeOfType<TeamAnswered>();
+        _accounts.Managers.ShouldContain(annaUser);
         (await SetManagers(team, ben.Value)).ShouldBeOfType<TeamAnswered>();
 
         _accounts.LockedRuns.ShouldBe(2);
-        _accounts.ManagerRoles[annaUser].ShouldBeFalse();
-        _accounts.ManagerRoles[benUser].ShouldBeTrue();
+        _accounts.RoleSyncs.ShouldBe(2);
+        _accounts.Managers.ShouldHaveSingleItem().ShouldBe(benUser);
     }
 
     [Fact]
@@ -83,7 +84,7 @@ public sealed class TeamHandlerTests
         await SetManagers(floor, anna.Value);
         await SetManagers(floor);
 
-        _accounts.ManagerRoles[annaUser].ShouldBeTrue();
+        _accounts.Managers.ShouldHaveSingleItem().ShouldBe(annaUser);
     }
 
     [Fact]
@@ -107,7 +108,7 @@ public sealed class TeamHandlerTests
     }
 
     [Fact]
-    public async Task UnknownOrDeactivatedEmployeesCannotManage()
+    public async Task RefusedChangesLeaveTheRolesAlone()
     {
         var team = await TeamAsync("Floor");
         var (anna, _) = Person();
@@ -115,7 +116,8 @@ public sealed class TeamHandlerTests
 
         (await SetManagers(team, Guid.NewGuid())).ShouldBeOfType<TeamEmployeeNotFound>();
         (await SetManagers(team, anna.Value)).ShouldBeOfType<TeamEmployeeInactive>();
-        _accounts.ManagerRoles.ShouldBeEmpty();
+        (await Send(team, [], "stale")).ShouldBeOfType<TeamStale>();
+        _accounts.RoleSyncs.ShouldBe(0);
     }
 
     private (EmployeeId Employee, UserId User) Person()
@@ -133,6 +135,8 @@ public sealed class TeamHandlerTests
 
     private Task<TeamResult> SetManagers(TeamId team, params Guid[] employees) => Send(team, employees);
 
-    private Task<TeamResult> Send(TeamId team, IReadOnlyList<Guid>? employees) =>
-        new SetTeamManagersHandler(_teams, _accounts).HandleAsync(new SetTeamManagersCommand(Company, Admin, team, employees), TestContext.Current.CancellationToken);
+    private Task<TeamResult> Send(TeamId team, IReadOnlyList<Guid>? employees, string? version = FakeTeamDirectory.Version) =>
+        new SetTeamManagersHandler(_teams, _accounts).HandleAsync(
+            new SetTeamManagersCommand(Company, Admin, team, employees, version),
+            TestContext.Current.CancellationToken);
 }

@@ -65,33 +65,37 @@ internal sealed class FakeTeamDirectory : ITeamDirectory
         TenantId company,
         TeamId team,
         IReadOnlyCollection<EmployeeId> managers,
+        string? expectedVersion,
         Func<IReadOnlyList<EmployeeId>, AuditEntry> describe,
         CancellationToken cancellationToken)
     {
         if (!Teams.TryGetValue(team, out var stored))
         {
-            return Task.FromResult(new TeamManagersChange(new TeamNotFound(), []));
+            return Refused(new TeamNotFound());
+        }
+
+        if (!string.Equals(expectedVersion, Version, StringComparison.Ordinal))
+        {
+            return Refused(new TeamStale());
         }
 
         if (managers.Any(manager => !Accounts.ContainsKey(manager)))
         {
-            return Task.FromResult(new TeamManagersChange(new TeamEmployeeNotFound(), []));
+            return Refused(new TeamEmployeeNotFound());
         }
 
         if (managers.Any(Inactive.Contains))
         {
-            return Task.FromResult(new TeamManagersChange(new TeamEmployeeInactive(), []));
+            return Refused(new TeamEmployeeInactive());
         }
 
-        var before = Managers.GetValueOrDefault(team) ?? [];
+        Audit.Add(describe(Managers.GetValueOrDefault(team) ?? []));
         Managers[team] = [.. managers];
-        Audit.Add(describe(before));
-        var standings = before.Concat(managers)
-            .Distinct()
-            .Select(employee => new ManagerStanding(Accounts[employee], Managers.Values.Any(list => list.Contains(employee))))
-            .ToList();
-        return Task.FromResult(new TeamManagersChange(new TeamAnswered(View(stored)), standings));
+        var companyManagers = Managers.Values.SelectMany(links => links).Distinct().Select(employee => Accounts[employee]).ToList();
+        return Task.FromResult(new TeamManagersChange(new TeamAnswered(View(stored)), companyManagers));
     }
 
-    private TeamView View(Team team) => new(team.Id, team.Name, Managers.GetValueOrDefault(team.Id) ?? [], 0, Version);
+    private static Task<TeamManagersChange> Refused(TeamResult refusal) => Task.FromResult(new TeamManagersChange(refusal, []));
+
+    private TeamView View(Team team) => new(team.Id, team.Name, Managers.GetValueOrDefault(team.Id) ?? [], Version);
 }

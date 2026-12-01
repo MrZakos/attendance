@@ -24,6 +24,7 @@ public interface ITeamDirectory
         TenantId company,
         TeamId team,
         IReadOnlyCollection<EmployeeId> managers,
+        string? expectedVersion,
         Func<IReadOnlyList<EmployeeId>, AuditEntry> describe,
         CancellationToken cancellationToken);
 }

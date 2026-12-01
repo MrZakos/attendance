@@ -20,7 +20,7 @@ public interface IAccountDirectory
 
     Task<T> UnderCompanyLockAsync<T>(TenantId company, Func<CancellationToken, Task<T>> work, CancellationToken cancellationToken);
 
-    Task SetManagerRoleAsync(UserId user, bool manager, CancellationToken cancellationToken);
+    Task SyncManagerRolesAsync(TenantId company, IReadOnlyCollection<UserId> managers, CancellationToken cancellationToken);
 
     Task<CompanyAdminInvitation> InviteCompanyAdminAsync(
         TenantId company,

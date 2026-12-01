@@ -103,19 +103,29 @@ internal sealed class AccountDirectory(
         return outcome;
     }
 
-    public async Task SetManagerRoleAsync(UserId user, bool manager, CancellationToken cancellationToken)
+    public async Task SyncManagerRolesAsync(TenantId company, IReadOnlyCollection<UserId> managers, CancellationToken cancellationToken)
     {
-        var account = await users.FindByIdAsync(user.Value.ToString())
-            ?? throw new InvalidOperationException("An employee's account is missing.");
-        var holds = await users.IsInRoleAsync(account, AccountRoles.Manager);
-        if (manager && !holds)
+        ArgumentNullException.ThrowIfNull(managers);
+
+        if (db.Database.CurrentTransaction is null)
         {
-            Ensure(await users.AddToRoleAsync(account, AccountRoles.Manager), "Granting the manager role");
+            throw new InvalidOperationException("Manager roles change only under the company lock.");
         }
-        else if (!manager && holds)
+
+        var role = AccountRoles.Ids[AccountRoles.Manager];
+        var wanted = managers.Select(manager => manager.Value).ToHashSet();
+        var holders = await (from membership in db.UserRoles
+                             join user in db.Users on membership.UserId equals user.Id
+                             where membership.RoleId == role && user.TenantId == company.Value
+                             select membership.UserId).ToListAsync(cancellationToken);
+        var removed = holders.Where(holder => !wanted.Contains(holder)).ToList();
+        if (removed.Count > 0)
         {
-            Ensure(await users.RemoveFromRoleAsync(account, AccountRoles.Manager), "Removing the manager role");
+            await db.UserRoles.Where(membership => membership.RoleId == role && removed.Contains(membership.UserId)).ExecuteDeleteAsync(cancellationToken);
         }
+
+        db.UserRoles.AddRange(wanted.Except(holders).Select(user => new IdentityUserRole<Guid> { UserId = user, RoleId = role }));
+        await db.SaveChangesAsync(cancellationToken);
     }
 
     private async Task<bool> IsPendingEmployeeAsync(AttendanceUser account, TenantId company) =>
