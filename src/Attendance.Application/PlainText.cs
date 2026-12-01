@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 
 namespace Attendance.Application;
 
@@ -13,17 +14,16 @@ public static class PlainText
     public static bool IsPlain(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        return !text.Any(IsRefused);
+        return !text.EnumerateRunes().Any(IsRefused);
     }
 
     public static bool IsPlainIdentifier(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        return !text.Any(character => IsRefused(character) || char.GetUnicodeCategory(character) == UnicodeCategory.Format);
+        return !text.EnumerateRunes().Any(rune => IsRefused(rune) || Rune.GetUnicodeCategory(rune) == UnicodeCategory.Format);
     }
 
-    private static bool IsRefused(char character) =>
-        char.IsControl(character)
-        || char.GetUnicodeCategory(character) is UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator
-        || (int)character is (>= 0x202A and <= 0x202E) or (>= 0x2066 and <= 0x2069);
+    private static bool IsRefused(Rune rune) =>
+        Rune.GetUnicodeCategory(rune) is UnicodeCategory.Control or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator
+        || rune.Value is (>= 0x202A and <= 0x202E) or (>= 0x2066 and <= 0x2069);
 }

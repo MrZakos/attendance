@@ -31,6 +31,9 @@ public sealed class PlainTextTests
     [InlineData(0x200C)]
     [InlineData(0x2060)]
     [InlineData(0xFEFF)]
+    [InlineData(0x1D173)]
+    [InlineData(0xE0001)]
+    [InlineData(0xE0041)]
     public void InvisibleCharactersStayInNamesButNotInIdentifiers(int code)
     {
         PlainText.Clean(Around(code), 200).ShouldBe(Around(code));
@@ -49,5 +52,5 @@ public sealed class PlainTextTests
     public void TextIsTrimmedAndMeasured(string? text, string? kept) =>
         PlainText.Clean(text, 4).ShouldBe(kept);
 
-    private static string Around(int code) => "Anna" + (char)code + "Meier";
+    private static string Around(int code) => "Anna" + char.ConvertFromUtf32(code) + "Meier";
 }
