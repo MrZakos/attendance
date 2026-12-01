@@ -90,7 +90,7 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
   - at most 10 per person; `/auth` request bodies are capped at 64 KB, and credential JSON at 16 KB;
   - adding one follows the enrolment rule;
   - removing one needs a fresh two-step sign-in, and is refused for the last factor of someone who needs MFA.
-- `AuthAudit` writes without a cancellation token: a security change that committed is always audited, even when the client has gone.
+- An audit written after its change has committed uses no cancellation token (`AuthAudit`, the platform handlers, the code reissue), so a committed change is always audited, even when the client has gone.
 - Enrolling or removing a second factor rotates the security stamp and ends all of the person's sessions. The device that made the change gets a new session with its original sign-in time.
 - Anonymous `/auth` POSTs are limited per IPv4 address or IPv6 /64: `Auth:SignInAttemptsPerMinute`, 60 by default.
 - Operator bootstrap:

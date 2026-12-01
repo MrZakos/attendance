@@ -153,8 +153,7 @@ public static class AuthEndpoints
         AttendanceSignInManager signIn,
         AuthAudit audit,
         IOptions<AuthSettings> settings,
-        TimeProvider clock,
-        CancellationToken cancellationToken)
+        TimeProvider clock)
     {
         if (await users.GetUserAsync(principal) is not { } user)
         {
@@ -201,8 +200,7 @@ public static class AuthEndpoints
         AttendanceSignInManager signIn,
         AuthAudit audit,
         IOptions<AuthSettings> settings,
-        TimeProvider clock,
-        CancellationToken cancellationToken)
+        TimeProvider clock)
     {
         if (await users.GetUserAsync(principal) is not { } user)
         {
@@ -239,8 +237,7 @@ public static class AuthEndpoints
         ClaimsPrincipal principal,
         AttendanceSignInManager signIn,
         UserManager<AttendanceUser> users,
-        AuthAudit audit,
-        CancellationToken cancellationToken)
+        AuthAudit audit)
     {
         var user = await users.GetUserAsync(principal);
         await signIn.SignOutAsync();
@@ -312,8 +309,7 @@ public static class AuthEndpoints
         UserManager<AttendanceUser> users,
         AuthAudit audit,
         IOptions<AuthSettings> settings,
-        TimeProvider clock,
-        CancellationToken cancellationToken)
+        TimeProvider clock)
     {
         if (await users.GetUserAsync(principal) is not { } user)
         {
