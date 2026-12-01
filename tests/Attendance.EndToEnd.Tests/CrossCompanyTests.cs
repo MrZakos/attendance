@@ -96,6 +96,14 @@ public sealed class CrossCompanyTests(AppHostFixture fixture)
                 () => mine.Admin.PostAsync($"{Employees.Path}/{myPerson}/reactivate", null, cancellationToken),
                 () => mine.Admin.PostAsync($"{Employees.Path}/{theirEmployee}/reactivate", null, cancellationToken)),
             new(
+                "POST /api/v1/employees/{id}/activation-code path:id",
+                () => mine.Admin.PostAsync($"{Employees.Path}/{myPerson}/activation-code", null, cancellationToken),
+                () => mine.Admin.PostAsync($"{Employees.Path}/{theirEmployee}/activation-code", null, cancellationToken)),
+            new(
+                "POST /api/v1/employees/{id}/second-factor/reset path:id",
+                () => mine.Admin.PostAsync($"{Employees.Path}/{myPerson}/second-factor/reset", null, cancellationToken),
+                () => mine.Admin.PostAsync($"{Employees.Path}/{theirEmployee}/second-factor/reset", null, cancellationToken)),
+            new(
                 "POST /api/v1/employees body:teamId",
                 () => mine.Admin.PostAsync("/api/v1/employees", new { personnelNumber = "P-9001", displayName = "Ida", localName = "ida", teamId = myTeam }, cancellationToken),
                 () => mine.Admin.PostAsync("/api/v1/employees", new { personnelNumber = "P-9002", displayName = "Ivo", localName = "ivo", teamId = theirTeam }, cancellationToken)),

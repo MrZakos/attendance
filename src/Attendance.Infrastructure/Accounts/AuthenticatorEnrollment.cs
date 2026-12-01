@@ -11,7 +11,7 @@ public sealed class AuthenticatorEnrollment(
 {
     public const string Issuer = "Attendance";
     public const int RecoveryCodeCount = 10;
-    private const string PendingKeyToken = "PendingAuthenticatorKey";
+    internal const string PendingKeyToken = "PendingAuthenticatorKey";
 
     public async Task<PendingAuthenticator> StartAsync(AttendanceUser user)
     {

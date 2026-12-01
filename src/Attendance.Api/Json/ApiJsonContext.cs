@@ -11,6 +11,7 @@ namespace Attendance.Api.Json;
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, NumberHandling = JsonNumberHandling.Strict, UseStringEnumConverter = true)]
 [JsonSerializable(typeof(AddEmployeeRequest))]
 [JsonSerializable(typeof(EmployeeAddedResponse))]
+[JsonSerializable(typeof(ActivationCodeResponse))]
 [JsonSerializable(typeof(ShiftResponse))]
 [JsonSerializable(typeof(StatusResponse))]
 [JsonSerializable(typeof(TimesheetResponse))]

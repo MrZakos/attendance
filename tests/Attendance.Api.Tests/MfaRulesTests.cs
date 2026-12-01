@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Claims;
 using Attendance.Api.Auth;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.Extensions.Options;
 
 namespace Attendance.Api.Tests;
 
@@ -32,6 +33,18 @@ public sealed class MfaRulesTests
     public void FreshSignInWindowCountsFromTheSignIn(int minutesFromNow, bool fresh) =>
         SessionFacts.SignedInWithin(Principal(true, true, Now.AddMinutes(minutesFromNow)), TimeSpan.FromMinutes(10), Now).ShouldBe(fresh);
 
+    [Theory]
+    [InlineData(true, -11)]
+    [InlineData(false, -1)]
+    public async Task ASensitiveChangeNeedsATwoStepSignInWithinTenMinutes(bool mfaPerformed, int minutesFromNow) =>
+        (await NewFreshSignIn().AllowsAsync(Principal(true, mfaPerformed, Now.AddMinutes(minutesFromNow)))).ShouldBeFalse();
+
+    [Theory]
+    [InlineData(true, -11)]
+    [InlineData(false, -11)]
+    public async Task EnrolmentNeedsASignInWithinTenMinutes(bool mfaPerformed, int minutesFromNow) =>
+        (await NewFreshSignIn().AllowsEnrolmentAsync(Principal(false, mfaPerformed, Now.AddMinutes(minutesFromNow)))).ShouldBeFalse();
+
     [Fact]
     public async Task RequirementPassesOnlySatisfiedSessions()
     {
@@ -46,6 +59,8 @@ public sealed class MfaRulesTests
         unsatisfied.HasSucceeded.ShouldBeFalse();
     }
 
+    private static FreshSignIn NewFreshSignIn() => new(null!, null!, null!, Options.Create(new AuthSettings()), new FixedClock(Now));
+
     private static ClaimsPrincipal Principal(bool mfaRequired, bool mfaPerformed, DateTimeOffset signedInAt)
     {
         var claims = new List<Claim>
@@ -59,5 +74,10 @@ public sealed class MfaRulesTests
         }
 
         return new ClaimsPrincipal(new ClaimsIdentity(claims, "test"));
+    }
+
+    private sealed class FixedClock(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
     }
 }

@@ -5,6 +5,31 @@ namespace Attendance.EndToEnd.Tests;
 
 public sealed class SecondFactorTests(AppHostFixture fixture)
 {
+    [Theory]
+    [InlineData("/auth/mfa/authenticator", false)]
+    [InlineData("/auth/passkeys/creation-options", false)]
+    [InlineData("/auth/mfa/recovery-codes", true)]
+    public async Task AFactorChangeNeedsTheCurrentSecurityStamp(string path, bool withAuthenticator)
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var company = await People.CompanyWithAdminAsync(fixture, cancellationToken);
+        var employee = await People.ClockingEmployeeAsync(fixture, company, "stale", cancellationToken);
+        if (withAuthenticator)
+        {
+            await employee.Browser.EnrolAuthenticatorAsync(cancellationToken);
+        }
+
+        var issued = await fixture.LatestSessionIssuedAtAsync(employee.SignInName, cancellationToken);
+        await fixture.ExecuteAsync(
+            "UPDATE [AspNetUsers] SET [SecurityStamp] = CONVERT(nvarchar(36), NEWID()) WHERE [UserName] = @name;",
+            cancellationToken,
+            new SqlParameter("@name", employee.SignInName));
+
+        using var refused = await employee.Browser.PostAsync(path, null, cancellationToken);
+
+        await BrowserClient.ShouldRefuseAStaleSessionAsync(refused, issued, path, cancellationToken);
+    }
+
     [Fact]
     public async Task AnAuthenticatorCodeWorksOnlyOnce()
     {

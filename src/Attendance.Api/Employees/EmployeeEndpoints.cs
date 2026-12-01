@@ -7,6 +7,8 @@ using Attendance.Application.Employees.EditEmployee;
 using Attendance.Application.Employees.GetEmployee;
 using Attendance.Application.Employees.ListEmployees;
 using Attendance.Application.Employees.ReactivateEmployee;
+using Attendance.Application.Employees.ResetEmployeePassword;
+using Attendance.Application.Employees.ResetEmployeeSecondFactor;
 using Attendance.Application.Messaging;
 using Attendance.Application.Tenancy;
 using Attendance.Domain.Employees;
@@ -40,6 +42,16 @@ public static class EmployeeEndpoints
             .ProducesProblem(StatusCodes.Status428PreconditionRequired);
         employees.MapPost("/{id:guid}/deactivate", DeactivateAsync).Produces<EmployeeResponse>().ProducesProblem(StatusCodes.Status404NotFound);
         employees.MapPost("/{id:guid}/reactivate", ReactivateAsync).Produces<EmployeeResponse>().ProducesProblem(StatusCodes.Status404NotFound);
+        employees.MapPost("/{id:guid}/activation-code", ResetPasswordAsync)
+            .Produces<ActivationCodeResponse>()
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+        employees.MapPost("/{id:guid}/second-factor/reset", ResetSecondFactorAsync)
+            .Produces<EmployeeResponse>()
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
         return api;
     }
 
@@ -117,6 +129,43 @@ public static class EmployeeEndpoints
             await handler.HandleAsync(new ReactivateEmployeeCommand(tenants.RequiredCompany(), SessionFacts.User(principal), new EmployeeId(id)), cancellationToken),
             response);
 
+    private static async Task<IResult> ResetPasswordAsync(
+        Guid id,
+        ClaimsPrincipal principal,
+        ITenantContext tenants,
+        FreshSignIn freshSignIn,
+        ICommandHandler<ResetEmployeePasswordCommand, EmployeeResult> handler,
+        HttpResponse response,
+        CancellationToken cancellationToken)
+    {
+        response.Headers.CacheControl = "no-store";
+        if (!await freshSignIn.AllowsAsync(principal))
+        {
+            return Problems.ReauthenticationRequired();
+        }
+
+        var command = new ResetEmployeePasswordCommand(tenants.RequiredCompany(), SessionFacts.User(principal), new EmployeeId(id));
+        return Answer(await handler.HandleAsync(command, cancellationToken), response);
+    }
+
+    private static async Task<IResult> ResetSecondFactorAsync(
+        Guid id,
+        ClaimsPrincipal principal,
+        ITenantContext tenants,
+        FreshSignIn freshSignIn,
+        ICommandHandler<ResetEmployeeSecondFactorCommand, EmployeeResult> handler,
+        HttpResponse response,
+        CancellationToken cancellationToken)
+    {
+        if (!await freshSignIn.AllowsAsync(principal))
+        {
+            return Problems.ReauthenticationRequired();
+        }
+
+        var command = new ResetEmployeeSecondFactorCommand(tenants.RequiredCompany(), SessionFacts.User(principal), new EmployeeId(id));
+        return Answer(await handler.HandleAsync(command, cancellationToken), response);
+    }
+
     private static IResult Answer(EmployeeResult result, HttpResponse response)
     {
         if (result is EmployeeAnswered { Employee: var employee })
@@ -127,6 +176,12 @@ public static class EmployeeEndpoints
         return result switch
         {
             EmployeeAnswered answered => TypedResults.Ok(Response(answered.Employee)),
+            EmployeePasswordReset reset => TypedResults.Ok(new ActivationCodeResponse(
+                reset.Employee.Value,
+                reset.SignInName,
+                reset.ActivationCode.Code,
+                reset.ActivationCode.ExpiresAt)),
+            EmployeeInactive => Problems.Of(StatusCodes.Status409Conflict, "employee-inactive", "Reactivate the employee first."),
             EmployeeInvalid invalid => Problems.InvalidField(invalid.Field, "This value is missing or not allowed."),
             EmployeeNotFound => Problems.NotFound("No such employee."),
             EmployeeStale => Problems.StaleVersion(),

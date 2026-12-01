@@ -10,6 +10,8 @@ using Attendance.Application.Employees.EditEmployee;
 using Attendance.Application.Employees.GetEmployee;
 using Attendance.Application.Employees.ListEmployees;
 using Attendance.Application.Employees.ReactivateEmployee;
+using Attendance.Application.Employees.ResetEmployeePassword;
+using Attendance.Application.Employees.ResetEmployeeSecondFactor;
 using Attendance.Application.Teams;
 using Attendance.Application.Teams.CreateTeam;
 using Attendance.Application.Teams.ListTeams;
@@ -43,6 +45,8 @@ public static class ApplicationRegistration
         services.AddCommandHandler<EditEmployeeCommand, EmployeeResult, EditEmployeeHandler>();
         services.AddCommandHandler<DeactivateEmployeeCommand, EmployeeResult, DeactivateEmployeeHandler>();
         services.AddCommandHandler<ReactivateEmployeeCommand, EmployeeResult, ReactivateEmployeeHandler>();
+        services.AddCommandHandler<ResetEmployeePasswordCommand, EmployeeResult, ResetEmployeePasswordHandler>();
+        services.AddCommandHandler<ResetEmployeeSecondFactorCommand, EmployeeResult, ResetEmployeeSecondFactorHandler>();
         services.AddQueryHandler<ListTeamsQuery, IReadOnlyList<TeamView>, ListTeamsHandler>();
         services.AddCommandHandler<CreateTeamCommand, TeamResult, CreateTeamHandler>();
         services.AddCommandHandler<RenameTeamCommand, TeamResult, RenameTeamHandler>();

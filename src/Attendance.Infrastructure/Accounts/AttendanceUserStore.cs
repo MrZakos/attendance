@@ -16,8 +16,9 @@ public sealed class AttendanceUserStore(AccountsDbContext context, IPasswordHash
         IdentityRoleClaim<Guid>,
         IdentityUserPasskey<Guid>>(context, describer)
 {
-    private const string IdentityTokenProvider = "[AspNetUserStore]";
-    private const string RecoveryCodesToken = "RecoveryCodes";
+    internal const string IdentityTokenProvider = "[AspNetUserStore]";
+    internal const string AuthenticatorKeyToken = "AuthenticatorKey";
+    internal const string RecoveryCodesToken = "RecoveryCodes";
 
     public override Task ReplaceCodesAsync(AttendanceUser user, IEnumerable<string> recoveryCodes, CancellationToken cancellationToken)
     {

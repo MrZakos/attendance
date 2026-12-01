@@ -21,6 +21,8 @@ public sealed class AppHostFixture : IAsyncLifetime
     public const int ClockActionsPerCompanyPerMinute = 20;
     private const int PasswordRandomBytes = 18;
     private const int OperatorCodeRandomBytes = 12;
+    public static readonly TimeSpan SecurityStampInterval = TimeSpan.FromSeconds(1);
+    public static readonly TimeSpan SessionIdleTimeout = TimeSpan.FromHours(12);
     private static readonly TimeSpan StartupTimeout = TimeSpan.FromMinutes(10);
     private readonly string _apiPassword = $"Aa1{Convert.ToHexString(RandomNumberGenerator.GetBytes(PasswordRandomBytes))}";
     private readonly string _grafanaPassword = $"Gg1{Convert.ToHexString(RandomNumberGenerator.GetBytes(PasswordRandomBytes))}";
@@ -111,7 +113,8 @@ public sealed class AppHostFixture : IAsyncLifetime
         var api = (IResourceWithEnvironment)builder.Resources.Single(resource => string.Equals(resource.Name, "api", StringComparison.Ordinal));
         builder.CreateResourceBuilder(api)
             .WithEnvironment("Auth__SignInAttemptsPerMinute", "100000")
-            .WithEnvironment("Auth__SecurityStampInterval", "00:00:01")
+            .WithEnvironment("Auth__SecurityStampInterval", SecurityStampInterval.ToString("c", CultureInfo.InvariantCulture))
+            .WithEnvironment("Auth__SessionIdleTimeout", SessionIdleTimeout.ToString("c", CultureInfo.InvariantCulture))
             .WithEnvironment("TimeSources__TimeNowBaseAddress", _timeSources.TimeNowBaseAddress.ToString())
             .WithEnvironment("TimeSources__TimeFooBaseAddress", _timeSources.TimeFooBaseAddress.ToString())
             .WithEnvironment("TrustedClock__FailuresBeforeRest", "1000000")
