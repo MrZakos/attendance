@@ -20,6 +20,8 @@ public sealed class GatewayLimits
 
     public TimeSpan RequestTimeout { get; set; } = TimeSpan.FromSeconds(30);
 
+    public TimeSpan ImportRequestTimeout { get; set; } = TimeSpan.FromMinutes(3);
+
     public bool IsValid() =>
         TokensPerAddress > 0
         && TokensPerPeriod > 0
@@ -28,5 +30,6 @@ public sealed class GatewayLimits
         && ConcurrentRequestsPerAddress > 0
         && MaxRequestBodyBytes > 0
         && MinRequestBodyBytesPerSecond > 0
-        && RequestTimeout > TimeSpan.Zero;
+        && RequestTimeout > TimeSpan.Zero
+        && ImportRequestTimeout >= RequestTimeout;
 }

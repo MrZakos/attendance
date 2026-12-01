@@ -10,6 +10,12 @@ public interface IEmployeeRoster
 
     Task<bool> IsEmployedAsync(TenantId company, UserId user, CancellationToken cancellationToken);
 
+    Task<IReadOnlyList<EmployeeRecord>> FindManyAsync(
+        TenantId company,
+        IReadOnlyCollection<string> personnelNumbers,
+        IReadOnlyCollection<UserId> users,
+        CancellationToken cancellationToken);
+
     Task<EmployeeSaveResult> AddAsync(Employee employee, AuditEntry audit, CancellationToken cancellationToken);
 
     Task ChangeTeamAsync(TenantId company, EmployeeId employee, TeamId? team, AuditEntry audit, CancellationToken cancellationToken);

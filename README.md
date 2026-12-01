@@ -79,6 +79,7 @@ The operator creates companies and invites each company's first admin.
 
 The company admin manages employees and teams:
 - `POST /api/v1/employees` adds an employee, who gets a one-time activation code to hand over.
+- `POST /api/v1/employees/import` adds many at once from a `text/csv` file of at most 500 rows and 1 MB. The columns are personnel number, display name, sign-in name before the `@`, and an optional team name, separated by `,` or `;`, under the required header row `personnelNumber,displayName,localName,team`. The whole file is checked first: any problem, such as an unknown team, rejects it with every problem listed. Importing the same file again changes nothing. The gateway allows this route 3 minutes instead of 30 seconds.
 - `GET /api/v1/employees` lists employees page by page, and `PUT /api/v1/employees/{id}` changes a name or team.
 - `POST /api/v1/employees/{id}/deactivate` ends a person's access at once, and `/reactivate` restores it.
 - `POST /api/v1/employees/{id}/activation-code` resets a forgotten password: every session ends, the old password and the person's passkeys stop working, and the answer carries a new activation code to hand over.
@@ -103,14 +104,14 @@ The system is **not ready for paying customers yet**. The core protections are b
 - **Company isolation:** the EF Core query filter plus SQL Server row-level security, a least-privilege database login, and a guard test that checks every id in the API contract answers 404 for another company.
 - **Accounts:** built-in ASP.NET Core Identity, server-side sessions, MFA with authenticator apps, passkeys and recovery codes, lockout, one-time activation codes, operator flows.
 - **Clocking:** two external Zurich time sources only, with validation, provider health, idempotency keys and correct DST handling. A forgotten clock-out is flagged at the person's next clock action.
-- **Management so far:** adding, listing, editing, deactivating and reactivating employees; password and authenticator resets; teams and managers.
+- **Management so far:** adding employees one by one or by CSV import, listing, editing, deactivating and reactivating them; password and authenticator resets; teams and managers.
 - **Demo:** one documented account per role, put back into its documented state by every migrations run, and switched off with one parameter.
 - **Audit:** an audit log for company changes, sign-ins and security events.
 - **Front door:** a YARP gateway as the only public endpoint, with rate limits per client address, limits on requests in flight, body size and time, and trusted forwarded headers.
 - **Observability:** health checks, OpenTelemetry to the Aspire dashboard, and a local Prometheus and Grafana dashboard.
 - **CI on every pull request:**
   - a build with analyzers and warnings as errors;
-  - about 460 tests, 142 of them end to end against real SQL Server and Redis;
+  - about 520 tests, 146 of them end to end against real SQL Server and Redis;
   - a secret scan.
 
   The live time-source contract tests are a separate workflow, scheduled nightly and runnable on demand.
@@ -121,7 +122,7 @@ The system is **not ready for paying customers yet**. The core protections are b
 | Area | What is missing | Phase |
 | --- | --- | --- |
 | Demo accounts | Start real customers on a fresh database with `demo-accounts` set to `false`. While the demo runs its credentials are public, also for a platform operator, and switching it off cannot reach admins that operator invited into other companies | Before real customers |
-| Features | CSV import (5c-4); manual shifts, corrections and manager views (5d); the missing clock-out sweep, idempotency cleanup, worker login and audit query (5e) | 5 |
+| Features | Manual shifts, corrections and manager views (5d); the missing clock-out sweep, idempotency cleanup, worker login and audit query (5e) | 5 |
 | Payroll hand-off | Month lock and reopen, CSV and XLSX export, retention purge, one-person data export | 6 |
 | User interface | React app in German and English, installable on phones | 7 |
 | Security headers | HSTS, a self-only Content Security Policy, `X-Content-Type-Options`, `frame-ancestors 'none'` (specification section 5) | 7 (proposed; the specification sets no phase) |
@@ -166,7 +167,7 @@ dotnet test -c Release
   - TOTP against the RFC 6238 vectors, activation-code and recovery-code formats, and the password rules.
   - The live contract tests run only with `ATTENDANCE_LIVE_TESTS=1`.
 - `tests/Attendance.Api.Tests`: the production cookie settings, the MFA and passkey rules (the 10-minute rule for sensitive changes included), problem codes, the JSON context and the Idempotency-Key header.
-- `tests/Attendance.Gateway.Tests`: the gateway on a real Kestrel against a stub API: the per-address allowance, requests in flight, body size, its own health, and the client address it forwards; plus the address grouping and the trusted forwarded headers shared with the API.
+- `tests/Attendance.Gateway.Tests`: the gateway on a real Kestrel against a stub API: the per-address allowance, requests in flight, body size, the time limits (the import route's included), its own health, and the client address it forwards; plus the address grouping and the trusted forwarded headers shared with the API.
 - `tests/Attendance.Architecture.Tests`: the layer rules (Domain, then Application, then Infrastructure; no layer depends on a host).
 - `tests/Attendance.EndToEnd.Tests` needs Docker. It starts the whole AppHost once through Aspire.Hosting.Testing, with real SQL Server and Redis containers, and checks:
   - company isolation: the query filter and row-level security;
@@ -174,6 +175,7 @@ dotnet test -c Release
   - activation, sign-in, lockout, authenticator and recovery codes, sessions and sign-out, antiforgery, roles, operator actions and company settings, through a browser-like client;
   - passkeys, through a software authenticator: P-256, `none` attestation, CBOR;
   - adding, listing, editing, deactivating and reactivating employees;
+  - the CSV import: added rows with codes, a repeated import changing nothing, a file rejected whole for unknown teams, bad rows or an admin's name, the content type, UTF-8 and size limits, and 500 rows in under 30 seconds;
   - the demo accounts: the README's values sign in, the migrations job repairs what visitors break, a second run changes nothing, and switching off refuses all four;
   - password and authenticator resets: sessions, the old password, a lockout, a half-done two-step sign-in, passkeys, re-enrolment, and resets or factor changes from a session with an old security stamp;
   - teams and managers: a new manager having to enrol a second factor, a manager of two teams keeping the role, and a stray role removed at the next change;
@@ -215,7 +217,8 @@ Phase 5, management, is in progress. Merged so far:
 - 5c-1: teams and managers;
 - 5c-2: employee list, edit, deactivation and reactivation;
 - 5c-3: password and authenticator resets;
+- 5c-4: the CSV import;
 - the demo accounts;
 - a fix for a killed pooled connection.
 
-Next come 5c-4 (CSV import), 5d (corrections and manager views) and 5e (jobs and the audit query). The last step of Phase 5 turns this README into a welcome page with architecture diagrams. The phases and their gates are in section 7 of the specification.
+Next come 5d (corrections and manager views) and 5e (jobs and the audit query). The last step of Phase 5 turns this README into a welcome page with architecture diagrams. The phases and their gates are in section 7 of the specification.

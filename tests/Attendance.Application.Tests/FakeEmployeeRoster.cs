@@ -24,15 +24,27 @@ internal sealed class FakeEmployeeRoster : IEmployeeRoster
     public Task<bool> IsEmployedAsync(TenantId company, UserId user, CancellationToken cancellationToken) =>
         Task.FromResult(Employees.Exists(employee => employee.TenantId == company && employee.UserId == user));
 
+    public Task<IReadOnlyList<EmployeeRecord>> FindManyAsync(
+        TenantId company,
+        IReadOnlyCollection<string> personnelNumbers,
+        IReadOnlyCollection<UserId> users,
+        CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<EmployeeRecord>>([.. Employees
+            .Where(employee => employee.TenantId == company
+                && (personnelNumbers.Contains(employee.PersonnelNumber, StringComparer.OrdinalIgnoreCase) || users.Contains(employee.UserId)))
+            .Select(Record)]);
+
     public Task<EmployeeSaveResult> AddAsync(Employee employee, AuditEntry audit, CancellationToken cancellationToken)
     {
-        if (NextSave is EmployeeSaved)
+        var result = NextSave;
+        NextSave = new EmployeeSaved();
+        if (result is EmployeeSaved)
         {
             Employees.Add(employee);
             Audit.Add(audit);
         }
 
-        return Task.FromResult(NextSave);
+        return Task.FromResult(result);
     }
 
     public Task ChangeTeamAsync(TenantId company, EmployeeId employee, TeamId? team, AuditEntry audit, CancellationToken cancellationToken)

@@ -19,10 +19,9 @@ public sealed class CreateCompanyHandler(ICompanyRegistry companies, IAuditLog a
     {
         ArgumentNullException.ThrowIfNull(command);
 
-        var name = command.Name?.Trim();
         var code = command.Code?.Trim().ToLowerInvariant();
         var timeZone = string.IsNullOrWhiteSpace(command.TimeZoneId) ? DefaultTimeZone : command.TimeZoneId.Trim();
-        if (string.IsNullOrEmpty(name) || name.Length > MaxNameLength)
+        if (PlainText.Clean(command.Name, MaxNameLength) is not { } name)
         {
             return new PlatformRequestRejected("name");
         }

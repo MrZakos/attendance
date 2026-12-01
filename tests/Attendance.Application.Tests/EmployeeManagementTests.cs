@@ -110,6 +110,7 @@ public sealed class EmployeeManagementTests
         var version = (await ViewAsync(anna.Employee)).Version;
 
         (await Edit(anna.Employee, "  ", null, version)).ShouldBeOfType<EmployeeInvalid>().Field.ShouldBe("displayName");
+        (await Edit(anna.Employee, "Anna\nMeier", null, version)).ShouldBeOfType<EmployeeInvalid>().Field.ShouldBe("displayName");
         (await Edit(anna.Employee, "Anna", Guid.Empty, version)).ShouldBeOfType<EmployeeTeamNotFound>();
         (await Edit(anna.Employee, "Anna", Guid.NewGuid(), version)).ShouldBeOfType<EmployeeTeamNotFound>();
         (await Edit(new EmployeeId(Guid.NewGuid()), "Anna", null, version)).ShouldBeOfType<EmployeeNotFound>();

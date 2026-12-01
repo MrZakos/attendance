@@ -12,6 +12,8 @@ namespace Attendance.Api.Json;
 [JsonSerializable(typeof(AddEmployeeRequest))]
 [JsonSerializable(typeof(EmployeeAddedResponse))]
 [JsonSerializable(typeof(ActivationCodeResponse))]
+[JsonSerializable(typeof(EmployeeImportResponse))]
+[JsonSerializable(typeof(string[]))]
 [JsonSerializable(typeof(ShiftResponse))]
 [JsonSerializable(typeof(StatusResponse))]
 [JsonSerializable(typeof(TimesheetResponse))]

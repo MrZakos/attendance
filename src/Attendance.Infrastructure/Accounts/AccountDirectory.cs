@@ -44,6 +44,30 @@ internal sealed class AccountDirectory(
     public async Task<UserId?> FindAsync(SignInName signInName, CancellationToken cancellationToken) =>
         await users.FindByNameAsync(signInName.ToString()) is { } user ? new UserId(user.Id) : null;
 
+    public async Task<IReadOnlyDictionary<string, ExistingAccount>> FindManyAsync(
+        TenantId company,
+        IReadOnlyCollection<SignInName> names,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(names);
+
+        var wanted = names.Select(name => users.NormalizeName(name.ToString())).Distinct(StringComparer.Ordinal).ToList();
+        var employeeRole = AccountRoles.Ids[AccountRoles.Employee];
+        var found = await db.Users.AsNoTracking()
+            .Where(user => wanted.Contains(user.NormalizedUserName!))
+            .Select(user => new
+            {
+                user.Id,
+                user.UserName,
+                Pending = user.TenantId == company.Value
+                    && user.PasswordHash == null
+                    && user.IsActive
+                    && db.UserRoles.Any(membership => membership.UserId == user.Id && membership.RoleId == employeeRole),
+            })
+            .ToListAsync(cancellationToken);
+        return found.ToDictionary(user => user.UserName!, user => new ExistingAccount(new UserId(user.Id), user.Pending), StringComparer.Ordinal);
+    }
+
     public async Task<EmployeeAccountResult> ProvideEmployeeAccountAsync(
         TenantId company,
         SignInName signInName,
