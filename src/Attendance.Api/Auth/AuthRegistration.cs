@@ -6,6 +6,8 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
 
+using Attendance.ServiceDefaults;
+
 namespace Attendance.Api.Auth;
 
 public static class AuthRegistration

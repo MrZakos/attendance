@@ -1,7 +1,7 @@
 using System.Net;
-using Attendance.Api.Auth;
+using Attendance.ServiceDefaults;
 
-namespace Attendance.Api.Tests;
+namespace Attendance.Gateway.Tests;
 
 public sealed class ClientAddressTests
 {

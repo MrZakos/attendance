@@ -32,7 +32,14 @@ var api = builder.AddDotnetProject("api", "../Attendance.Api/Attendance.Api.cspr
     .WaitForCompletion(migrations)
     .WithEnvironment("Auth__PasskeyServerDomain", passkeyServerDomain)
     .WithHttpHealthCheck("/health")
-    .WithExternalHttpEndpoints();
+    .DisableForwardedHeaders();
+
+builder.AddDotnetProject("gateway", "../Attendance.Gateway/Attendance.Gateway.csproj")
+    .WithReference(api)
+    .WaitFor(api)
+    .WithHttpHealthCheck("/health")
+    .WithExternalHttpEndpoints()
+    .DisableForwardedHeaders();
 
 if (localSqlServer is { Resource: var sqlServer })
 {

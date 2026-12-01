@@ -4,6 +4,7 @@
     <Project Path="src/Attendance.AppHost/Attendance.AppHost.csproj" />
     <Project Path="src/Attendance.Application/Attendance.Application.csproj" />
     <Project Path="src/Attendance.Domain/Attendance.Domain.csproj" />
+    <Project Path="src/Attendance.Gateway/Attendance.Gateway.csproj" />
     <Project Path="src/Attendance.Infrastructure/Attendance.Infrastructure.csproj" />
     <Project Path="src/Attendance.MigrationService/Attendance.MigrationService.csproj" />
     <Project Path="src/Attendance.ServiceDefaults/Attendance.ServiceDefaults.csproj" />
@@ -15,6 +16,7 @@
     <Project Path="tests/Attendance.Architecture.Tests/Attendance.Architecture.Tests.csproj" />
     <Project Path="tests/Attendance.Domain.Tests/Attendance.Domain.Tests.csproj" />
     <Project Path="tests/Attendance.EndToEnd.Tests/Attendance.EndToEnd.Tests.csproj" />
+    <Project Path="tests/Attendance.Gateway.Tests/Attendance.Gateway.Tests.csproj" />
     <Project Path="tests/Attendance.Infrastructure.Tests/Attendance.Infrastructure.Tests.csproj" />
   </Folder>
 </Solution>
