@@ -77,48 +77,48 @@ public static class AuthEndpoints
         switch (result)
         {
             case AccountActivated activated when await users.FindByIdAsync(activated.UserId.ToString()) is { } user:
-                await audit.RecordAsync(user, "auth.activated", cancellationToken);
+                await audit.RecordAsync(user, "auth.activated");
                 return TypedResults.NoContent();
             case ActivationPasswordRejected rejected:
                 return TypedResults.ValidationProblem(
                     new Dictionary<string, string[]>(StringComparer.Ordinal) { ["password"] = [.. rejected.Problems] },
                     extensions: new Dictionary<string, object?>(StringComparer.Ordinal) { [Problems.CodeExtension] = "password-rejected" });
             case ActivationRefused refused:
-                await audit.RecordActivationFailureAsync(refused.User, request.SignInName, cancellationToken);
+                await audit.RecordActivationFailureAsync(refused.User, request.SignInName);
                 return Problems.ActivationCodeInvalid();
             default:
                 return Problems.ActivationCodeInvalid();
         }
     }
 
-    private static async Task<IResult> SignInAsync(SignInRequest request, AttendanceSignInManager signIn, AuthAudit audit, CancellationToken cancellationToken)
+    private static async Task<IResult> SignInAsync(SignInRequest request, AttendanceSignInManager signIn, AuthAudit audit)
     {
         var step = await signIn.PasswordStepAsync(request.SignInName, request.Password);
-        await audit.RecordAsync(step, "sign-in", request.SignInName, cancellationToken);
+        await audit.RecordAsync(step, "sign-in", request.SignInName);
         return Answer(step);
     }
 
-    private static async Task<IResult> AuthenticatorAsync(CodeRequest request, AttendanceSignInManager signIn, AuthAudit audit, CancellationToken cancellationToken)
+    private static async Task<IResult> AuthenticatorAsync(CodeRequest request, AttendanceSignInManager signIn, AuthAudit audit)
     {
         var step = await signIn.AuthenticatorStepAsync(request.Code);
-        await audit.RecordAsync(step, "authenticator step", typedSignInName: null, cancellationToken);
+        await audit.RecordAsync(step, "authenticator step", typedSignInName: null);
         return Answer(step);
     }
 
-    private static async Task<IResult> RecoveryCodeAsync(CodeRequest request, AttendanceSignInManager signIn, AuthAudit audit, CancellationToken cancellationToken)
+    private static async Task<IResult> RecoveryCodeAsync(CodeRequest request, AttendanceSignInManager signIn, AuthAudit audit)
     {
         var step = await signIn.RecoveryCodeStepAsync(request.Code);
-        await audit.RecordAsync(step, "recovery-code step", typedSignInName: null, cancellationToken);
+        await audit.RecordAsync(step, "recovery-code step", typedSignInName: null);
         return Answer(step);
     }
 
     private static async Task<ContentHttpResult> PasskeyRequestOptionsAsync(AttendanceSignInManager signIn) =>
         TypedResults.Content(await signIn.PasskeyRequestOptionsAsync(), JsonContent);
 
-    private static async Task<IResult> PasskeySignInAsync(PasskeyRequest request, AttendanceSignInManager signIn, AuthAudit audit, CancellationToken cancellationToken)
+    private static async Task<IResult> PasskeySignInAsync(PasskeyRequest request, AttendanceSignInManager signIn, AuthAudit audit)
     {
         var step = await signIn.PasskeyStepAsync(request.CredentialJson());
-        await audit.RecordAsync(step, "passkey sign-in", typedSignInName: null, cancellationToken);
+        await audit.RecordAsync(step, "passkey sign-in", typedSignInName: null);
         return Answer(step);
     }
 
@@ -178,7 +178,7 @@ public static class AuthEndpoints
         }
 
         await signIn.RestartWithMfaAsync(enrolled, principal);
-        await audit.RecordAsync(enrolled, "auth.passkey-added", cancellationToken);
+        await audit.RecordAsync(enrolled, "auth.passkey-added");
         return TypedResults.NoContent();
     }
 
@@ -231,7 +231,7 @@ public static class AuthEndpoints
         }
 
         await signIn.RestartWithMfaAsync(remaining, principal);
-        await audit.RecordAsync(remaining, "auth.passkey-removed", cancellationToken);
+        await audit.RecordAsync(remaining, "auth.passkey-removed");
         return TypedResults.NoContent();
     }
 
@@ -246,7 +246,7 @@ public static class AuthEndpoints
         await signIn.SignOutAsync();
         if (user is not null)
         {
-            await audit.RecordAsync(user, "auth.signed-out", cancellationToken);
+            await audit.RecordAsync(user, "auth.signed-out");
         }
 
         return TypedResults.NoContent();
@@ -303,7 +303,7 @@ public static class AuthEndpoints
         }
 
         await signIn.RestartWithMfaAsync(enrolled, principal);
-        await audit.RecordAsync(enrolled, "auth.authenticator-enabled", cancellationToken);
+        await audit.RecordAsync(enrolled, "auth.authenticator-enabled");
         return TypedResults.Ok(new RecoveryCodesView(recoveryCodes));
     }
 
@@ -331,7 +331,7 @@ public static class AuthEndpoints
         }
 
         var codes = await users.GenerateNewTwoFactorRecoveryCodesAsync(user, AuthenticatorEnrollment.RecoveryCodeCount) ?? [];
-        await audit.RecordAsync(user, "auth.recovery-codes-renewed", cancellationToken);
+        await audit.RecordAsync(user, "auth.recovery-codes-renewed");
         return TypedResults.Ok(new RecoveryCodesView([.. codes]));
     }
 
