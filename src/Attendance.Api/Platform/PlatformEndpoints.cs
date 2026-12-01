@@ -17,10 +17,17 @@ public static class PlatformEndpoints
         ArgumentNullException.ThrowIfNull(api);
 
         var platform = api.MapGroup("/platform").RequireAuthorization(Policies.Operator).WithTags("Platform");
-        platform.MapPost("/tenants", CreateAsync);
-        platform.MapPost("/tenants/{id:guid}/admins", AddAdminAsync);
-        platform.MapPost("/tenants/{id:guid}/suspend", SuspendAsync);
-        platform.MapPost("/tenants/{id:guid}/resume", ResumeAsync);
+        platform.MapPost("/tenants", CreateAsync)
+            .Produces<CompanyCreatedResponse>(StatusCodes.Status201Created)
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status409Conflict);
+        platform.MapPost("/tenants/{id:guid}/admins", AddAdminAsync)
+            .Produces<CompanyAdminResponse>()
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+        platform.MapPost("/tenants/{id:guid}/suspend", SuspendAsync).Produces(StatusCodes.Status204NoContent).ProducesProblem(StatusCodes.Status404NotFound);
+        platform.MapPost("/tenants/{id:guid}/resume", ResumeAsync).Produces(StatusCodes.Status204NoContent).ProducesProblem(StatusCodes.Status404NotFound);
         return api;
     }
 
@@ -35,11 +42,15 @@ public static class PlatformEndpoints
         Guid id,
         AddAdminRequest request,
         ClaimsPrincipal principal,
+        HttpResponse response,
         ICommandHandler<AddCompanyAdminCommand, PlatformResult> handler,
-        CancellationToken cancellationToken) =>
-        Answer(await handler.HandleAsync(
+        CancellationToken cancellationToken)
+    {
+        response.Headers.CacheControl = "no-store";
+        return Answer(await handler.HandleAsync(
             new AddCompanyAdminCommand(new TenantId(id), request.LocalName ?? string.Empty, request.DisplayName ?? string.Empty, Operator(principal)),
             cancellationToken));
+    }
 
     private static async Task<IResult> SuspendAsync(
         Guid id,
@@ -60,8 +71,8 @@ public static class PlatformEndpoints
 
     private static IResult Answer(PlatformResult result) => result switch
     {
-        CompanyCreated created => TypedResults.Created($"/api/v1/platform/tenants/{created.Company.Value}", new CompanyCreatedView(created.Company.Value)),
-        CompanyAdminAdded added => TypedResults.Ok(new CompanyAdminView(added.Admin.Value, added.SignInName, added.ActivationCode.Code, added.ActivationCode.ExpiresAt)),
+        CompanyCreated created => TypedResults.Created($"/api/v1/platform/tenants/{created.Company.Value}", new CompanyCreatedResponse(created.Company.Value)),
+        CompanyAdminAdded added => TypedResults.Ok(new CompanyAdminResponse(added.Admin.Value, added.SignInName, added.ActivationCode.Code, added.ActivationCode.ExpiresAt)),
         CompanyStatusChanged => TypedResults.NoContent(),
         CompanyNotFound => Problems.Of(StatusCodes.Status404NotFound, "not-found", "No such company."),
         CompanyCodeTaken => Problems.Of(StatusCodes.Status409Conflict, "company-code-taken", "Another company uses this code."),
@@ -69,12 +80,4 @@ public static class PlatformEndpoints
         SignInNameTaken => Problems.Of(StatusCodes.Status409Conflict, "sign-in-name-taken", "This sign-in name is taken."),
         PlatformRequestRejected rejected => Problems.InvalidField(rejected.Field, "This value is not valid."),
     };
-
-    internal sealed record CreateCompanyRequest(string? Name, string? Code, string? TimeZoneId);
-
-    internal sealed record AddAdminRequest(string? LocalName, string? DisplayName);
-
-    internal sealed record CompanyCreatedView(Guid Id);
-
-    internal sealed record CompanyAdminView(Guid UserId, string SignInName, string ActivationCode, DateTimeOffset ExpiresAt);
 }

@@ -63,6 +63,23 @@ public sealed class BrowserClient : IDisposable
         return await _client.SendAsync(request, cancellationToken);
     }
 
+    public async Task<HttpResponseMessage> ClockAsync(string action, Guid? idempotencyKey, CancellationToken cancellationToken, object? body = null)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri($"/api/v1/me/{action}", UriKind.Relative));
+        if (body is not null)
+        {
+            request.Content = JsonContent.Create(body);
+        }
+
+        request.Headers.Add(AntiforgeryHeader, await AntiforgeryTokenAsync(cancellationToken));
+        if (idempotencyKey is { } key)
+        {
+            request.Headers.Add("Idempotency-Key", key.ToString());
+        }
+
+        return await _client.SendAsync(request, cancellationToken);
+    }
+
     public async Task<HttpResponseMessage> PostRawJsonAsync(string path, string json, CancellationToken cancellationToken)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(path, UriKind.Relative));

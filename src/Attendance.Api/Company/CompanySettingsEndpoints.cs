@@ -17,8 +17,13 @@ public static class CompanySettingsEndpoints
         ArgumentNullException.ThrowIfNull(api);
 
         var company = api.MapGroup("/company").RequireAuthorization(Policies.CompanyAdmin).WithTags("Company");
-        company.MapGet("/settings", GetAsync);
-        company.MapPatch("/settings", UpdateAsync);
+        company.MapGet("/settings", GetAsync).Produces<CompanySettingsResponse>().ProducesProblem(StatusCodes.Status404NotFound);
+        company.MapPatch("/settings", UpdateAsync)
+            .Produces<CompanySettingsResponse>()
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status412PreconditionFailed)
+            .ProducesProblem(StatusCodes.Status428PreconditionRequired);
         return api;
     }
 
@@ -80,8 +85,4 @@ public static class CompanySettingsEndpoints
     }
 
     private static IResult NotFound() => Problems.Of(StatusCodes.Status404NotFound, "not-found", "No such company.");
-
-    internal sealed record CompanySettingsResponse(double MissingClockOutLimitHours, int RetentionYears, bool RequireEmployeeMfa);
-
-    internal sealed record UpdateSettingsRequest(double? MissingClockOutLimitHours, int? RetentionYears, bool? RequireEmployeeMfa);
 }

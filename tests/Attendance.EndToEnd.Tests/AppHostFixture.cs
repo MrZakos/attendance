@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
@@ -16,6 +17,8 @@ public sealed class AppHostFixture : IAsyncLifetime
 {
     public const string ApiLogin = "attendance_api";
     public const string OperatorSignInName = "operator@platform";
+    public const int ClockActionsPerUserPerMinute = 12;
+    public const int ClockActionsPerCompanyPerMinute = 20;
     private const int PasswordRandomBytes = 18;
     private const int OperatorCodeRandomBytes = 12;
     private static readonly TimeSpan StartupTimeout = TimeSpan.FromMinutes(10);
@@ -27,6 +30,7 @@ public sealed class AppHostFixture : IAsyncLifetime
     private ServiceProvider? _adminServices;
     private ServiceProvider? _accountServices;
     private BrowserClient? _operator;
+    private FakeTimeSources? _timeSources;
 
     public string OperatorActivationCode { get; } = Convert.ToHexString(RandomNumberGenerator.GetBytes(OperatorCodeRandomBytes));
 
@@ -41,6 +45,8 @@ public sealed class AppHostFixture : IAsyncLifetime
     public ServiceProvider AccountServices => _accountServices ?? throw NotStarted();
 
     public Uri ApiAddress => Application.GetEndpoint("api", "http");
+
+    public FakeTimeSources TimeSources => _timeSources ?? throw NotStarted();
 
     public string ApiConnectionString(string? applicationName = null, int? maxPoolSize = null)
     {
@@ -89,13 +95,19 @@ public sealed class AppHostFixture : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         using var startup = new CancellationTokenSource(StartupTimeout);
+        _timeSources = await FakeTimeSources.StartAsync(startup.Token);
         var builder = await DistributedApplicationTestingBuilder.CreateAsync<Projects.Attendance_AppHost>(
             [$"Parameters:sql-api-password={_apiPassword}", $"Parameters:operator-activation-code={OperatorActivationCode}"],
             startup.Token);
         var api = (IResourceWithEnvironment)builder.Resources.Single(resource => string.Equals(resource.Name, "api", StringComparison.Ordinal));
         builder.CreateResourceBuilder(api)
             .WithEnvironment("Auth__SignInAttemptsPerMinute", "100000")
-            .WithEnvironment("Auth__SecurityStampInterval", "00:00:01");
+            .WithEnvironment("Auth__SecurityStampInterval", "00:00:01")
+            .WithEnvironment("TimeSources__TimeNowBaseAddress", _timeSources.TimeNowBaseAddress.ToString())
+            .WithEnvironment("TimeSources__TimeFooBaseAddress", _timeSources.TimeFooBaseAddress.ToString())
+            .WithEnvironment("TrustedClock__FailuresBeforeRest", "1000000")
+            .WithEnvironment("Clocking__ActionsPerUserPerMinute", ClockActionsPerUserPerMinute.ToString(CultureInfo.InvariantCulture))
+            .WithEnvironment("Clocking__ActionsPerCompanyPerMinute", ClockActionsPerCompanyPerMinute.ToString(CultureInfo.InvariantCulture));
         _application = await builder.BuildAsync(startup.Token);
         await _application.StartAsync(startup.Token);
 
@@ -134,6 +146,11 @@ public sealed class AppHostFixture : IAsyncLifetime
         if (_application is not null)
         {
             await _application.DisposeAsync();
+        }
+
+        if (_timeSources is not null)
+        {
+            await _timeSources.DisposeAsync();
         }
     }
 

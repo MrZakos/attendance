@@ -85,7 +85,6 @@ public static class AuthRegistration
     private static void AddSignInRateLimit(IServiceCollection services) =>
         services.AddRateLimiter(options =>
         {
-            options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
             options.AddPolicy(AuthEndpoints.SignInRateLimit, context => RateLimitPartition.GetFixedWindowLimiter(
                 ClientAddress.PartitionKey(context.Connection.RemoteIpAddress),
                 _ => new FixedWindowRateLimiterOptions

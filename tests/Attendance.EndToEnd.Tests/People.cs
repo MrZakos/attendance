@@ -39,6 +39,7 @@ internal static class People
             new { localName, displayName = "Company Admin" },
             cancellationToken);
         response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(cancellationToken));
+        response.Headers.CacheControl!.NoStore.ShouldBeTrue();
         var body = await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken);
         return new IssuedAccount(body.GetProperty("signInName").GetString()!, body.GetProperty("activationCode").GetString()!);
     }
@@ -54,6 +55,17 @@ internal static class People
         response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync(cancellationToken));
         var body = await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken);
         return new IssuedAccount(body.GetProperty("signInName").GetString()!, body.GetProperty("activationCode").GetString()!);
+    }
+
+    public static async Task<ClockingEmployee> ClockingEmployeeAsync(AppHostFixture fixture, Company company, string localName, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(fixture);
+
+        var hired = await HiredEmployeeAsync(company, localName, cancellationToken);
+        var browser = fixture.NewBrowser();
+        await browser.ActivateAsync(hired.SignInName, hired.Code, Password, cancellationToken);
+        (await browser.SignInAsync(hired.SignInName, Password, cancellationToken)).ShouldBe(BrowserClient.SignedIn);
+        return new ClockingEmployee(browser, hired.SignInName);
     }
 
     public static async Task<IssuedAccount> EmployeeAsync(AppHostFixture fixture, Company company, string localName, CancellationToken cancellationToken)
@@ -76,4 +88,6 @@ internal static class People
     internal sealed record Company(TenantId Id, string Code, string AdminSignInName, BrowserClient Admin);
 
     internal sealed record IssuedAccount(string SignInName, string Code);
+
+    internal sealed record ClockingEmployee(BrowserClient Browser, string SignInName);
 }
