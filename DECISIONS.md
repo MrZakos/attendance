@@ -50,6 +50,7 @@ Each decision was put to the owner as a prompt with a recommended default. When 
 | 2026-12-01 | Add a YARP gateway with rate limits, and Prometheus and Grafana with a few core metrics | Gateway in Phase 5a, metrics in 5b; Prometheus and Grafana run locally only, production monitoring is decided in Phase 9 |
 | 2026-12-01 | Heavy test runs in CI, one local walkthrough after Phase 5e | The developer machine ran critically low on memory during a local `aspire run` |
 | 2026-12-01 | The README becomes a welcome page with Mermaid architecture diagrams as the last step of Phase 5 | Diagrams change in the same pull request as the code |
+| 2026-12-01 | An admin signs in again with two steps before resetting someone's password or authenticator, when their last sign-in is over 10 minutes old | The rule for removing your own passkey; a left-open admin session cannot take over an employee's account (Phase 5c-3) |
 
 ## 3. Technical decisions made while building
 
@@ -135,7 +136,6 @@ Each decision was put to the owner as a prompt with a recommended default. When 
 | A post-commit audit can still be lost if the process crashes right after the commit | Accepted; documented |
 | An employee's version changes on some sign-ins (failed attempts, TOTP steps), which can cause an occasional 412 for an admin editing at that moment | Accepted; the admin re-reads |
 | After an authenticator reset, whoever knows the person's password can enrol a new authenticator | The admin checks who is asking, and resets the password first when in doubt; documented in the threat model |
-| An admin reset needs only an admin session, not a fresh two-step sign-in | Open question to the owner (PR #14) |
 | SqlClient lost-connection errors are matched by their English text | Builds ship English resources only; to recheck on SqlClient upgrades |
 | Prometheus and Grafana are local only; Azure Monitor and alerts are not set up | Phases 8 and 9 |
 | Since partway through Phase 5b, end-to-end tests run in CI only; the full local `aspire run` walkthrough is pending | After Phase 5e, when the machine has memory free |

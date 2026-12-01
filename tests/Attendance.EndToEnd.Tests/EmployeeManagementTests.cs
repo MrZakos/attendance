@@ -233,6 +233,30 @@ public sealed class EmployeeManagementTests(AppHostFixture fixture)
         (await browser.SessionAsync(cancellationToken)).GetProperty("mfaEnrolled").GetBoolean().ShouldBeFalse();
     }
 
+    [Fact]
+    public async Task AResetNeedsAFreshTwoStepSignIn()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var company = await People.CompanyWithAdminAsync(fixture, cancellationToken);
+        var hired = await People.HiredEmployeeAsync(company, "ivy", cancellationToken);
+        var employeeId = await fixture.EmployeeIdAsync(hired.SignInName, cancellationToken);
+        await fixture.ExecuteAsync(
+            "UPDATE [AspNetUsers] SET [SecurityStamp] = CONVERT(nvarchar(36), NEWID()) WHERE [UserName] = @name;",
+            cancellationToken,
+            new SqlParameter("@name", company.AdminSignInName));
+
+        foreach (var path in new[] { $"{Employees.Path}/{employeeId}/activation-code", $"{Employees.Path}/{employeeId}/second-factor/reset" })
+        {
+            using var refused = await company.Admin.PostAsync(path, null, cancellationToken);
+            await BrowserClient.ShouldRefuseAStaleSessionAsync(refused, path, cancellationToken);
+        }
+
+        (await fixture.AuditAsync(company.Id, "employee.password-reset", cancellationToken)).ShouldBeEmpty();
+        (await fixture.AuditAsync(company.Id, "employee.second-factor-reset", cancellationToken)).ShouldBeEmpty();
+        using var browser = fixture.NewBrowser();
+        await browser.ActivateAsync(hired.SignInName, hired.Code, People.Password, cancellationToken);
+    }
+
     private Task<List<object[]>> SecondFactorsAsync(string signInName, CancellationToken cancellationToken) =>
         fixture.QueryAsync(
             """

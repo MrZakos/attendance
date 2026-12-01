@@ -5,23 +5,28 @@ namespace Attendance.EndToEnd.Tests;
 
 public sealed class SecondFactorTests(AppHostFixture fixture)
 {
-    [Fact]
-    public async Task AFactorChangeNeedsTheCurrentSecurityStamp()
+    [Theory]
+    [InlineData("/auth/mfa/authenticator", false)]
+    [InlineData("/auth/passkeys/creation-options", false)]
+    [InlineData("/auth/mfa/recovery-codes", true)]
+    public async Task AFactorChangeNeedsTheCurrentSecurityStamp(string path, bool withAuthenticator)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         var company = await People.CompanyWithAdminAsync(fixture, cancellationToken);
         var employee = await People.ClockingEmployeeAsync(fixture, company, "stale", cancellationToken);
+        if (withAuthenticator)
+        {
+            await employee.Browser.EnrolAuthenticatorAsync(cancellationToken);
+        }
+
         await fixture.ExecuteAsync(
             "UPDATE [AspNetUsers] SET [SecurityStamp] = CONVERT(nvarchar(36), NEWID()) WHERE [UserName] = @name;",
             cancellationToken,
             new SqlParameter("@name", employee.SignInName));
 
-        foreach (var path in new[] { "/auth/mfa/authenticator", "/auth/passkeys/creation-options" })
-        {
-            using var refused = await employee.Browser.PostAsync(path, null, cancellationToken);
-            refused.StatusCode.ShouldBe(HttpStatusCode.Forbidden, path);
-            (await BrowserClient.ProblemCodeAsync(refused, cancellationToken)).ShouldBe("reauthentication-required", path);
-        }
+        using var refused = await employee.Browser.PostAsync(path, null, cancellationToken);
+
+        await BrowserClient.ShouldRefuseAStaleSessionAsync(refused, path, cancellationToken);
     }
 
     [Fact]

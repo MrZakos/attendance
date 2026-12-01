@@ -168,6 +168,19 @@ public sealed class BrowserClient : IDisposable
         return body.Length > 0 && JsonElement.Parse(body).TryGetProperty("code", out var code) ? code.GetString() : null;
     }
 
+    public static async Task ShouldRefuseAStaleSessionAsync(HttpResponseMessage response, string what, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(response);
+
+        if (response.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            return;
+        }
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Forbidden, what);
+        (await ProblemCodeAsync(response, cancellationToken)).ShouldBe("reauthentication-required", what);
+    }
+
     public void Dispose() => _client.Dispose();
 
     private async Task<string> AntiforgeryTokenAsync(CancellationToken cancellationToken)

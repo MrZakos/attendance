@@ -81,7 +81,7 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
 - MFA is the default authorization policy, not a check per endpoint. `mfa_required` is set for Manager, CompanyAdmin and Operator, and for Employee when the company rule is on.
   - A password-only session of such a user may only enrol a first factor, within 10 minutes of signing in.
   - Replacing the authenticator or renewing recovery codes needs `amr=mfa` and a sign-in within the last 10 minutes.
-  - Every factor change (an authenticator, recovery codes, a passkey added or removed) also needs the session's security stamp to be current. A session that a racing sign-in left behind after a reset cannot add a factor in the minute before the stamp check ends it.
+  - Every factor change (an authenticator, recovery codes, a passkey added or removed) also needs the session's security stamp to be current. `FreshSignIn` holds both rules: `AllowsEnrolmentAsync` and `AllowsAsync`. A session that a racing sign-in left behind after a reset cannot add a factor in the minute before the stamp check ends it.
 - A wrong password for an account without a password (never activated) costs the same hashing as any other wrong password.
 - Lockout comes after 5 failures and lasts 15 minutes. A correct password does not reset the count while a second step is pending.
 - TOTP accepts the current step plus or minus one, and never a step already used: the save of the last used step must succeed. Recovery codes are stored one by one with the password hasher, which uses PBKDF2 with a salt, and each works once.
@@ -137,14 +137,14 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
   3. The company's Manager roles are synced.
 
   Answers carry `accountActive` beside `status`, so a deactivation that stopped half way shows, and repeating it finishes. Adding a pending employee again while a deactivation lands between its two locked steps can answer 201 with a code the inactive account cannot use. Reactivation restores the employee and the account, not the manager links. A clock-in racing a deactivation can still open a shift afterwards; the Phase 5e sweep flags it.
-- Both resets run under the company lock and need an active employee and account (409 `employee-inactive`). Each rotates the security stamp and deletes every session at once. ASP.NET Core 11 checks the stamp in the two-step sign-in cookie, so a sign-in waiting for its second step fails too. Each is audited after the account commits (`employee.password-reset`, `employee.second-factor-reset`), never with a code. The audit counts what the deletes removed, and keeps the most any attempt removed when the execution strategy runs the work again.
+- Both resets need the admin's own two-step sign-in within the last 10 minutes and a current security stamp (`FreshSignIn.AllowsAsync`, the rule for a person's own factor changes; owner 2026-12-01), else 403 `reauthentication-required`. They run under the company lock and need an active employee and account (409 `employee-inactive`). Each rotates the security stamp and deletes every session at once. ASP.NET Core 11 checks the stamp in the two-step sign-in cookie, so a sign-in waiting for its second step fails too. Each is audited after the account commits (`employee.password-reset`, `employee.second-factor-reset`), never with a code. The audit counts what the deletes removed, and keeps the most any attempt removed when the execution strategy runs the work again.
   - The password reset removes everything that signs in on its own:
     - the password becomes a random hash nobody knows;
     - every passkey is deleted;
     - any lockout is cleared;
     - earlier codes are revoked, and a new one is issued (`no-store`, `ActivationCodeResponse`).
 
-    The authenticator and recovery codes stay, since they only work after a password. An account that never activated keeps no password at all, so `activated` (a password was set once) stays as it was, and adding the same employee again still answers 409.
+    The authenticator and recovery codes stay, since they only work after a password. An account that never activated keeps no password, so it stays pending, and adding the same employee again reissues its code (201) as before. An account that once had a password stays `activated` (a password was set once), so adding it again answers 409 `personnel-number-taken`.
   - The second-factor reset turns `TwoFactorEnabled` off and deletes the authenticator key, the recovery codes, a pending enrolment and every passkey. The person signs in with the password and enrols again where MFA is required. The answer is the employee with its new version.
   - When both the password and a device may be in someone else's hands, reset the password first, then the second factor. In the other order the other person can sign in between the two resets and set up an authenticator, which the password reset leaves in place, so the second-factor reset is needed again. Either order ends with the new code as the only way in.
 

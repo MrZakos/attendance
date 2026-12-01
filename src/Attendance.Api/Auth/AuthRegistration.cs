@@ -31,6 +31,7 @@ public static class AuthRegistration
         identity.AddSignInManager<AttendanceSignInManager>().AddClaimsPrincipalFactory<AttendanceClaimsFactory>();
         services.AddScoped(provider => (AttendanceSignInManager)provider.GetRequiredService<SignInManager<AttendanceUser>>());
         services.AddScoped<MfaPolicy>();
+        services.AddScoped<FreshSignIn>();
         services.AddScoped<AuthAudit>();
         services.AddSingleton<SessionStarter>();
 
