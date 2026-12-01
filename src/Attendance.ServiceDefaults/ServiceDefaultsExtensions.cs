@@ -48,8 +48,10 @@ public static class ServiceDefaultsExtensions
     {
         ArgumentNullException.ThrowIfNull(app);
 
-        app.MapHealthChecks(HealthPath).AllowAnonymous();
-        app.MapHealthChecks(AlivePath, new HealthCheckOptions { Predicate = registration => registration.Tags.Contains(LiveTag) }).AllowAnonymous();
+        app.MapHealthChecks(HealthPath).AllowAnonymous().DisableRateLimiting();
+        app.MapHealthChecks(AlivePath, new HealthCheckOptions { Predicate = registration => registration.Tags.Contains(LiveTag) })
+            .AllowAnonymous()
+            .DisableRateLimiting();
 
         return app;
     }
@@ -84,7 +86,7 @@ public static class ServiceDefaultsExtensions
             .UseOtlpExporter();
     }
 
-    public static bool IsHealthProbe(PathString path) =>
+    private static bool IsHealthProbe(PathString path) =>
         path.StartsWithSegments(HealthPath, StringComparison.OrdinalIgnoreCase)
         || path.StartsWithSegments(AlivePath, StringComparison.OrdinalIgnoreCase);
 }

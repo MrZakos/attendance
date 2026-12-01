@@ -59,7 +59,7 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
 - Account changes inside one company serialise on the application lock `company-accounts:{id}` (`AccountLocks`). Admin invitations and activations both take it.
 - For Phase 9:
   - Azure Container Apps does not honour `WaitForCompletion`, so migrations run as a job there. The predicate exempts the migrator only if its identity maps to `dbo`.
-  - The gateway is the edge locally. Behind the Container Apps ingress it must append to `X-Forwarded-For` and trust only that ingress, and the API's `Gateway:TrustedNetworks` must name the gateway's network. Without them, `__Host-` cookies and antiforgery fail over the internal http hop, and every client shares one rate-limit partition.
+  - Forwarded headers: the gateway's `Ingress:TrustedNetworks` names the Container Apps ingress network, and the API's `Gateway:TrustedNetworks` names the gateway's. Both are required outside Development, and the services refuse to start without them. The gateway reads the client address and scheme from the ingress, then replaces the forwarded headers it sends on. Without this, `__Host-` cookies and antiforgery fail over the internal http hop, and every client shares one rate-limit partition. The AppHost turns off Aspire's own forwarded-headers switch (`DisableForwardedHeaders`), which would trust every caller.
   - Wrap the data protection key ring with Key Vault, then store authenticator keys protected. Until then, a database copy holds everything needed to forge a session.
   - Set `passkey-server-domain` to the production domain. The browser's Origin header must reach the API unchanged, because passkeys are checked against it.
   - Set a non-default `operator-sign-in-name`. Anyone who knows the name can keep the account locked out.
@@ -115,10 +115,16 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
 
 - `src/Attendance.Gateway` (YARP) is the only published endpoint; the API is internal. Locally the gateway listens on http://localhost:5080 and the API on 5180.
 - It forwards every path to the API through service discovery, except `/health` and `/alive`, which it answers itself.
-- Its limits (`Gateway:RateLimits`): a token bucket per client address (IPv4, or IPv6 /64; 600 tokens refilling 10 a second), 1,000 requests in flight, and request bodies up to 1 MB (refused by their `Content-Length` before proxying, with Kestrel's limit behind it). The per-user and per-company clock limits and the sign-in limit stay in the API, because only the API can read the session.
-- It sets `X-Forwarded-For` and `X-Forwarded-Proto`, replacing whatever the client sent. The API reads them (`GatewayForwarding`), trusting loopback and the networks in `Gateway:TrustedNetworks` only.
+- Its limits (`Gateway:RateLimits`), in order:
+  - a token bucket per client address (IPv4, or IPv6 /64; 600 tokens refilling 10 a second);
+  - 50 requests in flight per address and 1,000 in all;
+  - a 30 s timeout per request (504 `gateway-timeout`; YARP's own cancellation is handed to the timeout middleware), and uploads of at least 1 KB a second;
+  - request bodies of at most 1 MB (413 `request-too-large`): by their `Content-Length` before proxying, and for chunked bodies by Kestrel while streaming, its error turned into the same answer; gRPC is refused (415).
+
+  The per-user and per-company clock limits and the sign-in limit stay in the API, because only the API can read the session. The gateway's own `/health` and `/alive` endpoints are exempt from limits (`DisableRateLimiting` in service defaults); any other path, `/health/x` included, is limited and forwarded.
+- It sets `X-Forwarded-For` and `X-Forwarded-Proto`, replacing whatever the client sent. `TrustedForwarding` (service defaults) sets up both services the same way: forwarded headers are read only from the configured networks, loopback when none are configured in Development, with one hop.
 - Every 429, from the gateway or the API, is the same problem (`rate-limited`, `Retry-After`), written by `RateLimitAnswers` in service defaults, which also holds `ClientAddress`.
-- Locally, Aspire's own proxy sits in front of each service, so the gateway sees one address for every client. The per-address tests therefore run in `tests/Attendance.Gateway.Tests` against a real Kestrel, with clients bound to 127.0.0.2 and 127.0.0.3. The end-to-end suite reaches the API only through the gateway, whose limits the fixture raises.
+- Locally, Aspire's own proxy sits in front of each service, so the gateway sees one address for every client. The per-address tests therefore run in `tests/Attendance.Gateway.Tests` against a real Kestrel, with clients bound to 127.0.0.2 and 127.0.0.3. The end-to-end browser client reaches the API only through the gateway, whose limits the fixture raises; `HealthTests` alone reads the API's own health directly.
 
 ## Clocking
 

@@ -11,6 +11,7 @@ namespace Attendance.Gateway.Tests;
 
 public sealed class GatewayHost : IAsyncDisposable
 {
+    public const string NobodyTrusted = "192.0.2.0/24";
     private readonly WebApplication _app;
 
     private GatewayHost(WebApplication app, StubApi api)
@@ -23,7 +24,7 @@ public sealed class GatewayHost : IAsyncDisposable
 
     public Uri Address => new(_app.Urls.First());
 
-    public static async Task<GatewayHost> StartAsync(GatewayLimits limits, CancellationToken cancellationToken)
+    public static async Task<GatewayHost> StartAsync(GatewayLimits limits, CancellationToken cancellationToken, string trustedNetwork = NobodyTrusted)
     {
         ArgumentNullException.ThrowIfNull(limits);
 
@@ -34,10 +35,15 @@ public sealed class GatewayHost : IAsyncDisposable
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>(StringComparer.Ordinal)
         {
             [GatewayRegistration.ApiAddressKey] = api.Address.ToString(),
-            [$"{GatewayLimits.SectionName}:{nameof(GatewayLimits.TokensPerAddress)}"] = Text(limits.TokensPerAddress),
-            [$"{GatewayLimits.SectionName}:{nameof(GatewayLimits.TokensPerSecond)}"] = Text(limits.TokensPerSecond),
-            [$"{GatewayLimits.SectionName}:{nameof(GatewayLimits.ConcurrentRequests)}"] = Text(limits.ConcurrentRequests),
-            [$"{GatewayLimits.SectionName}:{nameof(GatewayLimits.MaxRequestBodyBytes)}"] = Text(limits.MaxRequestBodyBytes),
+            [$"{GatewayRegistration.TrustedNetworksKey}:0"] = trustedNetwork,
+            [Key(nameof(GatewayLimits.TokensPerAddress))] = Text(limits.TokensPerAddress),
+            [Key(nameof(GatewayLimits.TokensPerPeriod))] = Text(limits.TokensPerPeriod),
+            [Key(nameof(GatewayLimits.TokenPeriod))] = limits.TokenPeriod.ToString("c", CultureInfo.InvariantCulture),
+            [Key(nameof(GatewayLimits.ConcurrentRequests))] = Text(limits.ConcurrentRequests),
+            [Key(nameof(GatewayLimits.ConcurrentRequestsPerAddress))] = Text(limits.ConcurrentRequestsPerAddress),
+            [Key(nameof(GatewayLimits.MaxRequestBodyBytes))] = Text(limits.MaxRequestBodyBytes),
+            [Key(nameof(GatewayLimits.MinRequestBodyBytesPerSecond))] = Text(limits.MinRequestBodyBytesPerSecond),
+            [Key(nameof(GatewayLimits.RequestTimeout))] = limits.RequestTimeout.ToString("c", CultureInfo.InvariantCulture),
         });
         builder.AddServiceDefaults();
         builder.AddGateway();
@@ -76,6 +82,8 @@ public sealed class GatewayHost : IAsyncDisposable
         await _app.DisposeAsync();
         await Api.DisposeAsync();
     }
+
+    private static string Key(string name) => $"{GatewayLimits.SectionName}:{name}";
 
     private static string Text(long value) => value.ToString(CultureInfo.InvariantCulture);
 }

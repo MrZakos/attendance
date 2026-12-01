@@ -1,8 +1,10 @@
 using System.Threading.RateLimiting;
 using Attendance.ServiceDefaults;
+using Microsoft.AspNetCore.Http.Timeouts;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.Extensions.Options;
 using Yarp.ReverseProxy.Configuration;
+using Yarp.ReverseProxy.Forwarder;
 using Yarp.ReverseProxy.Transforms;
 
 namespace Attendance.Gateway;
@@ -10,36 +12,51 @@ namespace Attendance.Gateway;
 public static class GatewayRegistration
 {
     public const string ApiAddressKey = "Gateway:ApiAddress";
+    public const string TrustedNetworksKey = "Ingress:TrustedNetworks";
     public const string BodyTooLargeCode = "request-too-large";
+    public const string UnsupportedMediaTypeCode = "unsupported-media-type";
+    public const string TimeoutCode = "gateway-timeout";
     private const string DefaultApiAddress = "https+http://api";
     private const string ApiRoute = "api";
     private const string ApiCluster = "api";
     private const string EveryRequest = "all";
-    private const string Unlimited = "unlimited";
+    private const string GrpcContent = "application/grpc";
+    private const string TimeoutPolicy = "gateway";
+    private const string TimeoutBody = "{\"title\":\"The request took too long.\",\"status\":504,\"code\":\"" + TimeoutCode + "\"}";
     private static readonly TimeSpan Second = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan UploadGracePeriod = TimeSpan.FromSeconds(5);
 
     public static WebApplicationBuilder AddGateway(this WebApplicationBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
 
-        builder.Services.AddOptions<GatewayLimits>()
-            .Bind(builder.Configuration.GetSection(GatewayLimits.SectionName))
-            .Validate(
-                limits => limits.TokensPerAddress > 0 && limits.TokensPerSecond > 0 && limits.ConcurrentRequests > 0 && limits.MaxRequestBodyBytes > 0,
-                "Gateway limits must be positive.")
-            .ValidateOnStart();
-        builder.Services.AddOptions<KestrelServerOptions>()
-            .Configure<IOptions<GatewayLimits>>((kestrel, limits) => kestrel.Limits.MaxRequestBodySize = limits.Value.MaxRequestBodyBytes);
+        var section = builder.Configuration.GetSection(GatewayLimits.SectionName);
+        var limits = section.Get<GatewayLimits>() ?? new GatewayLimits();
+        builder.Services.AddOptions<GatewayLimits>().Bind(section).Validate(options => options.IsValid(), "Gateway limits must be positive.").ValidateOnStart();
+        builder.Services.AddOptions<KestrelServerOptions>().Configure<IOptions<GatewayLimits>>((kestrel, options) =>
+        {
+            kestrel.Limits.MaxRequestBodySize = options.Value.MaxRequestBodyBytes;
+            kestrel.Limits.MinRequestBodyDataRate = new MinDataRate(options.Value.MinRequestBodyBytesPerSecond, UploadGracePeriod);
+        });
+        builder.Services.AddProblemDetails();
+        builder.Services.AddRequestTimeouts(options => options.AddPolicy(TimeoutPolicy, new RequestTimeoutPolicy
+        {
+            Timeout = limits.RequestTimeout,
+            TimeoutStatusCode = StatusCodes.Status504GatewayTimeout,
+            WriteTimeoutResponse = WriteTimeoutAsync,
+        }));
+        builder.Services.AddTrustedForwarding(builder.Configuration, TrustedNetworksKey, builder.Environment.IsDevelopment());
         builder.Services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
             options.OnRejected = RateLimitAnswers.Reject(Second);
             options.GlobalLimiter = PartitionedRateLimiter.CreateChained(
-                PartitionedRateLimiter.Create<HttpContext, string>(PerAddress),
+                PartitionedRateLimiter.Create<HttpContext, string>(TokensPerAddress),
+                PartitionedRateLimiter.Create<HttpContext, string>(InFlightPerAddress),
                 PartitionedRateLimiter.Create<HttpContext, string>(InFlight));
         });
         builder.Services.AddReverseProxy()
-            .LoadFromMemory([ApiRoutes()], [ApiDestination(builder.Configuration[ApiAddressKey] ?? DefaultApiAddress)])
+            .LoadFromMemory([ApiRoutes()], [ApiDestination(builder.Configuration[ApiAddressKey] ?? DefaultApiAddress, limits.RequestTimeout)])
             .AddTransforms(transforms => transforms.AddXForwarded(ForwardedTransformActions.Set))
             .AddServiceDiscoveryDestinationResolver();
         return builder;
@@ -49,10 +66,18 @@ public static class GatewayRegistration
     {
         ArgumentNullException.ThrowIfNull(app);
 
-        app.Use(RefuseOversizedBodies);
+        app.UseForwardedHeaders();
         app.UseRateLimiter();
+        app.Use(CheckBodies);
+        app.UseRequestTimeouts();
         app.MapDefaultEndpoints();
-        app.MapReverseProxy();
+        app.MapReverseProxy(proxy =>
+        {
+            proxy.Use(AnswerProxyFailures);
+            proxy.UseSessionAffinity();
+            proxy.UseLoadBalancing();
+            proxy.UsePassiveHealthChecks();
+        });
         return app;
     }
 
@@ -61,57 +86,91 @@ public static class GatewayRegistration
         RouteId = ApiRoute,
         ClusterId = ApiCluster,
         Match = new RouteMatch { Path = "{**path}" },
+        TimeoutPolicy = TimeoutPolicy,
     };
 
-    private static ClusterConfig ApiDestination(string address) => new()
+    private static ClusterConfig ApiDestination(string address, TimeSpan timeout) => new()
     {
         ClusterId = ApiCluster,
+        HttpRequest = new ForwarderRequestConfig { ActivityTimeout = timeout },
         Destinations = new Dictionary<string, DestinationConfig>(StringComparer.Ordinal) { [ApiCluster] = new() { Address = address } },
     };
 
-    private static async Task RefuseOversizedBodies(HttpContext context, RequestDelegate next)
+    private static async Task AnswerProxyFailures(HttpContext context, Func<Task> next)
     {
-        var limit = context.RequestServices.GetRequiredService<IOptions<GatewayLimits>>().Value.MaxRequestBodyBytes;
-        if (context.Request.ContentLength > limit)
+        await next();
+        if (context.Response.HasStarted)
         {
-            await TypedResults.Problem(
-                    statusCode: StatusCodes.Status413PayloadTooLarge,
-                    title: "The request body is too large.",
-                    extensions: new Dictionary<string, object?>(StringComparer.Ordinal) { ["code"] = BodyTooLargeCode })
-                .ExecuteAsync(context);
             return;
         }
 
-        await next(context);
-    }
-
-    private static RateLimitPartition<string> PerAddress(HttpContext context)
-    {
-        if (ServiceDefaultsExtensions.IsHealthProbe(context.Request.Path))
+        if (context.Features.Get<IHttpRequestTimeoutFeature>() is { RequestTimeoutToken.IsCancellationRequested: true } timeout)
         {
-            return RateLimitPartition.GetNoLimiter(Unlimited);
+            throw new OperationCanceledException(timeout.RequestTimeoutToken);
         }
 
+        if (BodyTooLarge(context.GetForwarderErrorFeature()?.Exception))
+        {
+            await Refuse(context, StatusCodes.Status413PayloadTooLarge, BodyTooLargeCode, "The request body is too large.");
+        }
+    }
+
+    private static bool BodyTooLarge(Exception? exception) => exception switch
+    {
+        Microsoft.AspNetCore.Http.BadHttpRequestException { StatusCode: StatusCodes.Status413PayloadTooLarge } => true,
+        AggregateException aggregate => aggregate.InnerExceptions.Any(BodyTooLarge),
+        { InnerException: { } inner } => BodyTooLarge(inner),
+        _ => false,
+    };
+
+    private static Task WriteTimeoutAsync(HttpContext context)
+    {
+        context.Response.ContentType = "application/problem+json";
+        return context.Response.WriteAsync(TimeoutBody, CancellationToken.None);
+    }
+
+    private static Task CheckBodies(HttpContext context, RequestDelegate next)
+    {
+        var request = context.Request;
+        if (request.ContentType?.StartsWith(GrpcContent, StringComparison.OrdinalIgnoreCase) == true)
+        {
+            return Refuse(context, StatusCodes.Status415UnsupportedMediaType, UnsupportedMediaTypeCode, "This content type is not accepted.");
+        }
+
+        return request.ContentLength > Limits(context).MaxRequestBodyBytes
+            ? Refuse(context, StatusCodes.Status413PayloadTooLarge, BodyTooLargeCode, "The request body is too large.")
+            : next(context);
+    }
+
+    private static Task Refuse(HttpContext context, int status, string code, string title) =>
+        TypedResults.Problem(statusCode: status, title: title, extensions: new Dictionary<string, object?>(StringComparer.Ordinal) { ["code"] = code })
+            .ExecuteAsync(context);
+
+    private static RateLimitPartition<string> TokensPerAddress(HttpContext context)
+    {
         var limits = Limits(context);
         return RateLimitPartition.GetTokenBucketLimiter(
             ClientAddress.PartitionKey(context.Connection.RemoteIpAddress),
             _ => new TokenBucketRateLimiterOptions
             {
                 TokenLimit = limits.TokensPerAddress,
-                TokensPerPeriod = limits.TokensPerSecond,
-                ReplenishmentPeriod = Second,
+                TokensPerPeriod = limits.TokensPerPeriod,
+                ReplenishmentPeriod = limits.TokenPeriod,
                 QueueLimit = 0,
                 AutoReplenishment = true,
             });
     }
 
+    private static RateLimitPartition<string> InFlightPerAddress(HttpContext context)
+    {
+        var limits = Limits(context);
+        return RateLimitPartition.GetConcurrencyLimiter(
+            ClientAddress.PartitionKey(context.Connection.RemoteIpAddress),
+            _ => new ConcurrencyLimiterOptions { PermitLimit = limits.ConcurrentRequestsPerAddress, QueueLimit = 0 });
+    }
+
     private static RateLimitPartition<string> InFlight(HttpContext context)
     {
-        if (ServiceDefaultsExtensions.IsHealthProbe(context.Request.Path))
-        {
-            return RateLimitPartition.GetNoLimiter(Unlimited);
-        }
-
         var limits = Limits(context);
         return RateLimitPartition.GetConcurrencyLimiter(
             EveryRequest,

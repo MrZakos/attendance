@@ -113,7 +113,8 @@ public sealed class AppHostFixture : IAsyncLifetime
         var gateway = (IResourceWithEnvironment)builder.Resources.Single(resource => string.Equals(resource.Name, "gateway", StringComparison.Ordinal));
         builder.CreateResourceBuilder(gateway)
             .WithEnvironment("Gateway__RateLimits__TokensPerAddress", "1000000")
-            .WithEnvironment("Gateway__RateLimits__TokensPerSecond", "1000000");
+            .WithEnvironment("Gateway__RateLimits__TokensPerPeriod", "1000000")
+            .WithEnvironment("Gateway__RateLimits__ConcurrentRequestsPerAddress", "100000");
         _application = await builder.BuildAsync(startup.Token);
         await _application.StartAsync(startup.Token);
 

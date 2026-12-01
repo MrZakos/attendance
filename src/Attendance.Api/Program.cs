@@ -5,7 +5,6 @@ using Attendance.Api.Auth;
 using Attendance.Api.Clocking;
 using Attendance.Api.Company;
 using Attendance.Api.Employees;
-using Attendance.Api.Hosting;
 using Attendance.Api.Json;
 using Attendance.Api.RateLimiting;
 using Attendance.Api.Platform;
@@ -30,7 +29,7 @@ builder.Services.AddTimeSources(builder.Configuration);
 builder.AddAttendanceAuth(identity);
 builder.Services.AddSingleton<IClockAnswers, JsonClockAnswers>();
 builder.Services.AddApiRateLimits(builder.Configuration);
-builder.Services.AddGatewayForwarding(builder.Configuration);
+builder.Services.AddTrustedForwarding(builder.Configuration, "Gateway:TrustedNetworks", builder.Environment.IsDevelopment());
 builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = ProblemCodes.AddDefault);
 builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = false);
 builder.Services.ConfigureHttpJsonOptions(options =>
