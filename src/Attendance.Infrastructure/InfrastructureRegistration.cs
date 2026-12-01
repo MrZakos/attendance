@@ -1,8 +1,10 @@
 using Attendance.Application.Audit;
 using Attendance.Application.Companies;
+using Attendance.Application.Employees;
 using Attendance.Infrastructure.Accounts;
 using Attendance.Infrastructure.Audit;
 using Attendance.Infrastructure.Companies;
+using Attendance.Infrastructure.Employees;
 using Attendance.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
@@ -16,6 +18,7 @@ public static class InfrastructureRegistration
         services.AddPersistence(connectionString);
         services.AddSingleton<ICompanyRegistry, CompanyRegistry>();
         services.AddSingleton<IAuditLog, SqlAuditLog>();
+        services.AddScoped<IEmployeeRoster, EfEmployeeRoster>();
         return services.AddAccounts(connectionString);
     }
 }

@@ -1,6 +1,7 @@
 using Attendance.Application.Company;
 using Attendance.Application.Company.GetSettings;
 using Attendance.Application.Company.UpdateSettings;
+using Attendance.Application.Employees.AddEmployee;
 using Attendance.Application.Messaging;
 using Attendance.Application.Platform;
 using Attendance.Application.Platform.AddCompanyAdmin;
@@ -19,6 +20,7 @@ public static class ApplicationRegistration
         services.AddCommandHandler<ChangeCompanyStatusCommand, PlatformResult, ChangeCompanyStatusHandler>();
         services.AddQueryHandler<GetCompanySettingsQuery, CompanySettingsView?, GetCompanySettingsHandler>();
         services.AddCommandHandler<UpdateCompanySettingsCommand, UpdateSettingsResult, UpdateCompanySettingsHandler>();
+        services.AddCommandHandler<AddEmployeeCommand, AddEmployeeResult, AddEmployeeHandler>();
         return services;
     }
 }

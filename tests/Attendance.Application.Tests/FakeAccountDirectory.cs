@@ -13,6 +13,10 @@ internal sealed class FakeAccountDirectory : IAccountDirectory
 
     public Dictionary<TenantId, string> PendingAdmins { get; } = [];
 
+    public HashSet<string> UnavailableNames { get; } = new(StringComparer.Ordinal);
+
+    public HashSet<UserId> ActivatedUsers { get; } = [];
+
     public List<AuditEntry> PlatformAudit { get; } = [];
 
     public Task<CreateAccountResult> CreateAsync(NewAccount account, CancellationToken cancellationToken)
@@ -26,6 +30,40 @@ internal sealed class FakeAccountDirectory : IAccountDirectory
         var created = NewCode(new UserId(Guid.NewGuid()));
         Accounts[name] = created;
         return Task.FromResult<CreateAccountResult>(created);
+    }
+
+    public Task<UserId?> FindAsync(SignInName signInName, CancellationToken cancellationToken) =>
+        Task.FromResult<UserId?>(Accounts.TryGetValue(signInName.ToString(), out var account) ? account.UserId : null);
+
+    public Task<EmployeeAccountResult> ProvideEmployeeAccountAsync(
+        TenantId company,
+        SignInName signInName,
+        string displayName,
+        CancellationToken cancellationToken)
+    {
+        var name = signInName.ToString();
+        if (UnavailableNames.Contains(name))
+        {
+            return Task.FromResult<EmployeeAccountResult>(new EmployeeAccountUnavailable());
+        }
+
+        var renewed = Accounts.TryGetValue(name, out var existing);
+        var provided = existing ?? NewCode(new UserId(Guid.NewGuid()));
+        Accounts[name] = provided;
+        return Task.FromResult<EmployeeAccountResult>(new EmployeeAccountProvided(provided.UserId, renewed));
+    }
+
+    public Task<EmployeeCodeResult> IssuePendingEmployeeCodeAsync(TenantId company, UserId user, CancellationToken cancellationToken)
+    {
+        var name = Accounts.FirstOrDefault(entry => entry.Value.UserId == user).Key;
+        if (name is null || ActivatedUsers.Contains(user))
+        {
+            return Task.FromResult<EmployeeCodeResult>(new EmployeeCodeRefused());
+        }
+
+        var renewed = NewCode(user);
+        Accounts[name] = renewed;
+        return Task.FromResult<EmployeeCodeResult>(new EmployeeCodeIssued(renewed.ActivationCode));
     }
 
     public Task<CompanyAdminInvitation> InviteCompanyAdminAsync(

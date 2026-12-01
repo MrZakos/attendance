@@ -1,10 +1,15 @@
 using Asp.Versioning;
+using Attendance.Api;
 using Attendance.Api.Auth;
 using Attendance.Api.Company;
+using Attendance.Api.Employees;
+using Attendance.Api.Json;
 using Attendance.Api.Platform;
 using Attendance.Application;
 using Attendance.Infrastructure;
+using Attendance.Infrastructure.TimeSources;
 using Attendance.ServiceDefaults;
+using Microsoft.AspNetCore.OpenApi;
 using Scalar.AspNetCore;
 
 const string VersionOneDocument = "v1";
@@ -16,8 +21,11 @@ builder.AddServiceDefaults();
 var identity = builder.Services.AddInfrastructure(builder.Configuration.GetConnectionString(DatabaseConnectionName)
     ?? throw new InvalidOperationException($"ConnectionStrings:{DatabaseConnectionName} is missing."));
 builder.Services.AddApplication();
+builder.Services.AddTimeSources(builder.Configuration);
 builder.AddAttendanceAuth(identity);
-builder.Services.AddProblemDetails();
+builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = ProblemCodes.AddDefault);
+builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = false);
+builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.TypeInfoResolverChain.Insert(0, ApiJsonContext.Default));
 builder.Services
     .AddApiVersioning(options =>
     {
@@ -31,6 +39,11 @@ builder.Services
         options.SubstituteApiVersionInUrl = true;
     });
 builder.Services.AddOpenApi(VersionOneDocument);
+builder.Services.Configure<OpenApiOptions>(VersionOneDocument, options => options.AddDocumentTransformer((document, _, _) =>
+{
+    document.Servers?.Clear();
+    return Task.CompletedTask;
+}));
 
 var app = builder.Build();
 
@@ -52,6 +65,7 @@ var versions = app.NewApiVersionSet().HasApiVersion(new ApiVersion(1)).ReportApi
 var api = app.MapGroup("/api/v{version:apiVersion}").WithApiVersionSet(versions).AddEndpointFilter<AntiforgeryFilter>();
 api.MapPlatformEndpoints();
 api.MapCompanyEndpoints();
+api.MapEmployeeEndpoints();
 app.MapDefaultEndpoints();
 
 await app.RunAsync();

@@ -16,22 +16,11 @@ public sealed class RoundTripTests(AppHostFixture fixture)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         var company = await CreateAsync(fixture, cancellationToken);
-        var employee = new Employee(new EmployeeId(Guid.NewGuid()), company, "P-0042");
+        var employee = new Employee(new EmployeeId(Guid.NewGuid()), company, await AccountAsync(fixture, company, cancellationToken), "P-0042");
         employee.Deactivate();
         var shift = OpenShift(company, employee.Id, "2026-11-30T07:59:58.1234567+01:00");
         shift.Close(ClockTime.Manual(At("2026-11-30T17:01:02.7654321+01:00"), "manager:anna"), FourteenHours).ShouldBeOfType<ShiftClosed>();
-        var clockIn = new ClockEvent(
-            new ClockEventId(Guid.NewGuid()),
-            company,
-            employee.Id,
-            shift.Id,
-            ClockEventKind.In,
-            shift.Start.Moment,
-            Zurich,
-            TimeNow,
-            TimeSpan.FromTicks(2_314_567),
-            """{"datetime":"2026-11-30T07:59:58.123456+01:00"}""",
-            Guid.NewGuid());
+        var clockIn = ClockInFor(company, employee.Id, shift);
         var audit = new AuditEvent(
             new AuditEventId(Guid.NewGuid()),
             company,
@@ -61,6 +50,7 @@ public sealed class RoundTripTests(AppHostFixture fixture)
         storedCompany.Settings.ShouldBe(TenantSettings.Default);
         storedEmployee.PersonnelNumber.ShouldBe("P-0042");
         storedEmployee.Status.ShouldBe(EmployeeStatus.Inactive);
+        storedEmployee.UserId.ShouldBe(employee.UserId);
         storedShift.Start.ShouldBe(shift.Start);
         storedShift.End.ShouldBe(shift.End);
         storedShift.Status.ShouldBe(ShiftStatus.Closed);
@@ -68,6 +58,7 @@ public sealed class RoundTripTests(AppHostFixture fixture)
         storedShift.WorkDate.ShouldBe(new DateOnly(2026, 11, 30));
         storedClockIn.OccurredAt.EqualsExact(clockIn.OccurredAt).ShouldBeTrue();
         storedClockIn.RoundTrip.ShouldBe(clockIn.RoundTrip);
+        storedClockIn.ServerSkew.ShouldBe(clockIn.ServerSkew);
         storedClockIn.ProviderResponse.ShouldBe(clockIn.ProviderResponse);
         storedClockIn.IdempotencyKey.ShouldBe(clockIn.IdempotencyKey);
         storedAudit.At.EqualsExact(audit.At).ShouldBeTrue();
@@ -126,4 +117,19 @@ public sealed class RoundTripTests(AppHostFixture fixture)
         stored.End.ShouldNotBeNull().Moment.EqualsExact(At(clockOut)).ShouldBeTrue();
         stored.Duration.ShouldBe(TimeSpan.FromHours(hours));
     }
+
+    private static ClockEvent ClockInFor(TenantId company, EmployeeId employee, Shift shift) =>
+        new(
+            new ClockEventId(Guid.NewGuid()),
+            company,
+            employee,
+            shift.Id,
+            ClockEventKind.In,
+            shift.Start.Moment,
+            Zurich,
+            TimeNow,
+            TimeSpan.FromTicks(2_314_567),
+            TimeSpan.FromTicks(-1_234_567),
+            """{"datetime":"2026-11-30T07:59:58.123456+01:00"}""",
+            Guid.NewGuid());
 }

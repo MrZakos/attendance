@@ -25,7 +25,9 @@ The first operator is created by `migrations`.
 2. Activate `operator@platform` with `POST /auth/activate`.
 3. Sign in with `POST /auth/sign-in`, then enrol an authenticator app through `/auth/mfa/authenticator`, or a passkey through `/auth/passkeys`.
 
-Every POST needs the token from `GET /auth/antiforgery` in the `X-XSRF-TOKEN` header. The Scalar page at `/scalar` lists the endpoints.
+The company admin adds employees with `POST /api/v1/employees`. Each employee gets a one-time activation code to hand over.
+
+Every POST needs the token from `GET /auth/antiforgery` in the `X-XSRF-TOKEN` header. The Scalar page at `/scalar` lists the endpoints, and the published contract is `docs/openapi/v1.json`.
 
 ## Test
 
@@ -52,7 +54,8 @@ dotnet test -c Release
   - company isolation: the query filter and row-level security;
   - pooled and killed connections, insert-only evidence, shift constraints, DST round trips and the idempotency store;
   - activation, sign-in, lockout, authenticator and recovery codes, sessions and sign-out, antiforgery, roles, operator actions and company settings, through a browser-like client;
-  - passkeys, through a software authenticator: P-256, `none` attestation, CBOR.
+  - passkeys, through a software authenticator: P-256, `none` attestation, CBOR;
+  - adding employees, and the OpenAPI document against `docs/openapi/v1.json`.
 
 ## Layout
 
@@ -69,4 +72,4 @@ dotnet test -c Release
 
 ## Status
 
-Phase 3, identity and access: accounts, sessions, authenticator and passkey MFA, and the operator flows. The phases and their gates are in section 7 of the specification.
+Phase 4a: adding employees, and the groundwork for clocking. The clocking API itself follows in Phase 4b. The phases and their gates are in section 7 of the specification.
