@@ -27,6 +27,11 @@ public static class Problems
     public static IResult ActivationCodeInvalid() =>
         Of(StatusCodes.Status400BadRequest, "activation-code-invalid", "The sign-in name or activation code is not valid.");
 
+    public static IResult PasskeyLimit() =>
+        Of(StatusCodes.Status409Conflict, "passkey-limit", $"A person can keep at most {Auth.PasskeyRules.MostPerPerson} passkeys.");
+
+    public static IResult PasskeyInvalid() => Of(StatusCodes.Status400BadRequest, "passkey-invalid", "The passkey could not be verified.");
+
     public static IResult SecondFactorInvalid() => Of(StatusCodes.Status400BadRequest, "second-factor-invalid", "The code is not valid.");
 
     public static IResult AntiforgeryInvalid() =>

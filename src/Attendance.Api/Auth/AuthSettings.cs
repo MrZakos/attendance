@@ -12,4 +12,6 @@ public sealed class AuthSettings
     public TimeSpan SessionIdleTimeout { get; set; } = TimeSpan.FromHours(12);
 
     public TimeSpan FreshSignInWindow { get; set; } = TimeSpan.FromMinutes(10);
+
+    public string? PasskeyServerDomain { get; set; }
 }
