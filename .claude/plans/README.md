@@ -1,0 +1,14 @@
+# Work plans
+
+Before each phase, Claude Code wrote a plan in plan mode and the owner approved it before any code was written. These are those plans, word for word, recovered from the session because each approval reused one plan file. Paths to the owner's other private repository, whose patterns Phase 0 reused, are redacted.
+
+| Plan | Approved |
+| --- | --- |
+| [Phase 0: Foundation](phase-0-foundation.md) | 2026-11-30 |
+| [Phase 1: Domain rules and trusted time](phase-1-domain-and-trusted-time.md) | 2026-11-30 |
+| [Phase 2: Persistence and tenant isolation](phase-2-persistence-and-isolation.md) | 2026-11-30 |
+| [Phase 3: Identity and access](phase-3-identity-and-access.md) | 2026-12-01 |
+| [Phase 4: Clocking API v1](phase-4-clocking-api.md) | 2026-12-01 |
+| [Phase 5: Management, gateway, metrics](phase-5-management.md) | 2026-12-01 |
+
+Phase 5 ships as several pull requests (5a gateway, 5b metrics, 5c-1 teams and managers, 5c-2 employees, then 5c-3, 5c-4, 5d and 5e). Splits and changes against a plan are stated in each pull request's description.

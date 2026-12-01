@@ -1,0 +1,134 @@
+# Decisions
+
+This file records why the system is built the way it is: the decisions, the alternatives that were weighed, the edge cases and how they are handled, what was left out on purpose, and the known limitations.
+
+Sources:
+- the decision table and log in section 9 of the [specification](https://claude.ai/artifact/2Bn8VRswC8dcU11gqaxbWB);
+- the approved work plans in [`.claude/plans/`](.claude/plans/);
+- the pull request descriptions;
+- the binding rules in [`CLAUDE.md`](CLAUDE.md).
+
+Dates are absolute. "Owner" is the product owner who answered every decision prompt.
+
+## 1. Product and architecture decisions (D1-D12, 2026-11-30)
+
+Each decision was put to the owner as a prompt with a recommended default. Eleven defaults were accepted; D1 and D7 changed.
+
+| # | Decision | Chosen | Alternatives weighed | Why |
+| --- | --- | --- | --- | --- |
+| D1 | External time source | time.now first, time.foo as fallback (both free, no key). **Changed:** the default fallback, Azure Maps, was dropped because it needs a paid Azure account | time.now only; Azure Maps only; Swiss official time from the METAS NTP servers, converted in code | Every clock action needs a trusted time. Probes on 2026-11-30 showed two of four free APIs failing, so two independent providers are needed, and two that agree outvote a drifting server clock |
+| D2 | No time source answers | Refuse with "try again" (503, `Retry-After: 5`), record nothing, audit the attempt. A manager can add the shift by hand with a reason (Phase 5d) | Bridge outages of up to 5 min from the last external reading plus elapsed time, flagged; accept the server time, flagged | Keeps the rule "external time only"; the alternatives record times that are not external |
+| D3 | Tenant isolation | One shared database; `TenantId` on every row; EF Core query filter **plus** SQL Server row-level security; cross-company tests on every endpoint | A database per company (strongest, per-company restore, higher cost, one migration run per database); shared plus dedicated databases for large customers | Cost and operations stay low, while two independent layers keep companies apart |
+| D4 | Hosting and data location | Azure Switzerland North (Zurich): Container Apps, Azure SQL Database, Key Vault (Phase 9) | An Azure EU region; container images only, cloud chosen later | Swiss HR data, latency, contracts |
+| D5 | Sign-in | Built-in ASP.NET Core Identity 11: password, MFA (authenticator app, passkeys), one-time activation codes, same-origin cookie; company SSO later | Microsoft Entra External ID (managed, SSO-ready, per-user pricing, an external dependency); self-hosted Keycloak | No external dependency or per-user cost, full control of the security model and of the tests |
+| D6 | Where employees clock | Their own phone or computer, signed in personally, as an installable web app | A shared kiosk tablet with a personal PIN; both | Personal accounts make "who clocked" provable; no hardware to run |
+| D7 | Breaks | **Changed:** no break tracking; payroll deducts fixed breaks | Clock out and back in, the gap being the break (the default); start and end break buttons inside a shift | The customer's payroll already deducts fixed breaks. Swiss records must still show breaks of 30 min or more; the customer documents them another way (open with the owner) |
+| D8 | Forgotten clock-outs | Flag shifts open longer than a company limit (14 h by default, the Swiss day-and-evening span); never invent an end time; managers correct with a mandatory reason; originals kept and visible | Automatic clock-out at a set time, flagged; employee requests with manager approval | An invented end time would be a fabricated record; corrections keep both versions for audit |
+| D9 | Payroll hand-off | Monthly lock after review, then CSV and XLSX per shift and per day; reopening needs a reason (Phase 6) | Export at any time without locks; direct integration with the customer's payroll software | A stable, locked dataset in formats any payroll tool reads |
+| D10 | Scope of v1 | Core attendance only | Add planned shifts (about 3-4 weeks), absences (about 2-3 weeks) or working-time-law warnings (about 1-2 weeks) | Each module adds weeks; the customer needs attendance first |
+| D11 | CQRS implementation | Small in-house command and query handlers, injected straight into endpoints | Mediator 3.0.2 (MIT, source-generated); WolverineFx (MIT, adds messaging); MediatR 15 ruled out (RPL-1.5 or a paid licence) | No dependency, no licence risk, nothing hidden between an endpoint and its handler |
+| D12 | Redis locks | Scheduled jobs only; clocking relies on SQL guarantees and never waits for Redis | Also a per-employee lock around clock-in and clock-out; no Redis at all (SQL Server app locks for jobs) | Locks only where justified. Clocking keeps working with Redis down (`ClockingWorksWhileRedisIsStopped`) |
+
+## 2. Later owner decisions
+
+| Date | Decision | Effect |
+| --- | --- | --- |
+| 2026-11-30 | Production Redis is the provided Redis Cloud instance (Azure East US) | Job locks only; the cache stays in memory; the connection string lives only in secrets |
+| 2026-11-30 | The system sends no email | Admins hand over one-time activation codes for new accounts and for resets; flags show in the app |
+| 2026-11-30 | "Segment" renamed "shift" | A shift is one clock-in to its clock-out |
+| 2026-11-30 | Enable TLS on the provided Redis instance | Owner action, still open (see section 6) |
+| 2026-11-30 | Sign-in name `name@companycode`, for example `anna.meier@muster` | Names are unique within a company; the code `platform` is kept for operators |
+| 2026-11-30 | Sessions end after 12 hours unused, or 7 days after sign-in | Sliding session with a fixed maximum, checked on the server |
+| 2026-11-30 | Employee MFA is off by default | A company admin can switch it on; managers, admins and operators always need it |
+| 2026-12-01 | Sign-out ends that device's session at once | Sessions live on the server; the cookie holds only a key |
+| 2026-12-01 | The operator adds a company admin only while the company has no activated admin | Checked under one company lock; one invitation pending at a time |
+| 2026-12-01 | Phase 4 adds one employee at a time | The whole flow can be tried before Phase 5 |
+| 2026-12-01 | A manager may fix their own shifts, like anyone else's | The audit log shows it (Phase 5d) |
+| 2026-12-01 | A CSV import with an unknown team name is rejected whole, listing the names | Nothing is half-imported (Phase 5c-4) |
+| 2026-12-01 | Admins can reactivate employees | Reactivation restores access, not manager links |
+| 2026-12-01 | A password reset (a new activation code) ends all of the person's sessions at once | Phase 5c-3 |
+| 2026-12-01 | Add a YARP gateway with rate limits, and Prometheus and Grafana with a few core metrics | Gateway in Phase 5a, metrics in 5b; Prometheus and Grafana run locally only, production monitoring is decided in Phase 9 |
+| 2026-12-01 | Heavy test runs in CI, one local walkthrough after Phase 5e | The developer machine ran out of memory during a local `aspire run` |
+| 2026-12-01 | The README becomes a welcome page with Mermaid architecture diagrams as the last step of Phase 5 | Diagrams change in the same pull request as the code |
+
+## 3. Technical decisions made while building
+
+| Area | Chosen | Alternative weighed | Why |
+| --- | --- | --- | --- |
+| Data contexts | Two EF Core contexts: `AttendanceDbContext` (company tables, row-level security) and `AccountsDbContext` (Identity, sessions, activation codes, platform audit, data protection keys) | One context | Sign-in happens before the company is known, so the account tables cannot sit behind the company filter |
+| Company context in SQL | `TenantSessionContextInterceptor` sets `SESSION_CONTEXT(N'TenantId')` read-only on every connection open; `ConnectRetryCount=0`; a connection that cannot take the company is closed | Setting it per command | One place, impossible to forget. SqlClient never reconnects behind the interceptor's back, and no query ever runs without the company |
+| Database rights | The API connects as `attendance_api` (role `attendance_app`) with per-table grants; `ClockEvents` and `AuditEvents` are insert-only; only the migrator connects as owner | The owner login | A bug or an injection cannot change the schema or rewrite evidence; `DatabaseSecurityTests` pins every grant |
+| Read consistency | `READ_COMMITTED_SNAPSHOT` (as on Azure SQL); `MAXDOP` 1 | Locking reads | Locking reads deadlocked concurrent account changes; `SESSION_CONTEXT` can give wrong results in parallel plans |
+| Sessions | Server-side sessions (`SqlTicketStore`, table `AuthSessions`); the cookie holds only a key | Self-contained cookie tickets | Sign-out, deactivation and factor changes end sessions at once |
+| MFA | The default authorization policy, not a check per endpoint | Attribute per endpoint | A forgotten attribute cannot open an endpoint |
+| Clocking idempotency | `Idempotency-Key` per clock action; the answer commits with the writes (`StageCompletion`) and replays byte for byte; the same key on the other action gets 422 | Unique constraints only | Retries over flaky mobile networks give exactly one shift and the same answer |
+| Concurrency on edits | `ETag` from row versions and `If-Match` on every change (428 without, 412 stale). A change that already took effect answers 200 even with an old version (RFC 9110 allows it), so retries are safe. Employee edits check the team against the employee row and the name against the account stamp | Last writer wins | Two admins cannot silently overwrite each other, and a retry after a lost answer does not get a false 412 |
+| Cross-database writes | Account changes in one company run under the SQL application lock `company-accounts:{id}`. Writes are ordered so that a partial failure is visible and repeating the request finishes it. The Manager role is recomputed for the whole company from the team links on every managers request | A distributed transaction | The two contexts cannot share a transaction. Idempotent, self-repairing steps are simpler and observable |
+| Retry strategy | `AttendanceExecutionStrategy`: EF's transient errors, plus severity 20 and above, plus SqlClient's lost-connection `InvalidOperationException`s matched by message. `OnRetry` drops a leftover transaction and closes the connection | EF's default list | Linux reports a closed connection as severity 20, and a killed pooled connection can surface as an `InvalidOperationException`. Builds ship English resources only, so the message match does not depend on the server's language |
+| Front door | A YARP gateway project (the only published endpoint); the API is internal | The Aspire YARP container | Rate-limiter policies need code. The gateway limits per client address, requests in flight, body size and time; the API keeps the per-user, per-company and sign-in limits, because only it can read the session |
+| Forwarded headers | Trusted only from configured networks (loopback in Development); required outside Development | Aspire's trust-everyone switch | A client cannot forge its address to escape the per-address limits |
+| Metrics | Pushed over OTLP to Prometheus's receiver; Grafana provisioned from files; local only | Scraping `/metrics` | Reaches the worker, which has no HTTP endpoint; no prerelease exporter package |
+| JSON | `System.Text.Json` source generation (`ApiJsonContext`) for every business request and response | Reflection | No reflection per request; the document shows required fields exactly |
+| API contract | `docs/openapi/v1.json` is the published contract; `OpenApiTests` fails on drift | A generated document only | The Phase 7 client is generated from a reviewed file |
+| Cross-company 404 | Another company's id answers 404 like a missing one, wherever it sits. `CrossCompanyTests` reads the contract and fails when a uuid has no cross-company attempt; each attempt first succeeds with the company's own ids | Tests written per endpoint by hand | A new endpoint cannot ship without isolation coverage |
+| Ids | Strongly typed ids with EF value converters and default type mappings | Raw `Guid`s | An employee id cannot be passed where a team id is expected |
+| Time handling | NodaTime for work dates and DST; clock times stored as `datetimeoffset(7)` with the provider's offset; durations as whole seconds, truncated | `DateTime` with local time | The repeated autumn hour and the skipped spring hour stay unambiguous |
+| Audit | Company audit events commit with their change. Audits written after a commit that cannot share its transaction use no cancellation token | Writing audits on a best-effort basis | A disconnecting client cannot skip an audit |
+| Code style | No comments; analyzers (Meziantou and .NET) as errors; warnings as errors | Comments and warnings | Names carry the intent, and quality gates are enforced by the build |
+
+## 4. Edge cases and how they are handled
+
+| Case | Handling | Covered by |
+| --- | --- | --- |
+| Clock-in in the skipped spring hour or the repeated autumn hour | Times come from the provider with their offset; work dates use NodaTime; a manual time in the repeated hour must state CET or CEST, one in the skipped hour is rejected | Domain DST tests for 2026 and 2027; end-to-end DST round trips |
+| A provider that is slow, wrong, cached or disagrees with the server clock | Zone, IANA offset, local-against-UTC, no-cache and 2-minute checks; 1.5 s timeout with no retry (the next provider is the retry); provider health rests a failing provider | `TrustedClock` tests; end-to-end slow or wrong provider |
+| Both providers down | 503 with `Retry-After`, nothing recorded, the attempt audited; the same key works again | End-to-end |
+| Double submit or parallel clock-ins | Idempotency key with replay; a unique index allows one open shift per employee | End-to-end retries and parallel keys |
+| Forgotten clock-out | Flagged at the next clock-in or when a clock-out comes past the limit; never closed with an invented time; the sweep job comes in Phase 5e | End-to-end missing clock-out limit |
+| Another company's ids in a path, query or body | 404, indistinguishable from a missing id | `CrossCompanyTests` over every id in the contract |
+| A client forging `X-Forwarded-For` | Forwarded headers accepted only from configured networks | Gateway and API tests |
+| An office behind one address at shift change | Per-address token bucket of 600, refilling 10 a second, configurable; tuned by the Phase 8 load test | Gateway tests |
+| A partial failure across the two databases (manager roles, employee edits, deactivation) | Each step is idempotent; repeating the request finishes it; roles are recomputed company-wide; the employee answer shows `accountActive` | Unit tests; end-to-end managers and deactivation |
+| A killed or failed-over pooled connection | The connection is closed and the work retried on a fresh one with the company set again | `KilledPooledSessionComesBackWithTheSameCompany`; strategy and interceptor unit tests |
+| A client disconnecting mid-request | Clocking ignores disconnects once a time is stamped; transactions commit without the request token; post-commit audits ignore cancellation | Code review and design |
+| A promoted manager without a second factor | The next security-stamp check turns on `mfa_required`; they must enrol before clocking | End-to-end |
+| A deactivated employee | Sessions deleted at once, sign-in refused, clocking refused, open shift flagged, manager links and role removed | End-to-end |
+| A sign-in or clock-in racing a deactivation | The session ends at the next security-stamp check (1 minute); a racing clock-in can open a shift that the Phase 5e sweep flags | Documented residual risk |
+| Concurrent edits by two admins | `If-Match` with versions; 412 for a real conflict | End-to-end |
+
+## 5. Deliberately excluded
+
+- **Out of v1 by the specification:**
+  - payroll calculation;
+  - break tracking (D7);
+  - email sending;
+  - shift schedules, absences and leave, working-time-law warnings (D10);
+  - native mobile apps (an installable web app instead, D6);
+  - billing and self-service sign-up (the operator creates companies);
+  - location tracking.
+- **Offline clocking:** a device clock may never be the source of a clock time.
+- **Automatic clock-out at a fixed time (D8):** an invented end time would be a fabricated record.
+- **Accepting the server time when no provider answers (D2).**
+- **Redis on the clocking path (D12):** clocking relies on SQL guarantees.
+- **External identity providers for v1 (D5):** company SSO can come later.
+- **A database per company (D3).**
+- **Third-party mediator libraries (D11).**
+- **Production monitoring stack for now:** Prometheus and Grafana run locally only; production monitoring is decided in Phase 9.
+
+## 6. Known limitations
+
+| Limitation | Status |
+| --- | --- |
+| The provided Redis Cloud instance does not accept TLS, so its password can be read on the path | Owner to enable TLS and rotate the password before go-live; Redis holds only lock keys, no personal data |
+| The data protection key ring is in the same database, so a database copy is enough to forge sessions | Phase 9: Key Vault wraps the key ring, then authenticator keys are stored protected |
+| Rate limits and the 60 s settings cache count per API replica | N replicas allow N times the limits; the Phase 8 load test tunes them |
+| time.foo allows 120 calls a minute per address, so the shift-change peak of 200 clock actions a second needs shared readings | Phase 8 |
+| Role, MFA and deactivation changes reach an open session within 1 minute (security-stamp interval); deletions of sessions take effect at once | By design; documented in the threat model |
+| A clock-in racing a deactivation can open a shift after it | Flagged by the Phase 5e sweep |
+| A post-commit audit can still be lost if the process crashes right after the commit | Accepted; documented |
+| An employee's version changes on some sign-ins (failed attempts, TOTP steps), which can cause an occasional 412 for an admin editing at that moment | Accepted; the admin re-reads |
+| SqlClient lost-connection errors are matched by their English text | Builds ship English resources only; to recheck on SqlClient upgrades |
+| Prometheus and Grafana are local only; Azure Monitor and alerts are not set up | Phases 8 and 9 |
+| Phase 5 end-to-end tests run in CI only; the full local `aspire run` walkthrough is pending | After Phase 5e, when the machine has memory free |
+| Breaks of 30 min or more are not recorded (D7) | The customer documents them another way (open with the owner) |
+| No user interface yet (API only) | Phase 7 |
