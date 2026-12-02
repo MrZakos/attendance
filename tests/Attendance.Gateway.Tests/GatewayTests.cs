@@ -1,6 +1,10 @@
 using System.Net;
 using System.Text.Json;
 using Attendance.ServiceDefaults;
+using Microsoft.AspNetCore.Http.Timeouts;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using Yarp.ReverseProxy.Configuration;
 
 namespace Attendance.Gateway.Tests;
 
@@ -110,6 +114,26 @@ public sealed class GatewayTests
 
         timedOut.StatusCode.ShouldBe(HttpStatusCode.GatewayTimeout);
         (await timedOut.Content.ReadFromJsonAsync<JsonElement>(cancellationToken)).GetProperty("code").GetString().ShouldBe(GatewayRegistration.TimeoutCode);
+    }
+
+    [Fact]
+    public async Task EveryRoutesProxyWaitsLongerThanItsTimeLimit()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var limits = new GatewayLimits { RequestTimeout = TimeSpan.FromSeconds(1), ImportRequestTimeout = TimeSpan.FromSeconds(10) };
+        await using var gateway = await GatewayHost.StartAsync(limits, cancellationToken);
+
+        var config = gateway.Services.GetRequiredService<IProxyConfigProvider>().GetConfig();
+        var policies = gateway.Services.GetRequiredService<IOptions<RequestTimeoutOptions>>().Value.Policies;
+        var clusters = config.Clusters.ToDictionary(cluster => cluster.ClusterId, StringComparer.Ordinal);
+
+        config.Routes.Count.ShouldBe(2);
+        foreach (var route in config.Routes)
+        {
+            var limit = policies[route.TimeoutPolicy!].Timeout!.Value;
+            var activity = clusters[route.ClusterId!].HttpRequest!.ActivityTimeout!.Value;
+            (activity - limit).ShouldBeGreaterThanOrEqualTo(TimeSpan.FromSeconds(1), route.RouteId);
+        }
     }
 
     [Fact]

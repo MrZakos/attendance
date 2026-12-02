@@ -24,6 +24,8 @@ public sealed class GatewayHost : IAsyncDisposable
 
     public Uri Address => new(_app.Urls.First());
 
+    public IServiceProvider Services => _app.Services;
+
     public static async Task<GatewayHost> StartAsync(GatewayLimits limits, CancellationToken cancellationToken, string trustedNetwork = NobodyTrusted)
     {
         ArgumentNullException.ThrowIfNull(limits);
