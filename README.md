@@ -119,7 +119,7 @@ The system is **not ready for paying customers yet**. The core protections are b
 - **Observability:** health checks, OpenTelemetry to the Aspire dashboard, and a local Prometheus and Grafana dashboard.
 - **CI on every pull request:**
   - a build with analyzers and warnings as errors;
-  - about 690 tests, 176 of them end to end against real SQL Server and Redis;
+  - about 700 tests, 179 of them end to end against real SQL Server and Redis;
   - a secret scan.
 
   The live time-source contract tests are a separate workflow, scheduled nightly and runnable on demand.
@@ -135,7 +135,7 @@ The system is **not ready for paying customers yet**. The core protections are b
 | Security headers | HSTS, a self-only Content Security Policy, `X-Content-Type-Options`, `frame-ancestors 'none'` (specification section 5) | 7 (proposed; the specification sets no phase) |
 | Hardening | Load test of the shift-change peak (shared time readings), security review and penetration test, outage drills, alerts, restore drill, runbooks | 8 |
 | Supply chain | Dependency, licence and container scanning and an OWASP ZAP baseline in CI. gitleaks and Dependabot already run; CodeQL needs paid GitHub Advanced Security on a private repository | 8 (proposed; the specification sets no phase) |
-| Hosting | Azure Switzerland North: Container Apps, Azure SQL Database, Key Vault; staging and production; migrations as a job; trusted networks for forwarded headers; the production passkey domain and a non-default operator sign-in name; production monitoring | 9 |
+| Hosting | Azure Switzerland North: Container Apps, Azure SQL Database, Key Vault; staging and production; migrations as a job; trusted networks for forwarded headers; the production passkey domain and a non-default operator sign-in name; production monitoring; the worker's database identity in `attendance_jobs`, like the API's in `attendance_app` | 9 |
 | Secrets and keys | Key Vault for the data protection key ring, then protected authenticator keys; TLS and a rotated password on the provided Redis (an owner action) | 9 |
 | Legal and launch | Signed data processing agreement; pilot and acceptance with the Zurich customer; how breaks of 30 min or more are recorded (D7) | 8, 9 |
 

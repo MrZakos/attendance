@@ -10,7 +10,7 @@ internal sealed partial class IdempotencyCleanup(TenantDbContextFactory contexts
 {
     public const int BatchSize = 500;
     private readonly ILogger<IdempotencyCleanup> _logger = logger;
-    private int _runs;
+    private readonly CompanyCursor _companies = new(logger);
 
     public string Name => JobNames.IdempotencyCleanup;
 
@@ -19,12 +19,7 @@ internal sealed partial class IdempotencyCleanup(TenantDbContextFactory contexts
     public TimeSpan LockTime => TimeSpan.FromMinutes(10);
 
     public async Task RunAsync(CancellationToken cancellationToken) =>
-        await CompanyRuns.ForEachAsync(
-            await JobCompanies.ListAsync(contexts, cancellationToken),
-            Interlocked.Increment(ref _runs),
-            CleanAsync,
-            _logger,
-            cancellationToken);
+        await _companies.ForEachAsync(await JobProcedures.CompaniesAsync(contexts, cancellationToken), CleanAsync, cancellationToken);
 
     private async Task CleanAsync(TenantId company, CancellationToken cancellationToken)
     {

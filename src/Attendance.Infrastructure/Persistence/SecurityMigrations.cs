@@ -1,3 +1,6 @@
+using Attendance.Application.Audit;
+using Attendance.Application.Jobs;
+using Attendance.Domain.Shifts;
 using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace Attendance.Infrastructure.Persistence;
@@ -8,6 +11,7 @@ internal static class SecurityMigrations
     private const string Policy = "[security].[TenantIsolation]";
     private const string Predicate = "[security].[TenantAccessPredicate]";
     public const string CompaniesForJobs = "[security].[CompaniesForJobs]";
+    public const string FlagMissingClockOut = "[security].[FlagMissingClockOut]";
 
     public static void AddTenantIsolation(this MigrationBuilder migrationBuilder, params string[] tables)
     {
@@ -105,7 +109,7 @@ internal static class SecurityMigrations
             DROP ROLE [{role}];
             """);
 
-    public static void AddCompaniesForJobs(this MigrationBuilder migrationBuilder)
+    public static void AddJobProcedures(this MigrationBuilder migrationBuilder)
     {
         migrationBuilder.Sql($"ALTER AUTHORIZATION ON SCHEMA::[{Schema}] TO [dbo];");
         migrationBuilder.Sql($"""
@@ -115,11 +119,45 @@ internal static class SecurityMigrations
             SET NOCOUNT ON;
             SELECT [Id] FROM [dbo].[{TenantTables.CompaniesTable}] ORDER BY [Id];
             """);
+        migrationBuilder.Sql($"""
+            CREATE PROCEDURE {FlagMissingClockOut}
+                @Company uniqueidentifier,
+                @Shift uniqueidentifier,
+                @Revision int,
+                @Audit uniqueidentifier,
+                @Data nvarchar(max)
+            WITH EXECUTE AS OWNER
+            AS
+            SET NOCOUNT ON;
+            SET XACT_ABORT ON;
+            BEGIN TRANSACTION;
+            UPDATE [dbo].[Shifts]
+            SET [Status] = {(byte)ShiftStatus.MissingClockOut}, [Revision] = [Revision] + 1
+            WHERE [TenantId] = @Company AND [Id] = @Shift AND [Status] = {(byte)ShiftStatus.Open} AND [Revision] = @Revision;
+            DECLARE @flagged int = @@ROWCOUNT;
+            IF @flagged = 1
+                INSERT INTO [dbo].[AuditEvents] ([Id], [TenantId], [At], [Actor], [Action], [Entity], [Data], [CorrelationId])
+                VALUES (
+                    @Audit,
+                    @Company,
+                    TODATETIMEOFFSET(SYSUTCDATETIME(), 0),
+                    N'{AuditActors.System(JobNames.MissingClockOutSweep)}',
+                    'shift.flagged',
+                    N'Shift/' + LOWER(REPLACE(CONVERT(nvarchar(36), @Shift), N'-', N'')),
+                    @Data,
+                    NULL);
+            COMMIT TRANSACTION;
+            RETURN @flagged;
+            """);
         migrationBuilder.Sql($"GRANT EXECUTE ON OBJECT::{CompaniesForJobs} TO [{DatabasePrincipals.JobsRole}];");
+        migrationBuilder.Sql($"GRANT EXECUTE ON OBJECT::{FlagMissingClockOut} TO [{DatabasePrincipals.JobsRole}];");
     }
 
-    public static void DropCompaniesForJobs(this MigrationBuilder migrationBuilder) =>
+    public static void DropJobProcedures(this MigrationBuilder migrationBuilder)
+    {
+        migrationBuilder.Sql($"DROP PROCEDURE {FlagMissingClockOut};");
         migrationBuilder.Sql($"DROP PROCEDURE {CompaniesForJobs};");
+    }
 
     public static void UseSerialPlans(this MigrationBuilder migrationBuilder) =>
         migrationBuilder.Sql("ALTER DATABASE SCOPED CONFIGURATION SET MAXDOP = 1;", suppressTransaction: true);

@@ -114,6 +114,30 @@ public sealed class JobTests(AppHostFixture fixture)
     }
 
     [Fact]
+    public async Task TheLockExpiresOnItsOwnAndReleasesOnlyItsOwnKey()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var services = await Jobs.ServicesAsync(fixture, TimeProvider.System, cancellationToken);
+        var locks = services.GetRequiredService<IJobLock>();
+        var redis = services.GetRequiredService<IConnectionMultiplexer>().GetDatabase();
+        var job = $"probe-{Guid.NewGuid():N}";
+        var key = new RedisKey(Jobs.LockKeyPrefix + job);
+
+        var acquired = (await locks.TryAcquireAsync(job, TimeSpan.FromMinutes(1), cancellationToken)).ShouldBeOfType<JobLockAcquired>();
+        await using (acquired.Lease)
+        {
+            var expiry = await redis.KeyTimeToLiveAsync(key);
+            expiry.ShouldNotBeNull();
+            expiry.Value.ShouldBeInRange(TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(1));
+            (await locks.TryAcquireAsync(job, TimeSpan.FromMinutes(1), cancellationToken)).ShouldBeOfType<JobLockHeld>();
+            await redis.StringSetAsync(key, "the-next-holder", TimeSpan.FromMinutes(1));
+        }
+
+        ((string?)await redis.StringGetAsync(key)).ShouldBe("the-next-holder");
+        await redis.KeyDeleteAsync(key);
+    }
+
+    [Fact]
     public async Task TheCleanupRemovesExpiredKeysInBatchesAndKeepsLiveOnes()
     {
         var cancellationToken = TestContext.Current.CancellationToken;

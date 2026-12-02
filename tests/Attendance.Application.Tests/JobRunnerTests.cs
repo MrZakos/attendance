@@ -123,6 +123,14 @@ public sealed class JobRunnerTests : IDisposable
     }
 
     [Fact]
+    public async Task AReleaseCancelledByTheLockStoreStillEndsTheRunWithItsOutcome()
+    {
+        _locks.ReleaseFailure = new OperationCanceledException();
+
+        (await _runner.RunOnceAsync(new FakeJob(_ => Task.CompletedTask), CancellationToken.None)).ShouldBe(JobOutcomes.Completed);
+    }
+
+    [Fact]
     public async Task StoppingTheWorkerEndsTheRunWithoutAnOutcome()
     {
         using var stopping = new CancellationTokenSource();

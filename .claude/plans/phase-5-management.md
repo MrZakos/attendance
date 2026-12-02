@@ -181,7 +181,8 @@ The Phase 5 gate is met after 5e.
   - The tolerance is the 2-minute `ClockRules.Tolerance`, measured on the database's clock. A flagged shift refuses every clock-out, so the margin covers a clock-out's time between reading its trusted time and committing. The design review showed that the trusted clock's skew bound does not hold when two providers agree.
   - `JobRunner` sits in Application, so it is unit-tested without a host; the sweep and the cleanup sit in Infrastructure, each a few queries under the company's session context; only the Redis adapter is in the worker, so the API does not depend on Redis.
   - Outcomes are `completed`, `lock-held`, `lock-unavailable` (the plan's "skipped", split so an alert can tell an outage from replicas taking turns), `timed-out` and `failed`, decided by which token fired. Runs stop 30 s before their lock expires.
-  - Companies run one at a time from a rotating start, and one failing company does not stop the rest. The worker reads only the employee and key columns it needs.
+  - Companies run one at a time, each run starting where the last one stopped, and one failing company does not stop the rest. The worker reads only the employee and key columns it needs.
+  - The worker has no UPDATE on `Shifts` and no INSERT on `AuditEvents`, unlike the plan's grant: it flags through `security.FlagMissingClockOut` (`EXECUTE AS OWNER`), which only moves an open shift at an expected revision to flagged and writes the audit row. The code review showed that a column grant limits columns, not values.
   - The dashboard counts the sweep's flags only, and the job counters start at 0, so the panels show data with the jobs off. The migrator's login setup is one `LoginBootstrapper` for both logins.
 
 ## Endpoints added

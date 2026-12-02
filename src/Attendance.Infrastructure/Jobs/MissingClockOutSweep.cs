@@ -1,12 +1,10 @@
 using System.Text.Json;
-using Attendance.Application.Audit;
 using Attendance.Application.Clocking;
 using Attendance.Application.Identity;
 using Attendance.Application.Jobs;
 using Attendance.Domain.Employees;
 using Attendance.Domain.Identity;
 using Attendance.Domain.Shifts;
-using Attendance.Infrastructure.Audit;
 using Attendance.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -16,12 +14,11 @@ namespace Attendance.Infrastructure.Jobs;
 internal sealed partial class MissingClockOutSweep(
     TenantDbContextFactory contexts,
     IIdGenerator ids,
-    TimeProvider clock,
     JobMetrics metrics,
     ILogger<MissingClockOutSweep> logger) : IJob
 {
     private readonly ILogger<MissingClockOutSweep> _logger = logger;
-    private int _runs;
+    private readonly CompanyCursor _companies = new(logger);
 
     public string Name => JobNames.MissingClockOutSweep;
 
@@ -30,12 +27,7 @@ internal sealed partial class MissingClockOutSweep(
     public TimeSpan LockTime => TimeSpan.FromMinutes(4);
 
     public async Task RunAsync(CancellationToken cancellationToken) =>
-        await CompanyRuns.ForEachAsync(
-            await JobCompanies.ListAsync(contexts, cancellationToken),
-            Interlocked.Increment(ref _runs),
-            SweepAsync,
-            _logger,
-            cancellationToken);
+        await _companies.ForEachAsync(await JobProcedures.CompaniesAsync(contexts, cancellationToken), SweepAsync, cancellationToken);
 
     private async Task SweepAsync(TenantId company, CancellationToken cancellationToken)
     {
@@ -70,7 +62,7 @@ internal sealed partial class MissingClockOutSweep(
     private async Task FlagAsync(TenantId company, ShiftId candidate, TimeSpan grace, CancellationToken cancellationToken)
     {
         await using var db = contexts.CreateFor(company);
-        var shift = await db.Shifts.SingleOrDefaultAsync(saved => saved.TenantId == company && saved.Id == candidate, cancellationToken);
+        var shift = await db.Shifts.AsNoTracking().SingleOrDefaultAsync(saved => saved.TenantId == company && saved.Id == candidate, cancellationToken);
         if (shift is null)
         {
             return;
@@ -80,26 +72,14 @@ internal sealed partial class MissingClockOutSweep(
         var inactive = await db.Employees.AnyAsync(
             employee => employee.TenantId == company && employee.Id == shift.EmployeeId && employee.Status == EmployeeStatus.Inactive,
             cancellationToken);
-        var reason = inactive ? SweepReasons.EmployeeInactive : SweepReasons.MissingClockOut;
-        if (!(inactive ? shift.FlagMissingClockOut() : shift.FlagIfOpenLongerThan(grace, now)))
+        if (!inactive && !shift.IsOpenLongerThan(grace, now))
         {
             return;
         }
 
-        db.AuditEvents.Add(AuditRecords.Company(
-            company,
-            new AuditEntry(
-                AuditActors.System(JobNames.MissingClockOutSweep),
-                "shift.flagged",
-                AuditActors.Shift(shift.Id),
-                JsonSerializer.Serialize(new { Reason = reason, FlaggedAt = now, AttendanceTime = false })),
-            ids,
-            clock));
-        try
-        {
-            await db.SaveChangesAsync(cancellationToken);
-        }
-        catch (DbUpdateConcurrencyException)
+        var reason = inactive ? SweepReasons.EmployeeInactive : SweepReasons.MissingClockOut;
+        var data = JsonSerializer.Serialize(new { Reason = reason, FlaggedAt = now, AttendanceTime = false });
+        if (!await JobProcedures.FlagMissingClockOutAsync(db, company, shift.Id, shift.Revision, ids.NewId(), data, cancellationToken))
         {
             LogChangedMeanwhile(shift.Id.Value);
             return;

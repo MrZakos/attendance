@@ -74,17 +74,17 @@ public sealed partial class JobRunner(IJobLock locks, JobMetrics metrics, TimePr
         }
         finally
         {
-            await ReleaseAsync(job.Name, lease);
+            await ReleaseAsync(job.Name, lease, stopping);
         }
     }
 
-    private async Task ReleaseAsync(string job, IJobLease lease)
+    private async Task ReleaseAsync(string job, IJobLease lease, CancellationToken stopping)
     {
         try
         {
             await lease.DisposeAsync();
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        catch (Exception exception) when (!stopping.IsCancellationRequested)
         {
             LogReleaseFailed(job, exception);
         }

@@ -30,10 +30,21 @@ internal sealed partial class JobScheduler(
     {
         while (!stoppingToken.IsCancellationRequested)
         {
-            await runner.RunOnceAsync(job, stoppingToken);
+            try
+            {
+                await runner.RunOnceAsync(job, stoppingToken);
+            }
+            catch (Exception exception) when (!stoppingToken.IsCancellationRequested)
+            {
+                LogRunEscaped(job.Name, exception);
+            }
+
             await Task.Delay(job.Interval, clock, stoppingToken);
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "A run of job {Job} ended with an error the runner did not handle; the schedule goes on")]
+    private partial void LogRunEscaped(string job, Exception exception);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Jobs are off; the worker only reports its metrics")]
     private partial void LogJobsOff();

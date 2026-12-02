@@ -3,31 +3,37 @@ using Microsoft.Extensions.Logging;
 
 namespace Attendance.Infrastructure.Jobs;
 
-internal static partial class CompanyRuns
+internal sealed partial class CompanyCursor(ILogger logger)
 {
-    public static async Task ForEachAsync(
-        IReadOnlyList<TenantId> companies,
-        int run,
-        Func<TenantId, CancellationToken, Task> work,
-        ILogger logger,
-        CancellationToken cancellationToken)
+    private readonly ILogger _logger = logger;
+    private int _next;
+
+    public async Task ForEachAsync(IReadOnlyList<TenantId> companies, Func<TenantId, CancellationToken, Task> work, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(companies);
         ArgumentNullException.ThrowIfNull(work);
 
+        if (companies.Count == 0)
+        {
+            return;
+        }
+
+        var start = Volatile.Read(ref _next) % companies.Count;
         var failed = 0;
         for (var offset = 0; offset < companies.Count; offset++)
         {
-            var company = companies[(int)(((uint)run + (uint)offset) % (uint)companies.Count)];
+            var index = (start + offset) % companies.Count;
             try
             {
-                await work(company, cancellationToken);
+                await work(companies[index], cancellationToken);
             }
             catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
             {
                 failed++;
-                LogCompanyFailed(logger, company.Value, exception);
+                LogCompanyFailed(companies[index].Value, exception);
             }
+
+            Volatile.Write(ref _next, index + 1);
         }
 
         if (failed > 0)
@@ -37,5 +43,5 @@ internal static partial class CompanyRuns
     }
 
     [LoggerMessage(Level = LogLevel.Error, Message = "A job failed for company {Company}; the others went on")]
-    private static partial void LogCompanyFailed(ILogger logger, Guid company, Exception exception);
+    private partial void LogCompanyFailed(Guid company, Exception exception);
 }
