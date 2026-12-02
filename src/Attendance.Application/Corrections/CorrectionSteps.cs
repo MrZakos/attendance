@@ -8,6 +8,7 @@ using Attendance.Application.Clocking;
 using Attendance.Application.Idempotency;
 using Attendance.Application.Identity;
 using Attendance.Application.Persistence;
+using Attendance.Application.Shifts;
 using Attendance.Domain.Identity;
 using Attendance.Domain.Shifts;
 using Attendance.Domain.Time;
@@ -101,8 +102,7 @@ public sealed class CorrectionSteps(
 
     public ShiftId NewShiftId() => new(ids.NewId());
 
-    public async Task<string> TimeZoneAsync(TenantId company, CancellationToken cancellationToken) =>
-        (await settings.GetAsync(company, cancellationToken) ?? throw new InvalidOperationException("The company of the session has no settings.")).TimeZoneId;
+    public Task<string> TimeZoneAsync(TenantId company, CancellationToken cancellationToken) => CompanyZones.OfAsync(settings, company, cancellationToken);
 
     public bool TryResolve(
         string field,

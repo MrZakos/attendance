@@ -8,6 +8,8 @@ using Attendance.Application.Corrections.AddShift;
 using Attendance.Application.Corrections.CorrectShift;
 using Attendance.Application.Corrections.GetShiftHistory;
 using Attendance.Application.Corrections.VoidShift;
+using Attendance.Application.Shifts.GetPresence;
+using Attendance.Application.Shifts.ListShifts;
 using Attendance.Application.Company;
 using Attendance.Application.Employees;
 using Attendance.Application.Employees.DeactivateEmployee;
@@ -69,6 +71,8 @@ public static class ApplicationRegistration
         services.AddCommandHandler<CorrectShiftCommand, ShiftEditOutcome, CorrectShiftHandler>();
         services.AddCommandHandler<VoidShiftCommand, ShiftEditOutcome, VoidShiftHandler>();
         services.AddQueryHandler<GetShiftHistoryQuery, ShiftHistoryResult, GetShiftHistoryHandler>();
+        services.AddQueryHandler<ListShiftsQuery, ShiftListResult, ListShiftsHandler>();
+        services.AddQueryHandler<GetPresenceQuery, PresenceResult, GetPresenceHandler>();
         return services;
     }
 }

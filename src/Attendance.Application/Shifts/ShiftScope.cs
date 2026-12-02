@@ -1,3 +1,4 @@
+using Attendance.Application.Teams;
 using Attendance.Domain.Identity;
 
 namespace Attendance.Application.Shifts;
@@ -18,6 +19,22 @@ public static class ShiftScope
         return actsAsAdmin
             || owner.User == actor
             || (owner.Team is { } team && await scope.ManagesAsync(company, actor, team, cancellationToken));
+    }
+
+    public static async Task<bool> ReachesTeamAsync(
+        IShiftScope scope,
+        ITeamDirectory teams,
+        TenantId company,
+        UserId actor,
+        bool actsAsAdmin,
+        TeamId team,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        ArgumentNullException.ThrowIfNull(teams);
+
+        return team.Value != Guid.Empty
+            && (actsAsAdmin ? await teams.ExistsAsync(company, team, cancellationToken) : await scope.ManagesAsync(company, actor, team, cancellationToken));
     }
 
     public static async Task<bool> MayChangeAsync(

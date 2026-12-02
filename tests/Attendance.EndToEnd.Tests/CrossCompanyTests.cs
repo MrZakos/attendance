@@ -117,7 +117,7 @@ public sealed class CrossCompanyTests(AppHostFixture fixture)
 
     private static Attempt[] ShiftAttempts(Setting setting, CancellationToken cancellationToken)
     {
-        var (mine, _, _, _, _, myEmployee, theirEmployee, _, (myShift, myVoidableShift, theirShift)) = setting;
+        var (mine, _, myTeam, theirTeam, _, myEmployee, theirEmployee, _, (myShift, myVoidableShift, theirShift)) = setting;
         return
         [
             new(
@@ -136,6 +136,18 @@ public sealed class CrossCompanyTests(AppHostFixture fixture)
                 "GET /api/v1/attendance/shifts/{id}/history path:id",
                 () => mine.Admin.GetAsync($"{ManualShifts.Path}/{myShift}/history", cancellationToken),
                 () => mine.Admin.GetAsync($"{ManualShifts.Path}/{theirShift}/history", cancellationToken)),
+            new(
+                "GET /api/v1/attendance/shifts query:employeeId",
+                () => mine.Admin.GetAsync($"{ManualShifts.Path}?from=2026-11-01&to=2026-11-30&employeeId={myEmployee}", cancellationToken),
+                () => mine.Admin.GetAsync($"{ManualShifts.Path}?from=2026-11-01&to=2026-11-30&employeeId={theirEmployee}", cancellationToken)),
+            new(
+                "GET /api/v1/attendance/shifts query:teamId",
+                () => mine.Admin.GetAsync($"{ManualShifts.Path}?from=2026-11-01&to=2026-11-30&teamId={myTeam}", cancellationToken),
+                () => mine.Admin.GetAsync($"{ManualShifts.Path}?from=2026-11-01&to=2026-11-30&teamId={theirTeam}", cancellationToken)),
+            new(
+                "GET /api/v1/attendance/presence query:teamId",
+                () => mine.Admin.GetAsync($"/api/v1/attendance/presence?teamId={myTeam}", cancellationToken),
+                () => mine.Admin.GetAsync($"/api/v1/attendance/presence?teamId={theirTeam}", cancellationToken)),
         ];
     }
 

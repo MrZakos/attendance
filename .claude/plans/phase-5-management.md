@@ -126,7 +126,7 @@ The Phase 5 gate is met after 5e.
     1. an application lock on the employee;
     2. the overlap check (409 `shift-overlaps` against any other shift that is not voided);
     3. the change, the correction row and the audit event, with the stored answer.
-  - Lock order fixed for Phase 6: the month row first, then the employee.
+  - Lock order fixed for Phase 6: the month row first, then the employee. Superseded: the Phase 6 month lock is a dummy endpoint (owner decision 2026-12-02).
 - **Who:**
   - managers for their teams and for themselves (your decision 1), admins for everyone;
   - the employee sees every change to their own shifts through `GET /attendance/shifts/{id}/history`, which lists the original punches and every correction.
@@ -142,6 +142,7 @@ The Phase 5 gate is met after 5e.
   - a void needs `If-Match` too, so a stale copy cannot discard a colleague's correction;
   - a manager outside their reach gets 404, and changing their own shifts needs a current team link;
   - a flagged shift counts only at its start in the overlap check.
+- **As built (5d-2):** as planned. The marks are named `missing-clock-out`, `manual`, `corrected` and `voided`; presence lists open shifts only; the team filter follows today's membership; a page holds at most 100 shifts over at most 31 days.
 
 ## 5e: Worker jobs, worker login, Redis locks, audit query
 
@@ -248,7 +249,7 @@ The Phase 5 gate is met after 5e.
 
 ## Not in this phase
 
-- Phase 6: month locks and reopen, exports, retention purge, one-person data export.
+- Phase 6: dummy month-lock, reopen and export endpoints (owner decision 2026-12-02), the retention purge and the one-person data export.
 - Phase 7: the React screens, served through the gateway.
 - Phase 8: alerts (the spec's list), load tests that tune the limits, sharing provider readings.
 - Phase 9: production gateway networking, production monitoring, break-glass access.
