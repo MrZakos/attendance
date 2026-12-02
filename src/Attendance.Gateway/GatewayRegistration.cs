@@ -16,11 +16,12 @@ public static class GatewayRegistration
     public const string BodyTooLargeCode = "request-too-large";
     public const string UnsupportedMediaTypeCode = "unsupported-media-type";
     public const string TimeoutCode = "gateway-timeout";
+    public static readonly TimeSpan ProxyGrace = TimeSpan.FromSeconds(5);
     private const string DefaultApiAddress = "https+http://api";
     private const string ApiRoute = "api";
-    private const string ApiCluster = "api";
+    public const string ApiCluster = "api";
     private const string ImportRoute = "api-import";
-    private const string ImportCluster = "api-import";
+    public const string ImportCluster = "api-import";
     private const string ImportPath = "/api/{version}/employees/import";
     private const string ImportTimeoutPolicy = "gateway-import";
     private const string EveryRequest = "all";
@@ -107,7 +108,7 @@ public static class GatewayRegistration
     private static ClusterConfig Cluster(string id, string address, TimeSpan timeout) => new()
     {
         ClusterId = id,
-        HttpRequest = new ForwarderRequestConfig { ActivityTimeout = timeout },
+        HttpRequest = new ForwarderRequestConfig { ActivityTimeout = timeout + ProxyGrace },
         Destinations = new Dictionary<string, DestinationConfig>(StringComparer.Ordinal) { [ApiCluster] = new() { Address = address } },
     };
 

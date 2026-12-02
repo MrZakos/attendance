@@ -1,6 +1,8 @@
 using System.Net;
 using System.Text.Json;
 using Attendance.ServiceDefaults;
+using Microsoft.Extensions.DependencyInjection;
+using Yarp.ReverseProxy.Configuration;
 
 namespace Attendance.Gateway.Tests;
 
@@ -110,6 +112,20 @@ public sealed class GatewayTests
 
         timedOut.StatusCode.ShouldBe(HttpStatusCode.GatewayTimeout);
         (await timedOut.Content.ReadFromJsonAsync<JsonElement>(cancellationToken)).GetProperty("code").GetString().ShouldBe(GatewayRegistration.TimeoutCode);
+    }
+
+    [Fact]
+    public async Task TheProxyWaitsLongerThanTheGatewaysOwnTimeLimit()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var limits = new GatewayLimits { RequestTimeout = TimeSpan.FromSeconds(1), ImportRequestTimeout = TimeSpan.FromSeconds(10) };
+        await using var gateway = await GatewayHost.StartAsync(limits, cancellationToken);
+
+        var activity = gateway.Services.GetRequiredService<IProxyConfigProvider>().GetConfig().Clusters
+            .ToDictionary(cluster => cluster.ClusterId, cluster => cluster.HttpRequest!.ActivityTimeout, StringComparer.Ordinal);
+
+        activity[GatewayRegistration.ApiCluster].ShouldBe(limits.RequestTimeout + GatewayRegistration.ProxyGrace);
+        activity[GatewayRegistration.ImportCluster].ShouldBe(limits.ImportRequestTimeout + GatewayRegistration.ProxyGrace);
     }
 
     [Fact]
