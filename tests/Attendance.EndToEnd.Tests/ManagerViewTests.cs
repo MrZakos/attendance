@@ -21,7 +21,7 @@ public sealed class ManagerViewTests(AppHostFixture fixture)
         await AddedIdAsync(company, ben, "2026-11-02", cancellationToken);
         var later = await AddedIdAsync(company, anna, "2026-11-03", cancellationToken);
 
-        var everyPage = await PagesAsync(manager, $"{ManualShifts.Path}?{November}&limit=1", cancellationToken);
+        var everyPage = await Pages.AllAsync(manager, $"{ManualShifts.Path}?{November}&limit=1", cancellationToken);
 
         everyPage.Select(ShiftIdOf).Distinct().Count().ShouldBe(3);
         everyPage.Take(2).Select(EmployeeIdOf).Order().ShouldBe(new[] { anna, ben }.Order());
@@ -101,28 +101,6 @@ public sealed class ManagerViewTests(AppHostFixture fixture)
     private static async Task<Guid> AddedIdAsync(People.Company company, Guid employee, string day, CancellationToken cancellationToken) =>
         (await ManualShifts.AddedAsync(company.Admin, employee, $"{day}T08:00", $"{day}T12:00", cancellationToken)).GetProperty("shiftId").GetGuid();
 
-    private static async Task<List<JsonElement>> PagesAsync(BrowserClient client, string first, CancellationToken cancellationToken)
-    {
-        var items = new List<JsonElement>();
-        string? next = first;
-        while (next is not null)
-        {
-            using var response = await client.GetAsync(next, cancellationToken);
-            response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(cancellationToken));
-            var page = await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken);
-            items.AddRange(page.GetProperty("items").EnumerateArray());
-            next = page.GetProperty("next").GetString() is { } cursor ? $"{first}&after={Uri.EscapeDataString(cursor)}" : null;
-            items.Count.ShouldBeLessThan(10);
-        }
-
-        return items;
-    }
-
-    private static async Task<List<Guid>> IdsAsync(BrowserClient client, string filter, CancellationToken cancellationToken)
-    {
-        using var response = await client.GetAsync($"{ManualShifts.Path}?{November}&{filter}", cancellationToken);
-        response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(cancellationToken));
-        var page = await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken);
-        return [.. page.GetProperty("items").EnumerateArray().Select(ShiftIdOf)];
-    }
+    private static async Task<List<Guid>> IdsAsync(BrowserClient client, string filter, CancellationToken cancellationToken) =>
+        [.. (await Pages.FirstAsync(client, $"{ManualShifts.Path}?{November}&{filter}", cancellationToken)).Select(ShiftIdOf)];
 }

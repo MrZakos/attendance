@@ -234,6 +234,7 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
 - Durations are whole seconds, truncated. Day and period totals add up closed shifts only; open and flagged shifts have no duration.
 - `CachedClockSettings` keeps each company's zone, limit and status in HybridCache, in process only, for 60 s. `CompanyRegistry.ChangeAsync` removes the entry; other replicas, and a read already under way during the change, may keep the old values for up to 60 s.
 - `ApiRateLimits` holds every limiter setting and writes every 429 (`rate-limited`, with `Retry-After`), the sign-in limit's included. Clock actions (`ClockAction` metadata) are limited per user and per company: `Clocking:ActionsPerUserPerMinute` (30) and `Clocking:ActionsPerCompanyPerMinute` (1,200). The limiter counts per API replica, so N replicas allow N times these numbers.
+- End-to-end tests with a time budget join `[Collection(SerialTiming.Name)]`, which runs alone, so the budget measures the code and not the parallel suite's load (the 500-row import once took 30.7 s among the parallel tests).
 - End-to-end tests that clock join `[Collection(SerialClocking.Name)]`. The fixture points both providers at `FakeTimeSources`, which answers the real Zurich time unless a test scripts an instant, a delay or a status, and that collection runs alone. To clock at a fixed instant, script both providers alike (`Answer`): two agreeing providers outvote the server clock.
 
 ## Corrections and manager views
@@ -260,6 +261,13 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
   - `GET /api/v1/attendance/presence` with an optional `teamId`: the open shifts in reach, oldest first. A flagged shift is not presence.
   - `EfShiftViews` applies the read reach (`ShiftScope.MayReadAsync`) in SQL: an admin sees the company, anyone else the employees of the teams they manage plus their own shifts, so a Manager role left over without team links still lists its own shifts, which the corrections refuse. An employee or team outside reach answers 404. A team filter needs a team the caller manages (any team, for an admin), so a manager who only belongs to a team filters by their own employee id instead. The team filter follows the employee's current team. Presence has no page limit: one row per open shift in reach.
   - `ShiftId` is comparable (`IComparable` and the operators), so EF Core translates the keyset comparison to `[Id] > @after`. Manual shifts often share a start, so the id breaks the tie. `CompareTo` follows SQL Server's uniqueidentifier order (`SqlGuid`), so a comparison in memory pages like the database.
+
+## Audit log
+
+- `GET /api/v1/audit-events?from&to` (FR-18), for the `CompanyAdmin` policy, with optional `actor`, `action`, `after` and `limit`: the company's `AuditEvents`, newest first, keyset-paged on (time, id) with `TimeCursor` (`limit` 1 to 100, default 100; `next` is null on the last page). `from` and `to` are whole days in the company's zone, at most 31, between 2000-01-01 and 2999-12-31 (days near the calendar's ends cannot become instants).
+  - `actor` and `action` match whole values as the rows show them (`user:<id without hyphens>`, `system:demo-accounts`, `team.created`), at most 100 characters each, ignoring case (the database's default collation) and trailing spaces (SQL Server's `=`). `data` is the stored JSON object.
+  - The log holds clock actions and refusals, corrections, company, team and employee changes, and the sign-ins and factor changes of the company's people. Operator and platform events (`PlatformAuditEvents`) have no read endpoint.
+- `AuditEventId` and `ShiftId` compare through `SqlOrder`, SQL Server's uniqueidentifier order, so EF Core translates the keyset comparison and memory agrees with the database. `TimeCursor` encodes both cursors.
 
 ## Time sources
 

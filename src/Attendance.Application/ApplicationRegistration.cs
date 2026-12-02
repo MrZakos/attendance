@@ -1,3 +1,4 @@
+using Attendance.Application.Audit.ListAuditEvents;
 using Attendance.Application.Clocking;
 using Attendance.Application.Clocking.ClockIn;
 using Attendance.Application.Clocking.ClockOut;
@@ -73,6 +74,7 @@ public static class ApplicationRegistration
         services.AddQueryHandler<GetShiftHistoryQuery, ShiftHistoryResult, GetShiftHistoryHandler>();
         services.AddQueryHandler<ListShiftsQuery, ShiftListResult, ListShiftsHandler>();
         services.AddQueryHandler<GetPresenceQuery, PresenceResult, GetPresenceHandler>();
+        services.AddQueryHandler<ListAuditEventsQuery, AuditListResult, ListAuditEventsHandler>();
         return services;
     }
 }
