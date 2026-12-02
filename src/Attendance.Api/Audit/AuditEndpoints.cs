@@ -1,6 +1,6 @@
 using System.Globalization;
-using System.Text.Json;
 using Attendance.Api.Auth;
+using Attendance.Api.Json;
 using Attendance.Application.Audit.ListAuditEvents;
 using Attendance.Application.Messaging;
 using Attendance.Application.Tenancy;
@@ -44,11 +44,5 @@ public static class AuditEndpoints
             $"The range must run forwards, cover at most {ListAuditEventsHandler.LongestRangeDays} days and lie between {ListAuditEventsHandler.EarliestDay:yyyy-MM-dd} and {ListAuditEventsHandler.LatestDay:yyyy-MM-dd}.");
 
     private static AuditPageResponse Page(AuditPage page) =>
-        new([.. page.Items.Select(entry => new AuditEventResponse(entry.Id.Value, entry.At, entry.Actor, entry.Action, entry.Entity, Parse(entry.Data), entry.CorrelationId))], page.Next);
-
-    private static JsonElement Parse(string json)
-    {
-        using var document = JsonDocument.Parse(json);
-        return document.RootElement.Clone();
-    }
+        new([.. page.Items.Select(entry => new AuditEventResponse(entry.Id.Value, entry.At, entry.Actor, entry.Action, entry.Entity, JsonElements.Parse(entry.Data), entry.CorrelationId))], page.Next);
 }

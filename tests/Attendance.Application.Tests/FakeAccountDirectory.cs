@@ -25,6 +25,8 @@ internal sealed class FakeAccountDirectory : IAccountDirectory
 
     public Dictionary<UserId, string> DisplayNames { get; } = [];
 
+    public Dictionary<UserId, AccountExport> Exports { get; } = [];
+
     public HashSet<UserId> Inactive { get; } = [];
 
     public int LockedRuns { get; private set; }
@@ -52,7 +54,7 @@ internal sealed class FakeAccountDirectory : IAccountDirectory
         TenantId company,
         IReadOnlyCollection<UserId> users,
         CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlyDictionary<UserId, AccountFacts>>(users.Distinct().ToDictionary(
+        Task.FromResult<IReadOnlyDictionary<UserId, AccountFacts>>(users.Distinct().Where(user => Accounts.Values.Any(account => account.UserId == user)).ToDictionary(
             user => user,
             user => new AccountFacts(
                 Accounts.First(entry => entry.Value.UserId == user).Key,
@@ -216,4 +218,7 @@ internal sealed class FakeAccountDirectory : IAccountDirectory
 
     private static AccountCreated NewCode(UserId user) =>
         new(user, new IssuedActivationCode(Guid.NewGuid().ToString("N")[..12], DateTimeOffset.UnixEpoch.AddHours(72)));
+
+    public Task<AccountExport?> ExportAsync(TenantId company, UserId user, CancellationToken cancellationToken) =>
+        Task.FromResult(Exports.GetValueOrDefault(user));
 }

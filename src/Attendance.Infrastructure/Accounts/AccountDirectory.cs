@@ -177,6 +177,25 @@ internal sealed class AccountDirectory(
             user => new AccountFacts(user.UserName ?? string.Empty, user.DisplayName, user.Activated, user.IsActive, user.ConcurrencyStamp ?? string.Empty));
     }
 
+    public async Task<AccountExport?> ExportAsync(TenantId company, UserId user, CancellationToken cancellationToken)
+    {
+        if (await users.FindByIdAsync(user.Value.ToString()) is not { } account || account.TenantId != company.Value)
+        {
+            return null;
+        }
+
+        return new AccountExport(
+            [.. (await users.GetRolesAsync(account)).Order(StringComparer.Ordinal)],
+            await users.GetTwoFactorEnabledAsync(account),
+            !string.IsNullOrEmpty(await users.GetAuthenticatorKeyAsync(account)),
+            await users.CountRecoveryCodesAsync(account),
+            await users.GetLockoutEndDateAsync(account),
+            await users.GetAccessFailedCountAsync(account),
+            [.. (await users.GetPasskeysAsync(account)).Select(passkey => new PasskeyRecord(passkey.Name, passkey.CreatedAt)).OrderBy(passkey => passkey.CreatedAt)],
+            await SessionsOfAsync(user, cancellationToken),
+            await CodesOfAsync(user, cancellationToken));
+    }
+
     public async Task RenameAsync(TenantId company, UserId user, string displayName, CancellationToken cancellationToken)
     {
         EnsureLocked();
@@ -383,4 +402,24 @@ internal sealed class AccountDirectory(
             throw new InvalidOperationException($"{operation} failed: {string.Join(", ", result.Errors.Select(error => error.Code))}");
         }
     }
+
+    private static DateTimeOffset Utc(DateTime value) => new(DateTime.SpecifyKind(value, DateTimeKind.Utc));
+
+    private static DateTimeOffset? Utc(DateTime? value) => value is { } known ? Utc(known) : null;
+
+    private async Task<IReadOnlyList<SessionRecord>> SessionsOfAsync(UserId user, CancellationToken cancellationToken) =>
+        [.. (await db.AuthSessions.AsNoTracking()
+            .Where(session => session.UserId == user.Value)
+            .OrderBy(session => session.SignedInAtUtc)
+            .Select(session => new { session.SignedInAtUtc, session.ExpiresAtUtc })
+            .ToListAsync(cancellationToken))
+            .Select(session => new SessionRecord(Utc(session.SignedInAtUtc), Utc(session.ExpiresAtUtc)))];
+
+    private async Task<IReadOnlyList<ActivationCodeRecord>> CodesOfAsync(UserId user, CancellationToken cancellationToken) =>
+        [.. (await db.ActivationCodes.AsNoTracking()
+            .Where(code => code.UserId == user.Value)
+            .OrderBy(code => code.CreatedAtUtc)
+            .Select(code => new { code.CreatedAtUtc, code.ExpiresAtUtc, code.UsedAtUtc, code.RevokedAtUtc })
+            .ToListAsync(cancellationToken))
+            .Select(code => new ActivationCodeRecord(Utc(code.CreatedAtUtc), Utc(code.ExpiresAtUtc), Utc(code.UsedAtUtc), Utc(code.RevokedAtUtc)))];
 }
