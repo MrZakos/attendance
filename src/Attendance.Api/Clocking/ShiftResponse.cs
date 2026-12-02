@@ -8,4 +8,7 @@ public sealed record ShiftResponse(
     DateOnly WorkDate,
     ClockTimeResponse ClockIn,
     ClockTimeResponse? ClockOut,
-    long? DurationSeconds);
+    long? DurationSeconds,
+    bool Manual,
+    bool Corrected,
+    string Version);

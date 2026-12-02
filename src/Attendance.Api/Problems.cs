@@ -12,6 +12,19 @@ public static class Problems
             new Dictionary<string, string[]>(StringComparer.Ordinal) { [field] = [message] },
             extensions: new Dictionary<string, object?>(StringComparer.Ordinal) { [CodeExtension] = "invalid-request" });
 
+    public static IResult InvalidValue(string field, string code, string message, IReadOnlyList<string> offsets)
+    {
+        ArgumentNullException.ThrowIfNull(offsets);
+
+        var extensions = new Dictionary<string, object?>(StringComparer.Ordinal) { [CodeExtension] = code };
+        if (offsets.Count > 0)
+        {
+            extensions["offsets"] = offsets.ToArray();
+        }
+
+        return TypedResults.ValidationProblem(new Dictionary<string, string[]>(StringComparer.Ordinal) { [field] = [message] }, extensions: extensions);
+    }
+
     public static IResult InvalidCredentials() =>
         Of(StatusCodes.Status401Unauthorized, "invalid-credentials", "The sign-in name, password or code is not correct.");
 

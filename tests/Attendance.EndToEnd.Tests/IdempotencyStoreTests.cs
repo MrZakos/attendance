@@ -33,6 +33,25 @@ public sealed class IdempotencyStoreTests(AppHostFixture fixture)
     }
 
     [Fact]
+    public async Task OnlyTheClaimThatCompletedSeesItsAnswer()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var company = await CreateAsync(fixture, cancellationToken);
+        var first = NewRequest("shift.correct");
+
+        await using var holder = fixture.RequestFor(company);
+        (await Store(holder).ClaimAsync(first, cancellationToken)).ShouldBeOfType<IdempotencyClaimed>();
+        (await Store(holder).CompletedAnswerAsync(first, cancellationToken)).ShouldBeNull();
+
+        Store(holder).StageCompletion(first, ClockedIn);
+        (await UnitOfWork(holder).CommitAsync(cancellationToken)).ShouldBeOfType<Committed>();
+
+        (await Store(holder).CompletedAnswerAsync(first, cancellationToken)).ShouldBe(ClockedIn);
+        await using var another = fixture.RequestFor(company);
+        (await Store(another).CompletedAnswerAsync(Retry(first), cancellationToken)).ShouldBeNull();
+    }
+
+    [Fact]
     public async Task DifferentRequestUnderTheSameKeyIsRefused()
     {
         var cancellationToken = TestContext.Current.CancellationToken;

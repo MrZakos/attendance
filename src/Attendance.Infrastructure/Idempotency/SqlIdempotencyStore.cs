@@ -83,6 +83,20 @@ internal sealed class SqlIdempotencyStore(AttendanceDbContext context) : IIdempo
         await HeldClaim(request).ExecuteDeleteAsync(cancellationToken);
     }
 
+    public async Task<IdempotencyResponse?> CompletedAnswerAsync(IdempotencyRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        var completed = await context.IdempotencyRecords.AsNoTracking()
+            .Where(record => record.UserId == request.UserId
+                && record.Key == request.Key
+                && record.ClaimToken == request.ClaimToken
+                && record.Status == IdempotencyStatus.Completed)
+            .Select(record => new { record.ResponseStatusCode, record.ResponseBody })
+            .SingleOrDefaultAsync(cancellationToken);
+        return completed is { ResponseStatusCode: { } status, ResponseBody: { } body } ? new IdempotencyResponse(status, body) : null;
+    }
+
     private IQueryable<IdempotencyRecord> HeldClaim(IdempotencyRequest request) =>
         context.IdempotencyRecords.Where(record =>
             record.UserId == request.UserId

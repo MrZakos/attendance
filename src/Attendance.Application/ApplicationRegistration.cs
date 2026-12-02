@@ -3,6 +3,11 @@ using Attendance.Application.Clocking.ClockIn;
 using Attendance.Application.Clocking.ClockOut;
 using Attendance.Application.Clocking.GetStatus;
 using Attendance.Application.Clocking.GetTimesheet;
+using Attendance.Application.Corrections;
+using Attendance.Application.Corrections.AddShift;
+using Attendance.Application.Corrections.CorrectShift;
+using Attendance.Application.Corrections.GetShiftHistory;
+using Attendance.Application.Corrections.VoidShift;
 using Attendance.Application.Company;
 using Attendance.Application.Employees;
 using Attendance.Application.Employees.DeactivateEmployee;
@@ -59,6 +64,11 @@ public static class ApplicationRegistration
         services.AddCommandHandler<ClockOutCommand, ClockOutcome, ClockOutHandler>();
         services.AddQueryHandler<GetStatusQuery, StatusResult, GetStatusHandler>();
         services.AddQueryHandler<GetTimesheetQuery, TimesheetResult, GetTimesheetHandler>();
+        services.AddScoped<CorrectionSteps>();
+        services.AddCommandHandler<AddShiftCommand, ShiftEditOutcome, AddShiftHandler>();
+        services.AddCommandHandler<CorrectShiftCommand, ShiftEditOutcome, CorrectShiftHandler>();
+        services.AddCommandHandler<VoidShiftCommand, ShiftEditOutcome, VoidShiftHandler>();
+        services.AddQueryHandler<GetShiftHistoryQuery, ShiftHistoryResult, GetShiftHistoryHandler>();
         return services;
     }
 }

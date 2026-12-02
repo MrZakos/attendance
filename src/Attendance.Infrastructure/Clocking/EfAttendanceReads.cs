@@ -32,7 +32,6 @@ internal sealed class EfAttendanceReads(AttendanceDbContext db) : IAttendanceRea
         [.. (await db.Shifts.AsNoTracking()
             .Where(shift => shift.TenantId == company
                 && shift.EmployeeId == employee
-                && shift.Status != ShiftStatus.Voided
                 && shift.WorkDate >= firstDay
                 && shift.WorkDate <= lastDay)
             .ToListAsync(cancellationToken)).Select(ShiftView.From)];

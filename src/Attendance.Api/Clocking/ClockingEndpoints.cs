@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Security.Claims;
-using System.Text;
 using Attendance.Api.Auth;
 using Attendance.Api.RateLimiting;
 using Attendance.Application.Clocking;
@@ -15,9 +14,6 @@ namespace Attendance.Api.Clocking;
 
 public static class ClockingEndpoints
 {
-    private const string JsonContent = "application/json";
-    private const string ProblemContent = "application/problem+json";
-
     public static RouteGroupBuilder MapClockingEndpoints(this RouteGroupBuilder api)
     {
         ArgumentNullException.ThrowIfNull(api);
@@ -94,11 +90,7 @@ public static class ClockingEndpoints
 
     private static IResult Write(ClockOutcome outcome, HttpResponse response) => outcome switch
     {
-        ClockAnswered answered => TypedResults.Text(
-            answered.Answer.Body,
-            answered.Answer.StatusCode < StatusCodes.Status300MultipleChoices ? JsonContent : ProblemContent,
-            Encoding.UTF8,
-            answered.Answer.StatusCode),
+        ClockAnswered answered => StoredAnswers.Write(answered.Answer),
         ClockRejected rejected => Reject(rejected, response),
     };
 

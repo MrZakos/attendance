@@ -9,4 +9,6 @@ public interface IIdempotencyStore
     Task<bool> CompleteWithoutChangesAsync(IdempotencyRequest request, IdempotencyResponse response, CancellationToken cancellationToken);
 
     Task ReleaseAsync(IdempotencyRequest request, CancellationToken cancellationToken);
+
+    Task<IdempotencyResponse?> CompletedAnswerAsync(IdempotencyRequest request, CancellationToken cancellationToken);
 }
