@@ -312,6 +312,18 @@ public sealed class ShiftCorrectionTests
     }
 
     [Fact]
+    public async Task ARetryAfterALostAcknowledgementReplaysTheVoidInsteadOfCallingItStale()
+    {
+        var shift = Register(Closed("2026-11-30T08:00:00+01:00", "2026-11-30T12:00:00+01:00"));
+        _edits.LoseFirstAcknowledgement = true;
+
+        (await VoidAsync(Manager, shift, version: "1")).ShouldBeOfType<ShiftEditAnswered>().Answer.StatusCode.ShouldBe(200);
+
+        shift.Status.ShouldBe(ShiftStatus.Voided);
+        _edits.Corrections.ShouldHaveSingleItem();
+    }
+
+    [Fact]
     public async Task AFailureInsideTheLockReleasesTheKey()
     {
         _edits.Failure = new InvalidOperationException("The employee shift lock was not granted.");
