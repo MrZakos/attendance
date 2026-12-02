@@ -26,7 +26,6 @@ public sealed class CorrectionSteps(
     IIdGenerator ids,
     TimeProvider time)
 {
-    public static readonly TimeSpan ClockTolerance = TimeSpan.FromMinutes(2);
     private static readonly OffsetPattern OffsetText = OffsetPattern.CreateWithInvariantCulture("+HH:mm");
     private static readonly LocalDateTimePattern LocalText = LocalDateTimePattern.CreateWithInvariantCulture("uuuu'-'MM'-'dd'T'HH':'mm':'ss");
     private static readonly JsonSerializerOptions SnapshotOptions = new(JsonSerializerDefaults.Web);
@@ -115,7 +114,7 @@ public sealed class CorrectionSteps(
         ArgumentNullException.ThrowIfNull(manual);
 
         var outcome = ManualTimeResolver.Resolve(manual.Local, DateTimeZoneProviders.Tzdb[timeZoneId], manual.Offset);
-        if (outcome is ResolvedManualTime { Moment: var moment } && moment <= time.GetUtcNow() + ClockTolerance)
+        if (outcome is ResolvedManualTime { Moment: var moment } && moment <= time.GetUtcNow() + ClockRules.Tolerance)
         {
             resolved = ClockTime.Manual(moment, AuditActors.User(actor));
             problem = null;
