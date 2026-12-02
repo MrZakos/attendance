@@ -4,28 +4,28 @@ using Microsoft.Extensions.Options;
 
 namespace Attendance.MigrationService;
 
-internal sealed partial class ApiLoginBootstrapper(
+internal sealed partial class LoginBootstrapper(
     TenantDbContextFactory contexts,
-    IOptions<ApiLoginOptions> options,
-    ILogger<ApiLoginBootstrapper> logger)
+    IOptionsMonitor<DatabaseLoginOptions> logins,
+    ILogger<LoginBootstrapper> logger)
 {
-    private readonly ILogger<ApiLoginBootstrapper> _logger = logger;
+    private readonly ILogger<LoginBootstrapper> _logger = logger;
 
-    public async Task EnsureAsync(CancellationToken cancellationToken)
+    public async Task EnsureAsync(string login, string role, CancellationToken cancellationToken)
     {
-        var login = options.Value;
-        if (string.IsNullOrEmpty(login.Password) || string.IsNullOrWhiteSpace(login.Name))
+        var options = logins.Get(login);
+        if (string.IsNullOrEmpty(options.Password) || string.IsNullOrWhiteSpace(options.Name))
         {
-            LogManagedElsewhere();
+            LogManagedElsewhere(login);
             return;
         }
 
         await using var context = contexts.CreateFor(default);
         await context.Database.ExecuteSqlAsync($"""
-            DECLARE @login sysname = {login.Name};
-            DECLARE @role sysname = {DatabasePrincipals.AppRole};
+            DECLARE @login sysname = {options.Name};
+            DECLARE @role sysname = {role};
             DECLARE @quotedLogin nvarchar(258) = QUOTENAME(@login);
-            DECLARE @quotedPassword nvarchar(max) = N'N''' + REPLACE({login.Password}, N'''', N'''''') + N'''';
+            DECLARE @quotedPassword nvarchar(max) = N'N''' + REPLACE({options.Password}, N'''', N'''''') + N'''';
             DECLARE @statement nvarchar(max) =
                 CASE WHEN SUSER_ID(@login) IS NULL
                     THEN N'CREATE LOGIN ' + @quotedLogin + N' WITH PASSWORD = ' + @quotedPassword + N', CHECK_POLICY = ON, CHECK_EXPIRATION = OFF;'
@@ -38,12 +38,12 @@ internal sealed partial class ApiLoginBootstrapper(
             EXEC sys.sp_executesql @statement;
             """, cancellationToken);
 
-        LogEnsured(login.Name, DatabasePrincipals.AppRole);
+        LogEnsured(options.Name, role);
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Login {Login} is ready as a member of {Role}")]
     private partial void LogEnsured(string login, string role);
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "No API login password is configured; the API identity is managed outside the migrator")]
-    private partial void LogManagedElsewhere();
+    [LoggerMessage(Level = LogLevel.Information, Message = "No password is configured for {Login}; that identity is managed outside the migrator")]
+    private partial void LogManagedElsewhere(string login);
 }

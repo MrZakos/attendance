@@ -92,6 +92,12 @@ Each decision was put to the owner as a prompt with a recommended default. When 
 | Presence | Open shifts only, oldest first | Including flagged shifts | A flagged shift means the person forgot to clock out, not that they are in |
 | Team filter | The employee's current team | The team at the time of the shift | Teams keep no history yet |
 | Audit query | Company admins only; whole days in the company's zone (at most 31), newest first, keyset on (time, id); whole-value actor and action filters, ignoring case (the database's default collation) and trailing spaces (SQL Server's `=`) | Oldest first, like the shift list; prefix or free-text search | Admins look for what happened last; whole-value filters run on top of the (company, time) index |
+| Worker login | `attendance_worker` in `attendance_jobs`: SELECT on Tenants and Shifts, on Employees only company, id and status, and on IdempotencyKeys only company and expiry; UPDATE on `Shifts([Status], [Revision])` only; INSERT on AuditEvents; DELETE on IdempotencyKeys; EXECUTE on the company list | Reusing the API's login | A worker bug or a leaked worker password cannot set an end time, touch corrections, or read personnel numbers, sessions or stored answers |
+| Company list for jobs | `security.CompaniesForJobs`: no parameters, `EXECUTE AS OWNER`, every company's id (suspended ones included) in id order; each company's work then runs under its own session context | Exempting the worker from row-level security | Across companies the worker sees only their ids |
+| Job locks | A Redis key per job with a random token (`SET NX PX`, released by compare-and-delete), in the worker only; the run stops 30 s before the lock expires; the outcomes tell a held lock (`lock-held`) from Redis being down (`lock-unavailable`) | SQL application locks; no lock at all | D12 keeps locks in Redis; stopping early keeps runs from overlapping; a lost lock is harmless because both jobs are idempotent; an alert can tell an outage from replicas taking turns |
+| Sweep grace | The company limit plus the 2-minute clock tolerance, measured on the database's clock | The limit alone; the worker's clock; the trusted clock's skew bound | A flagged shift refuses every clock-out, so the sweep waits until a clock-out stamped within the limit has long committed; the database's clock is one synced clock for every replica, and two agreeing providers may override the server clock, so no skew bound holds |
+| Companies in a job run | One at a time, starting one company further on each run; a failing company is logged and the others go on | Stopping at the first failure | A slow or failing company, or a budget cut, cannot keep the same companies from being swept |
+| Job metrics | Counters start at 0 for every job, outcome and reason; only the sweep's flags are counted | Counting every flag source | Dashboards show 0, not "no data"; counting clock-in and deactivation flags exactly would need hooks in their retry paths |
 | Code style | No comments; analyzers (Meziantou and .NET) as errors; warnings as errors | Comments and warnings | Names carry the intent, and quality gates are enforced by the build |
 
 ## 4. Edge cases and how they are handled
@@ -101,9 +107,10 @@ Each decision was put to the owner as a prompt with a recommended default. When 
 | Clock-in in the skipped spring hour or the repeated autumn hour | Times come from the provider with their offset; work dates use NodaTime; a manual time in the repeated hour must state CET or CEST, one in the skipped hour is rejected | Domain DST tests for 2026 and 2027; end-to-end DST round trips |
 | A provider that is slow, wrong, cached or disagrees with the server clock | Zone, IANA offset, local-against-UTC, no-cache and 2-minute checks; 1.5 s timeout with no retry (the next provider is the retry); provider health rests a failing provider | `TrustedClock` tests; end-to-end slow or wrong provider |
 | Both providers down | 503 with `Retry-After`, nothing recorded, the attempt audited; the same key works again | End-to-end |
+| Redis down or slow | Each job run is skipped as `lock-unavailable`, logged and counted; clocking does not notice | `JobTests`, `ClockingWorksWhileRedisIsStopped` |
 | Audit days near the calendar's ends | 400 for days before 2000-01-01 or after 2999-12-31, which cannot all become instants in every zone | Unit and end-to-end |
 | Double submit or parallel clock-ins | Idempotency key with replay; a unique index allows one open shift per employee | End-to-end retries and parallel keys |
-| Forgotten clock-out | Flagged at the next clock-in or when a clock-out comes past the limit; never closed with an invented time; the sweep job comes in Phase 5e | End-to-end missing clock-out limit |
+| Forgotten clock-out | Flagged at the next clock-in, when a clock-out comes past the limit, or by the worker's sweep within 5 minutes after the limit plus 2 minutes; never closed with an invented time | End-to-end missing clock-out limit and `JobTests` |
 | Another company's ids in a path, query or body | 404, indistinguishable from a missing id | `CrossCompanyTests` over every id in the contract |
 | A client forging `X-Forwarded-For` | Forwarded headers accepted only from configured networks | Gateway tests (`TrustedForwardingTests`, `GatewayTests`) |
 | An office behind one address at shift change | Per-address token bucket of 600, refilling 10 a second, configurable; tuned by the Phase 8 load test | Gateway tests |
@@ -112,7 +119,7 @@ Each decision was put to the owner as a prompt with a recommended default. When 
 | A client disconnecting mid-request | Clocking ignores disconnects once a time is stamped; transactions commit without the request token; post-commit audits ignore cancellation | Code review and design |
 | A promoted manager without a second factor | The next security-stamp check turns on `mfa_required`; they must enrol before clocking | End-to-end |
 | A deactivated employee | Sessions deleted at once, sign-in refused, clocking refused, open shift flagged, manager links and role removed | End-to-end |
-| A sign-in or clock-in racing a deactivation | The session ends at the next security-stamp check (1 minute); a racing clock-in can open a shift that the Phase 5e sweep flags | Documented residual risk |
+| A sign-in or clock-in racing a deactivation | The session ends at the next security-stamp check (1 minute); a racing clock-in can open a shift, which the sweep flags at its next run (`employee-inactive`) | `JobTests` |
 | A forgotten password or a lost activation code | The admin issues a new code: earlier codes stop working, the old password, the passkeys and any lockout go, every session ends; the authenticator stays | End-to-end |
 | A lost phone or passkey | The admin resets the second factor: the authenticator, recovery codes, a pending enrolment and passkeys are deleted and every session ends; the person signs in with the password and enrols again | End-to-end, for a manager |
 | Password and phone both in someone else's hands | Reset the password, then the second factor. In the other order the other person can sign in between the two and set up an authenticator, so the second-factor reset is repeated; either order ends with the new code as the only way in | Documented guidance; Phase 7 offers the order in the admin screens |
@@ -167,12 +174,13 @@ Each decision was put to the owner as a prompt with a recommended default. When 
 | Rate limits and the 60 s settings cache count per API replica | N replicas allow N times the limits; the Phase 8 load test tunes them |
 | time.foo allows 120 calls a minute per address, so the shift-change peak of 200 clock actions a second needs shared readings | Phase 8 |
 | Role and MFA changes and a company suspension reach an open session within 1 minute (the security-stamp interval). A deactivation or a reset deletes sessions at once; only a sign-in racing it lasts until that check | By design; documented in the threat model |
-| A clock-in racing a deactivation can open a shift after it | Flagged by the Phase 5e sweep |
 | Clock-in does not check overlaps with manual shifts | A manual shift or a corrected end may lie up to 2 minutes ahead (the clock tolerance); a clock-in inside that window overlaps it |
 | A team's shift list and presence follow today's membership | Teams keep no history |
 | The shift list has no index on (company, start) | Phase 8 load test |
 | Presence returns every open shift in reach in one answer | Bounded by the company's size; a page limit if a customer needs one |
 | Platform audit events (operator actions, operators' sign-ins) have no read endpoint | A platform view if operators need one |
+| The dashboard counts only the sweep's flags; flags at a clock action or a deactivation are in the audit log only | A counter in those handlers if the dashboard needs them |
+| A clock-out that spends more than 2 minutes between reading its trusted time and committing can lose the race to the sweep and be refused as past the limit | Accepted: commits take milliseconds, and an admin can correct the shift |
 | A post-commit audit can still be lost if the process crashes right after the commit | Accepted; documented |
 | An employee's version changes on some sign-ins (failed attempts, TOTP steps), which can cause an occasional 412 for an admin editing at that moment | Accepted; the admin re-reads |
 | After an authenticator reset, whoever knows the person's password can enrol a new authenticator | The admin checks who is asking, and resets the password first when in doubt; documented in the threat model |

@@ -16,6 +16,7 @@ namespace Attendance.EndToEnd.Tests;
 public sealed class AppHostFixture : IAsyncLifetime
 {
     public const string ApiLogin = "attendance_api";
+    public const string WorkerLogin = "attendance_worker";
     public const string OperatorSignInName = "operator@platform";
     public const int ClockActionsPerUserPerMinute = 12;
     public const int ClockActionsPerCompanyPerMinute = 20;
@@ -25,6 +26,7 @@ public sealed class AppHostFixture : IAsyncLifetime
     public static readonly TimeSpan SessionIdleTimeout = TimeSpan.FromHours(12);
     private static readonly TimeSpan StartupTimeout = TimeSpan.FromMinutes(10);
     private readonly string _apiPassword = $"Aa1{Convert.ToHexString(RandomNumberGenerator.GetBytes(PasswordRandomBytes))}";
+    private readonly string _workerPassword = $"Ww1{Convert.ToHexString(RandomNumberGenerator.GetBytes(PasswordRandomBytes))}";
     private readonly string _grafanaPassword = $"Gg1{Convert.ToHexString(RandomNumberGenerator.GetBytes(PasswordRandomBytes))}";
     private readonly SemaphoreSlim _operatorGate = new(1, 1);
     private DistributedApplication? _application;
@@ -58,6 +60,9 @@ public sealed class AppHostFixture : IAsyncLifetime
     public string GrafanaAdminPassword => _grafanaPassword;
 
     public FakeTimeSources TimeSources => _timeSources ?? throw NotStarted();
+
+    public string WorkerConnectionString() =>
+        new SqlConnectionStringBuilder(AdminConnectionString) { UserID = WorkerLogin, Password = _workerPassword }.ConnectionString;
 
     public string ApiConnectionString(string? applicationName = null, int? maxPoolSize = null)
     {
@@ -108,7 +113,7 @@ public sealed class AppHostFixture : IAsyncLifetime
         using var startup = new CancellationTokenSource(StartupTimeout);
         _timeSources = await FakeTimeSources.StartAsync(startup.Token);
         var builder = await DistributedApplicationTestingBuilder.CreateAsync<Projects.Attendance_AppHost>(
-            [$"Parameters:sql-api-password={_apiPassword}", $"Parameters:operator-activation-code={OperatorActivationCode}", $"Parameters:grafana-admin-password={_grafanaPassword}"],
+            [$"Parameters:sql-api-password={_apiPassword}", $"Parameters:sql-worker-password={_workerPassword}", $"Parameters:operator-activation-code={OperatorActivationCode}", $"Parameters:grafana-admin-password={_grafanaPassword}"],
             startup.Token);
         var api = (IResourceWithEnvironment)builder.Resources.Single(resource => string.Equals(resource.Name, "api", StringComparison.Ordinal));
         builder.CreateResourceBuilder(api)
@@ -126,6 +131,10 @@ public sealed class AppHostFixture : IAsyncLifetime
             .WithEnvironment("Gateway__RateLimits__TokensPerAddress", "1000000")
             .WithEnvironment("Gateway__RateLimits__TokensPerPeriod", "1000000")
             .WithEnvironment("Gateway__RateLimits__ConcurrentRequestsPerAddress", "100000")
+            .WithEnvironment("OTEL_METRIC_EXPORT_INTERVAL", "1000");
+        var worker = (IResourceWithEnvironment)builder.Resources.Single(resource => string.Equals(resource.Name, "worker", StringComparison.Ordinal));
+        builder.CreateResourceBuilder(worker)
+            .WithEnvironment("Jobs__Enabled", "false")
             .WithEnvironment("OTEL_METRIC_EXPORT_INTERVAL", "1000");
         _application = await builder.BuildAsync(startup.Token);
         await _application.StartAsync(startup.Token);

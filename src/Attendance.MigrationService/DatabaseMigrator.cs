@@ -9,7 +9,7 @@ namespace Attendance.MigrationService;
 internal sealed partial class DatabaseMigrator(
     TenantDbContextFactory companies,
     IDbContextFactory<AccountsDbContext> accounts,
-    ApiLoginBootstrapper apiLogin,
+    LoginBootstrapper logins,
     OperatorBootstrapper operators,
     DemoAccounts demo,
     IOptions<DemoOptions> demoOptions,
@@ -31,7 +31,8 @@ internal sealed partial class DatabaseMigrator(
                 await MigrateAsync(accountsDatabase, cancellationToken);
             }
 
-            await apiLogin.EnsureAsync(cancellationToken);
+            await logins.EnsureAsync(DatabaseLoginOptions.Api, DatabasePrincipals.AppRole, cancellationToken);
+            await logins.EnsureAsync(DatabaseLoginOptions.Worker, DatabasePrincipals.JobsRole, cancellationToken);
             await operators.EnsureAsync(cancellationToken);
             await DemoAsync(cancellationToken);
             return true;

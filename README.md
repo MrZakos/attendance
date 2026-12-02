@@ -100,7 +100,7 @@ A manager fixes the shifts of their teams and their own; an admin, anyone's:
 
 Every time comes from time.now, or from time.foo when time.now fails.
 
-Prometheus and Grafana start with the app. Open Grafana from its link on the dashboard to see the "Attendance core metrics" dashboard: requests, response times, rate-limit refusals, clock actions by outcome and time-source health.
+Prometheus and Grafana start with the app. Open Grafana from its link on the dashboard to see the "Attendance core metrics" dashboard: requests, response times, rate-limit refusals, clock actions by outcome, time-source health, job runs and the shifts the sweep flagged.
 
 ## Production readiness
 
@@ -113,12 +113,13 @@ The system is **not ready for paying customers yet**. The core protections are b
 - **Clocking:** two external Zurich time sources only, with validation, provider health, idempotency keys and correct DST handling. A forgotten clock-out is flagged at the person's next clock action.
 - **Management so far:** adding employees one by one or by CSV import, listing, editing, deactivating and reactivating them; password and authenticator resets; teams and managers; manual shifts, corrections and voids with their history; who is clocked in now and team shifts with their marks.
 - **Demo:** one documented account per role, put back into its documented state by every migrations run, and switched off with one parameter.
+- **Background jobs:** a worker with its own least-privilege database login flags shifts nobody clocked out of and removes expired idempotency keys; a Redis lock keeps two copies of the worker from running the same job at once.
 - **Audit:** an append-only audit log for clock actions, corrections, company changes, sign-ins and security events, which company admins read page by page.
 - **Front door:** a YARP gateway as the only public endpoint, with rate limits per client address, limits on requests in flight, body size and time, and trusted forwarded headers.
 - **Observability:** health checks, OpenTelemetry to the Aspire dashboard, and a local Prometheus and Grafana dashboard.
 - **CI on every pull request:**
   - a build with analyzers and warnings as errors;
-  - about 675 tests, 170 of them end to end against real SQL Server and Redis;
+  - about 690 tests, 176 of them end to end against real SQL Server and Redis;
   - a secret scan.
 
   The live time-source contract tests are a separate workflow, scheduled nightly and runnable on demand.
@@ -129,7 +130,6 @@ The system is **not ready for paying customers yet**. The core protections are b
 | Area | What is missing | Phase |
 | --- | --- | --- |
 | Demo accounts | Start real customers on a fresh database with `demo-accounts` set to `false`. While the demo runs its credentials are public, also for a platform operator, and switching it off cannot reach admins that operator invited into other companies | Before real customers |
-| Features | The missing clock-out sweep, idempotency cleanup, worker login and Redis job locks (5e-2) | 5 |
 | Payroll hand-off | Dummy month-lock, reopen and export endpoints with sample answers (owner decision 2026-12-02), retention purge, one-person data export | 6 |
 | User interface | React app in German and English, installable on phones | 7 |
 | Security headers | HSTS, a self-only Content Security Policy, `X-Content-Type-Options`, `frame-ancestors 'none'` (specification section 5) | 7 (proposed; the specification sets no phase) |
@@ -148,10 +148,10 @@ The specification's go-live test cases (section 8):
 | A slow primary provider falls back; both failing gives 503, nothing written, the attempt audited | Passes in CI |
 | A provider offset against the IANA rules, or more than 2 min off the server clock, is rejected | Passes; the alert comes in Phase 8 |
 | Another company's ids answer 404 on every endpoint; raw SQL under another company returns no rows | Passes in CI |
-| Clocking works with Redis stopped | Passes; skipping the next job run comes with the jobs in 5e |
+| Clocking works with Redis stopped, and a job run is skipped meanwhile | Passes in CI |
 | A month lock racing a correction: exactly one wins | Dropped: the month lock is a dummy (owner decision 2026-12-02) |
 | Export totals equal the sum of instant differences | Dropped: the export is a dummy (owner decision 2026-12-02); the timesheet totals are tested |
-| The missing clock-out sweep flags a shift once | Phase 5e |
+| The missing clock-out sweep flags a shift once | Passes in CI |
 
 ## Test
 
@@ -192,6 +192,7 @@ dotnet test -c Release
   - the OpenAPI document against `docs/openapi/v1.json`;
   - corrections: the 2026 clock-change hours and the refusals of both years, a double submit, versions, overlaps, a manager's reach, and the employee's history and timesheet after a correction and a void;
   - manager views: a team's shifts with marks and pages, two shifts sharing a start, filters outside reach, and who is clocked in now;
+  - the worker jobs: the sweep flags an overdue shift once and never early, and an inactive employee's open shift; a run is skipped while another holds the lock or Redis is stopped; the cleanup works in batches; the worker login's rights and the company list;
   - the audit log: pages newest first, events sharing a time paged by id, the actor and action filters, another company's events kept out, and admins only;
   - clocking against fake time providers: client times ignored, retries and parallel keys, a slow or wrong provider, both providers down, the 2026 and 2027 clock changes, status and timesheets, the missing clock-out limit, the per-user limit, and clocking with Redis stopped.
 
@@ -234,7 +235,8 @@ Phase 5, management, is in progress. Merged so far:
 - 5d-1: manual shifts, corrections and the shift history;
 - 5d-2: presence and team shifts for managers;
 - 5e-1: the audit log for admins;
+- 5e-2: the worker jobs (the missing clock-out sweep and the idempotency cleanup), their database login and Redis locks;
 - the demo accounts;
 - a fix for a killed pooled connection.
 
-Next comes 5e-2 (the worker jobs: the missing clock-out sweep and the idempotency cleanup). The last step of Phase 5 turns this README into a welcome page with architecture diagrams. The phases and their gates are in section 7 of the specification.
+Phase 5's code is complete. Next come the local walkthrough, the docs and the gate report. The last step of Phase 5 turns this README into a welcome page with architecture diagrams. The phases and their gates are in section 7 of the specification.

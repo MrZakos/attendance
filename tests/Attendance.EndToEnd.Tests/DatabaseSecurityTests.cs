@@ -1,3 +1,4 @@
+using System.Data;
 using Microsoft.Data.SqlClient;
 
 namespace Attendance.EndToEnd.Tests;
@@ -181,6 +182,94 @@ public sealed class DatabaseSecurityTests(AppHostFixture fixture)
             cancellationToken);
 
         maxDop.ShouldHaveSingleItem()[0].ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task JobsRoleHasExactlyThePlannedRights()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+
+        var grants = await fixture.QueryAsync(
+            """
+            SELECT OBJECT_SCHEMA_NAME(p.[major_id]) + N'.' + OBJECT_NAME(p.[major_id]) + N' ' + p.[permission_name] + ISNULL(N' ' + COL_NAME(p.[major_id], NULLIF(p.[minor_id], 0)), N'')
+            FROM sys.database_permissions p
+            WHERE p.[grantee_principal_id] = DATABASE_PRINCIPAL_ID(N'attendance_jobs') AND p.[class] = 1 AND p.[state] = 'G';
+            """,
+            cancellationToken);
+
+        grants.Select(row => (string)row[0]).Order(StringComparer.Ordinal).ShouldBe(
+        [
+            "dbo.AuditEvents INSERT",
+            "dbo.Employees SELECT Id",
+            "dbo.Employees SELECT Status",
+            "dbo.Employees SELECT TenantId",
+            "dbo.IdempotencyKeys DELETE",
+            "dbo.IdempotencyKeys SELECT ExpiresAtUtc",
+            "dbo.IdempotencyKeys SELECT TenantId",
+            "dbo.Shifts SELECT",
+            "dbo.Shifts UPDATE Revision",
+            "dbo.Shifts UPDATE Status",
+            "dbo.Tenants SELECT",
+            "security.CompaniesForJobs EXECUTE",
+        ]);
+    }
+
+    [Fact]
+    public async Task OnlyTheCompanyListRunsAsAnotherPrincipal()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+
+        var modules = await fixture.QueryAsync(
+            "SELECT OBJECT_SCHEMA_NAME([object_id]) + N'.' + OBJECT_NAME([object_id]) FROM sys.sql_modules WHERE [execute_as_principal_id] IS NOT NULL;",
+            cancellationToken);
+        var owner = await fixture.QueryAsync("SELECT USER_NAME([principal_id]) FROM sys.schemas WHERE [name] = N'security';", cancellationToken);
+
+        modules.Select(row => (string)row[0]).ShouldBe(["security.CompaniesForJobs"]);
+        owner.ShouldHaveSingleItem()[0].ShouldBe("dbo");
+    }
+
+    [Fact]
+    public async Task WorkerLoginListsCompaniesOnlyThroughTheProcedureAndCannotSetAnEndTime()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var platform = await fixture.OperatorAsync(cancellationToken);
+        var (active, _) = await People.NewCompanyAsync(platform, cancellationToken);
+        var (suspended, _) = await People.NewCompanyAsync(platform, cancellationToken);
+        await fixture.ExecuteAsync("UPDATE [dbo].[Tenants] SET [Status] = 1 WHERE [Id] = @company;", cancellationToken, new SqlParameter("@company", suspended));
+        await using var connection = new SqlConnection(fixture.WorkerConnectionString());
+        await connection.OpenAsync(cancellationToken);
+
+        await using (var roles = connection.CreateCommand())
+        {
+            roles.CommandText = "SELECT IS_ROLEMEMBER(N'db_owner'), IS_ROLEMEMBER(N'attendance_app'), IS_ROLEMEMBER(N'attendance_jobs'), USER_NAME();";
+            await using var reader = await roles.ExecuteReaderAsync(cancellationToken);
+            (await reader.ReadAsync(cancellationToken)).ShouldBeTrue();
+            (reader.GetInt32(0), reader.GetInt32(1), reader.GetInt32(2), reader.GetString(3)).ShouldBe((0, 0, 1, AppHostFixture.WorkerLogin));
+        }
+
+        await using (var direct = connection.CreateCommand())
+        {
+            direct.CommandText = "SELECT COUNT(*) FROM [dbo].[Tenants];";
+            ((int)(await direct.ExecuteScalarAsync(cancellationToken))!).ShouldBe(0);
+        }
+
+        var listed = new List<Guid>();
+        await using (var procedure = connection.CreateCommand())
+        {
+            procedure.CommandText = "[security].[CompaniesForJobs]";
+            procedure.CommandType = CommandType.StoredProcedure;
+            await using var reader = await procedure.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                listed.Add(reader.GetGuid(0));
+            }
+        }
+
+        listed.ShouldContain(active);
+        listed.ShouldContain(suspended);
+        await using var endTime = connection.CreateCommand();
+        endTime.CommandText = "UPDATE [dbo].[Shifts] SET [EndAt] = [StartAt] WHERE 1 = 0;";
+        (await Should.ThrowAsync<SqlException>(() => endTime.ExecuteNonQueryAsync(cancellationToken))).Number.ShouldBe(AdminSql.ColumnPermissionDenied);
     }
 
     [Fact]

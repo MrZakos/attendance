@@ -6,6 +6,7 @@ namespace Attendance.EndToEnd.Tests;
 internal static class AdminSql
 {
     public const int PermissionDenied = 229;
+    public const int ColumnPermissionDenied = 230;
     public const int CreateTablePermissionDenied = 262;
     public const int ConstraintViolation = 547;
     public const int BlockPredicateViolation = 33504;
