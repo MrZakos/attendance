@@ -42,7 +42,8 @@ public sealed class BrowserClient : IDisposable
         object? body,
         CancellationToken cancellationToken,
         bool withAntiforgery = true,
-        string? ifMatch = null)
+        string? ifMatch = null,
+        Guid? idempotencyKey = null)
     {
         using var request = new HttpRequestMessage(method, new Uri(path, UriKind.Relative));
         if (body is not null)
@@ -58,6 +59,11 @@ public sealed class BrowserClient : IDisposable
         if (ifMatch is not null)
         {
             request.Headers.TryAddWithoutValidation("If-Match", ifMatch);
+        }
+
+        if (idempotencyKey is { } key)
+        {
+            request.Headers.Add("Idempotency-Key", key.ToString());
         }
 
         return await _client.SendAsync(request, cancellationToken);

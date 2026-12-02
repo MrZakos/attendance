@@ -91,6 +91,11 @@ An activated employee clocks:
 - `POST /api/v1/me/clock-in` and `POST /api/v1/me/clock-out`. Each call sends a new UUID in the `Idempotency-Key` header, and a retry sends the same one.
 - `GET /api/v1/me/status` and `GET /api/v1/me/timesheet?from=2026-12-01&to=2026-12-31` read the results back.
 
+A manager fixes the shifts of their teams and their own; an admin, anyone's:
+- `POST /api/v1/attendance/shifts` adds a manual shift: `employeeId`, a local `start` and `end` such as `2026-11-30T08:00`, and a `reason`. A time in the repeated autumn hour needs its offset (`2026-10-25T02:30+02:00`), and a time in the skipped spring hour is refused.
+- `PATCH /api/v1/attendance/shifts/{id}` corrects the start, the end or both, with the shift's `version` in `If-Match`, and `POST /api/v1/attendance/shifts/{id}/void` voids it. Each needs a reason and an `Idempotency-Key`.
+- `GET /api/v1/attendance/shifts/{id}/history` shows the original punches and every correction, with who made it and why. The employee can read it for their own shifts, and their timesheet lists a voided shift without counting it.
+
 Every time comes from time.now, or from time.foo when time.now fails.
 
 Prometheus and Grafana start with the app. Open Grafana from its link on the dashboard to see the "Attendance core metrics" dashboard: requests, response times, rate-limit refusals, clock actions by outcome and time-source health.
@@ -111,7 +116,7 @@ The system is **not ready for paying customers yet**. The core protections are b
 - **Observability:** health checks, OpenTelemetry to the Aspire dashboard, and a local Prometheus and Grafana dashboard.
 - **CI on every pull request:**
   - a build with analyzers and warnings as errors;
-  - about 520 tests, 146 of them end to end against real SQL Server and Redis;
+  - about 610 tests, 159 of them end to end against real SQL Server and Redis;
   - a secret scan.
 
   The live time-source contract tests are a separate workflow, scheduled nightly and runnable on demand.
@@ -153,7 +158,7 @@ dotnet test -c Release
 ```
 
 - `tests/Attendance.Domain.Tests`:
-  - shift rules and the missing clock-out limit;
+  - shift rules and the missing clock-out limit; manual shifts, corrections and voids, with their revisions and the 24-hour limit;
   - DST cases for 2026 and 2027, with manual times in the skipped and repeated hours;
   - month lengths;
   - sign-in names and company codes;
@@ -161,6 +166,7 @@ dotnet test -c Release
 - `tests/Attendance.Application.Tests`:
   - `TrustedClock`: validation, failover, provider health, server-clock skew, metrics;
   - the platform, company-settings, employee, team and clocking handlers, with fakes: stored and released answers, refusals before the key is claimed, flagging and timesheet totals, and the Manager role following the team links.
+  - the correction handlers, with fakes: who may change which shift, reasons, the clock-change hours of 2026 and 2027, times later than now, overlaps, versions and replays, and the shift history;
 - `tests/Attendance.Infrastructure.Tests`:
   - the time.now and time.foo adapters against recorded bodies, timeouts, cancellation and the no-retry registration;
   - the SQL Server id order and the company carried by a pooled context;
@@ -181,6 +187,7 @@ dotnet test -c Release
   - teams and managers: a new manager having to enrol a second factor, a manager of two teams keeping the role, and a stray role removed at the next change;
   - another company's ids answering 404 for every id in the contract;
   - the OpenAPI document against `docs/openapi/v1.json`;
+  - corrections: the 2026 clock-change hours and the refusals of both years, a double submit, versions, overlaps, a manager's reach, and the employee's history and timesheet after a correction and a void;
   - clocking against fake time providers: client times ignored, retries and parallel keys, a slow or wrong provider, both providers down, the 2026 and 2027 clock changes, status and timesheets, the missing clock-out limit, the per-user limit, and clocking with Redis stopped.
 
 ## Documentation
@@ -218,7 +225,9 @@ Phase 5, management, is in progress. Merged so far:
 - 5c-2: employee list, edit, deactivation and reactivation;
 - 5c-3: password and authenticator resets;
 - 5c-4: the CSV import;
+- personnel numbers limited to A-Z, a-z, 0-9 and `- _ . /`;
+- 5d-1: manual shifts, corrections and the shift history;
 - the demo accounts;
 - a fix for a killed pooled connection.
 
-Next come 5d (corrections and manager views) and 5e (jobs and the audit query). The last step of Phase 5 turns this README into a welcome page with architecture diagrams. The phases and their gates are in section 7 of the specification.
+Next come 5d-2 (presence and team shifts for managers) and 5e (jobs and the audit query). The last step of Phase 5 turns this README into a welcome page with architecture diagrams. The phases and their gates are in section 7 of the specification.

@@ -46,12 +46,16 @@ public sealed class CrossCompanyTests(AppHostFixture fixture)
         var myEmployee = await fixture.EmployeeIdAsync((await People.HiredEmployeeAsync(mine, "una", cancellationToken)).SignInName, cancellationToken);
         var theirEmployee = await fixture.EmployeeIdAsync((await People.HiredEmployeeAsync(theirs, "tim", cancellationToken)).SignInName, cancellationToken);
         var myPerson = await fixture.EmployeeIdAsync((await People.HiredEmployeeAsync(mine, "uli", cancellationToken)).SignInName, cancellationToken);
-        return new Setting(mine, theirs, myTeam, theirTeam, theirVersion, myEmployee, theirEmployee, myPerson);
+        var shifts = new Shifts(
+            await ShiftIdAsync(mine, myEmployee, "2026-11-02", cancellationToken),
+            await ShiftIdAsync(mine, myEmployee, "2026-11-03", cancellationToken),
+            await ShiftIdAsync(theirs, theirEmployee, "2026-11-02", cancellationToken));
+        return new Setting(mine, theirs, myTeam, theirTeam, theirVersion, myEmployee, theirEmployee, myPerson, shifts);
     }
 
     private static Attempt[] Attempts(Setting setting, CancellationToken cancellationToken)
     {
-        var (mine, _, myTeam, theirTeam, theirVersion, myEmployee, theirEmployee, myPerson) = setting;
+        var (mine, _, myTeam, theirTeam, theirVersion, myEmployee, theirEmployee, myPerson, _) = setting;
         return
         [
             new(
@@ -107,8 +111,36 @@ public sealed class CrossCompanyTests(AppHostFixture fixture)
                 "POST /api/v1/employees body:teamId",
                 () => mine.Admin.PostAsync("/api/v1/employees", new { personnelNumber = "P-9001", displayName = "Ida", localName = "ida", teamId = myTeam }, cancellationToken),
                 () => mine.Admin.PostAsync("/api/v1/employees", new { personnelNumber = "P-9002", displayName = "Ivo", localName = "ivo", teamId = theirTeam }, cancellationToken)),
+            .. ShiftAttempts(setting, cancellationToken),
         ];
     }
+
+    private static Attempt[] ShiftAttempts(Setting setting, CancellationToken cancellationToken)
+    {
+        var (mine, _, _, _, _, myEmployee, theirEmployee, _, (myShift, myVoidableShift, theirShift)) = setting;
+        return
+        [
+            new(
+                "POST /api/v1/attendance/shifts body:employeeId",
+                () => ManualShifts.AddAsync(mine.Admin, myEmployee, "2026-11-04T08:00", "2026-11-04T12:00", cancellationToken),
+                () => ManualShifts.AddAsync(mine.Admin, theirEmployee, "2026-11-04T08:00", "2026-11-04T12:00", cancellationToken)),
+            new(
+                "PATCH /api/v1/attendance/shifts/{id} path:id",
+                () => ManualShifts.CorrectAsync(mine.Admin, myShift, "0", new { end = "2026-11-02T13:00", reason = ManualShifts.Reason }, cancellationToken),
+                () => ManualShifts.CorrectAsync(mine.Admin, theirShift, "0", new { end = "2026-11-02T13:00", reason = ManualShifts.Reason }, cancellationToken)),
+            new(
+                "POST /api/v1/attendance/shifts/{id}/void path:id",
+                () => ManualShifts.VoidAsync(mine.Admin, myVoidableShift, ManualShifts.Reason, cancellationToken),
+                () => ManualShifts.VoidAsync(mine.Admin, theirShift, ManualShifts.Reason, cancellationToken)),
+            new(
+                "GET /api/v1/attendance/shifts/{id}/history path:id",
+                () => mine.Admin.GetAsync($"{ManualShifts.Path}/{myShift}/history", cancellationToken),
+                () => mine.Admin.GetAsync($"{ManualShifts.Path}/{theirShift}/history", cancellationToken)),
+        ];
+    }
+
+    private static async Task<Guid> ShiftIdAsync(People.Company company, Guid employee, string day, CancellationToken cancellationToken) =>
+        (await ManualShifts.AddedAsync(company.Admin, employee, $"{day}T08:00", $"{day}T12:00", cancellationToken)).GetProperty("shiftId").GetGuid();
 
     private static IEnumerable<string> IdsIn(JsonNode document)
     {
@@ -154,5 +186,8 @@ public sealed class CrossCompanyTests(AppHostFixture fixture)
         string TheirVersion,
         Guid MyEmployee,
         Guid TheirEmployee,
-        Guid MyPerson);
+        Guid MyPerson,
+        Shifts Shifts);
+
+    private sealed record Shifts(Guid Mine, Guid MyVoidable, Guid Theirs);
 }

@@ -236,6 +236,25 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
 - `ApiRateLimits` holds every limiter setting and writes every 429 (`rate-limited`, with `Retry-After`), the sign-in limit's included. Clock actions (`ClockAction` metadata) are limited per user and per company: `Clocking:ActionsPerUserPerMinute` (30) and `Clocking:ActionsPerCompanyPerMinute` (1,200). The limiter counts per API replica, so N replicas allow N times these numbers.
 - End-to-end tests that clock join `[Collection(SerialClocking.Name)]`. The fixture points both providers at `FakeTimeSources`, which answers the real Zurich time unless a test scripts an instant, a delay or a status, and that collection runs alone. To clock at a fixed instant, script both providers alike (`Answer`): two agreeing providers outvote the server clock.
 
+## Corrections
+
+- `/api/v1/attendance/shifts` (FR-13, FR-14): `POST` adds a manual shift, `PATCH /{id}` corrects its start, its end or both, `POST /{id}/void` voids it, and `GET /{id}/history` lists the original punches and every correction with who made it and why.
+  - Writes need the `Manager` policy (a manager or a company admin, second step done), an `Idempotency-Key` and a reason (`PlainText`, at most 500 characters, one line). `PATCH` also needs `If-Match`; a void does not.
+  - Reach (`ShiftScope`): an admin reaches the whole company, a manager the employees of the teams they manage and their own shifts (owner decision 2026-12-01). Anything else answers 404 `not-found`, like another company's id. The history also opens for the employee whose shift it is.
+- Manual times are local wall times, `yyyy-MM-ddTHH:mm[:ss]` with an optional offset (`ManualTimes`). `CorrectionSteps.TryResolve` maps them in the company zone through `ManualTimeResolver`: 400 `time-skipped` in the skipped spring hour, `offset-required` with both offsets listed in the repeated autumn hour, `offset-invalid` for an offset that does not apply. A time later than the server clock plus the 2-minute clock tolerance is `time-in-future`: a sanity bound, not an attendance time.
+- Shift rules (`Shift.AddManual`, `Correct`, `Void`):
+  - the end must follow the start (`end-not-after-start`), and an added or corrected shift must be shorter than 24 hours (`shift-too-long`), a typo guard that still lets a real 15-hour shift past the 14-hour limit be entered;
+  - a corrected end closes an open or flagged shift; a corrected start alone keeps an open shift open and moves its work date;
+  - voiding keeps the times and frees the one-open-shift index; a voided shift cannot change again (409 `shift-voided`).
+- Every change raises `Shift.Revision`, clock-outs and flags included, and the version in answers, ETags and `If-Match` is that number. It is set before the commit, so a stored and replayed answer carries the right version; the row version still guards against writers that do not take the employee lock.
+- Each write runs in one transaction under the application lock `employee-shifts:{company}:{employee}` (`EfShiftEdits`): load, version check, overlap check, then the change, an insert-only `ShiftCorrections` row with the before and after snapshots, the audit event and the staged idempotency answer.
+  - Overlap (409 `shift-overlaps`): any other shift of the person that is not voided; open and flagged shifts reach to infinity, and touching ends do not overlap.
+  - Phase 6 takes the month lock before the employee lock.
+  - Clock-in and clock-out do not take the employee lock. A clock-in racing a manual shift that ends within the clock tolerance is therefore not serialised; the future check keeps manual shifts in the past.
+- The idempotency hash covers the action, the target and every input (`CorrectionSteps.Request`). Validation and reach are checked before the key is claimed; a refusal or a conflict after the claim releases it.
+- The employee's timesheet lists voided shifts without counting them, so their history stays reachable. Shift answers carry `manual`, `corrected` and `version`.
+- 5e: the worker's grant on `Shifts` covers `[Status]` and `[Revision]`, since a flag raises the revision.
+
 ## Time sources
 
 - The API registers the sources with `AddTimeSources`; the defaults are the real providers.

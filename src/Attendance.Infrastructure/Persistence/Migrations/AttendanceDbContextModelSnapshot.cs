@@ -17,7 +17,7 @@ partial class AttendanceDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261202070757_PersonnelNumberCharacters";
+    public override string LastMigrationId => "20261202073224_ShiftCorrections";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -210,6 +210,15 @@ partial class AttendanceDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("EmployeeId")
                     .HasColumnType("uniqueidentifier");
 
+                b.Property<bool>("IsCorrected")
+                    .HasColumnType("bit");
+
+                b.Property<bool>("IsManual")
+                    .HasColumnType("bit");
+
+                b.Property<int>("Revision")
+                    .HasColumnType("int");
+
                 b.Property<byte[]>("RowVersion")
                     .IsConcurrencyToken()
                     .ValueGeneratedOnAddOrUpdate()
@@ -284,6 +293,58 @@ partial class AttendanceDbContextModelSnapshot : ModelSnapshot
                         t.HasCheckConstraint("CK_Shifts_Status", "[Status] BETWEEN 0 AND 3");
 
                         t.HasCheckConstraint("CK_Shifts_TenantId", "[TenantId] <> '00000000-0000-0000-0000-000000000000'");
+                    });
+            });
+
+        modelBuilder.Entity("Attendance.Domain.Shifts.ShiftCorrection", b =>
+            {
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<Guid>("Id")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<Guid>("ActorUserId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.Property<string>("After")
+                    .IsRequired()
+                    .HasColumnType("nvarchar(max)");
+
+                b.Property<string>("Before")
+                    .HasColumnType("nvarchar(max)");
+
+                b.Property<DateTimeOffset>("CreatedAtUtc")
+                    .HasPrecision(7)
+                    .HasColumnType("datetimeoffset(7)");
+
+                b.Property<byte>("Kind")
+                    .HasColumnType("tinyint");
+
+                b.Property<string>("Reason")
+                    .IsRequired()
+                    .HasMaxLength(500)
+                    .HasColumnType("nvarchar(500)");
+
+                b.Property<Guid>("ShiftId")
+                    .HasColumnType("uniqueidentifier");
+
+                b.HasKey("TenantId", "Id");
+
+                b.HasIndex("TenantId", "ShiftId", "CreatedAtUtc")
+                    .HasDatabaseName("IX_ShiftCorrections_ShiftCreatedAt");
+
+                b.ToTable("ShiftCorrections", t =>
+                    {
+                        t.HasCheckConstraint("CK_ShiftCorrections_After", "ISJSON([After]) = 1");
+
+                        t.HasCheckConstraint("CK_ShiftCorrections_Before", "[Before] IS NULL OR ISJSON([Before]) = 1");
+
+                        t.HasCheckConstraint("CK_ShiftCorrections_Kind", "[Kind] BETWEEN 0 AND 2");
+
+                        t.HasCheckConstraint("CK_ShiftCorrections_Reason", "LEN([Reason]) > 0");
+
+                        t.HasCheckConstraint("CK_ShiftCorrections_TenantId", "[TenantId] <> '00000000-0000-0000-0000-000000000000'");
                     });
             });
 
@@ -499,6 +560,15 @@ partial class AttendanceDbContextModelSnapshot : ModelSnapshot
                 b.HasOne("Attendance.Domain.Employees.Employee", null)
                     .WithMany()
                     .HasForeignKey("TenantId", "EmployeeId")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Attendance.Domain.Shifts.ShiftCorrection", b =>
+            {
+                b.HasOne("Attendance.Domain.Shifts.Shift", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId", "ShiftId")
                     .OnDelete(DeleteBehavior.NoAction)
                     .IsRequired();
             });

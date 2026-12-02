@@ -8,6 +8,7 @@ using Attendance.Api.Employees;
 using Attendance.Api.Json;
 using Attendance.Api.RateLimiting;
 using Attendance.Api.Platform;
+using Attendance.Api.Shifts;
 using Attendance.Api.Teams;
 using Attendance.Application;
 using Attendance.Application.Clocking;
@@ -81,6 +82,7 @@ api.MapCompanyEndpoints();
 api.MapEmployeeEndpoints();
 api.MapTeamEndpoints();
 api.MapClockingEndpoints();
+api.MapShiftEndpoints();
 app.MapDefaultEndpoints();
 
 await app.RunAsync();

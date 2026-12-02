@@ -34,6 +34,9 @@ internal sealed class ShiftConfiguration : IEntityTypeConfiguration<Shift>
         builder.Property(shift => shift.WorkDate);
         builder.Property(shift => shift.Status);
         builder.Property(shift => shift.Duration).HasColumnName("DurationTicks");
+        builder.Property(shift => shift.IsManual);
+        builder.Property(shift => shift.IsCorrected);
+        builder.Property(shift => shift.Revision);
         builder.ComplexProperty(shift => shift.Start, start => ClockTimeColumns.Map(start, "Start"));
         builder.ComplexProperty(shift => shift.End, end => ClockTimeColumns.Map(end, "End"));
         builder.Property<byte[]>("RowVersion").IsRowVersion();

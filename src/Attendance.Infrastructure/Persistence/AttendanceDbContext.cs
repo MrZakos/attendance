@@ -29,6 +29,8 @@ public sealed class AttendanceDbContext(DbContextOptions<AttendanceDbContext> op
 
     public DbSet<ClockEvent> ClockEvents => Set<ClockEvent>();
 
+    public DbSet<ShiftCorrection> ShiftCorrections => Set<ShiftCorrection>();
+
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
 
     internal DbSet<IdempotencyRecord> IdempotencyRecords => Set<IdempotencyRecord>();
@@ -42,6 +44,7 @@ public sealed class AttendanceDbContext(DbContextOptions<AttendanceDbContext> op
         configurationBuilder.Properties<EmployeeStatus>().HaveConversion<byte>();
         configurationBuilder.Properties<TenantStatus>().HaveConversion<byte>();
         configurationBuilder.Properties<ClockEventKind>().HaveConversion<byte>();
+        configurationBuilder.Properties<ShiftCorrectionKind>().HaveConversion<byte>();
         configurationBuilder.Properties<ClockTimeSource>().HaveConversion<byte>();
         configurationBuilder.Properties<IdempotencyStatus>().HaveConversion<byte>();
     }
@@ -58,6 +61,7 @@ public sealed class AttendanceDbContext(DbContextOptions<AttendanceDbContext> op
         modelBuilder.Entity<TeamManager>().HasQueryFilter(TenantFilter, link => link.TenantId == TenantId);
         modelBuilder.Entity<Shift>().HasQueryFilter(TenantFilter, shift => shift.TenantId == TenantId);
         modelBuilder.Entity<ClockEvent>().HasQueryFilter(TenantFilter, clockEvent => clockEvent.TenantId == TenantId);
+        modelBuilder.Entity<ShiftCorrection>().HasQueryFilter(TenantFilter, correction => correction.TenantId == TenantId);
         modelBuilder.Entity<AuditEvent>().HasQueryFilter(TenantFilter, auditEvent => auditEvent.TenantId == TenantId);
         modelBuilder.Entity<IdempotencyRecord>().HasQueryFilter(TenantFilter, record => record.TenantId == TenantId);
     }
