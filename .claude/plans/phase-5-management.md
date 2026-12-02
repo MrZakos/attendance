@@ -40,7 +40,7 @@ Also in this phase: the hourly idempotency cleanup, both jobs under Redis locks 
 | 5d | Manual shifts, corrections and manager views (FR-13, 14, 15) | Needs 5c |
 | 5e | Worker jobs, worker login, Redis locks, audit query (FR-12, cleanup, FR-18) | Changes the worker and the test fixture together |
 
-The Phase 5 gate is met after 5e.
+The Phase 5 gate is met after 5e. Met in CI on 2026-12-02: 699 tests, 179 of them end to end. The local walkthrough follows when the machine has memory free (owner, 2026-12-02: the docs come first).
 
 ## 5a: YARP gateway
 
@@ -252,7 +252,7 @@ The Phase 5 gate is met after 5e.
 
 - **Scale:** five PRs is the largest phase so far. The gateway and metrics PRs are independent of the management work, so they can go first without blocking it.
 - **Shared office address:** the gateway limit per client address must fit a whole office behind one address; the Phase 8 load test tunes it.
-- **Gap until 5e:** from 5c until the 5e sweep, a clock-in racing a deactivation can leave an open shift that nobody has flagged. It shows in the manager views.
+- **Gap until 5e (closed by 5e-2):** from 5c until the 5e sweep, a clock-in racing a deactivation can leave an open shift that nobody has flagged. It shows in the manager views.
 - **Spec lines that change:** "the API is the only writer of attendance data" (the worker now flags shifts and deletes expired keys), the list of database users, and the observability line (local Prometheus and Grafana).
 - **A lone company admin** who loses both their authenticator and their recovery codes still needs operator help; break-glass access stays in Phase 9.
 
