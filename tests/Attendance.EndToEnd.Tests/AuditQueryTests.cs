@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Net;
 using System.Text.Json;
+using Attendance.Domain.Audit;
+using Attendance.Domain.Identity;
 
 namespace Attendance.EndToEnd.Tests;
 
@@ -29,6 +31,34 @@ public sealed class AuditQueryTests(AppHostFixture fixture)
         everything.ShouldContain(item => ActionOf(item) == "auth.activated");
         everything.ShouldContain(item => ActionOf(item) == "auth.signed-in-to-enrol");
         everything.Where(item => string.Equals(ActionOf(item), "team.created", StringComparison.Ordinal)).Select(IdOf).ShouldBe(teamsCreated.Select(IdOf));
+    }
+
+    [Fact]
+    public async Task PagesFollowTimeThenIdEvenWhenIdsRunAgainstTime()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var company = await People.CompanyWithAdminAsync(fixture, cancellationToken);
+        var now = DateTimeOffset.UtcNow;
+        var earlier = new DateTimeOffset(now.Ticks - (now.Ticks % TimeSpan.TicksPerSecond), TimeSpan.Zero).AddMinutes(-31);
+        var later = earlier.AddMinutes(1);
+        var seed = Guid.NewGuid();
+        await using (var writer = fixture.For(company.Id))
+        {
+            writer.AddRange(
+                Probe(company, later, Ranked(seed, 1), "a"),
+                Probe(company, later, Ranked(seed, 3), "b"),
+                Probe(company, later, Ranked(seed, 2), "c"),
+                Probe(company, earlier, Ranked(seed, 9), "d"),
+                Probe(company, earlier, Ranked(seed, 5), "e"));
+            await writer.SaveChangesAsync(cancellationToken);
+        }
+
+        foreach (var limit in new[] { 1, 2, 5 })
+        {
+            var pages = await Pages.AllAsync(company.Admin, $"{Path}?{Days()}&action=probe.order&limit={limit}", cancellationToken);
+
+            pages.Select(EntityOf).ShouldBe(["Probe/b", "Probe/c", "Probe/a", "Probe/d", "Probe/e"], $"limit {limit}");
+        }
     }
 
     [Fact]
@@ -72,12 +102,24 @@ public sealed class AuditQueryTests(AppHostFixture fixture)
 
         (await ManualShifts.StatusOf(company.Admin.GetAsync($"{Path}?from=2026-11-01&to=2026-12-02", cancellationToken))).ShouldBe(HttpStatusCode.BadRequest);
         (await ManualShifts.StatusOf(company.Admin.GetAsync(Path, cancellationToken))).ShouldBe(HttpStatusCode.BadRequest);
+        (await ManualShifts.StatusOf(company.Admin.GetAsync($"{Path}?from=0001-01-01&to=0001-01-02", cancellationToken))).ShouldBe(HttpStatusCode.BadRequest);
+        (await ManualShifts.StatusOf(company.Admin.GetAsync($"{Path}?from=9999-12-30&to=9999-12-31", cancellationToken))).ShouldBe(HttpStatusCode.BadRequest);
     }
 
     private static string Days()
     {
         var today = DateOnly.FromDateTime(FakeTimeSources.ZurichNow().DateTime);
         return string.Create(CultureInfo.InvariantCulture, $"from={today.AddDays(-1):yyyy-MM-dd}&to={today.AddDays(1):yyyy-MM-dd}");
+    }
+
+    private static AuditEvent Probe(People.Company company, DateTimeOffset at, Guid id, string name) =>
+        new(new AuditEventId(id), company.Id, at, "system:probe", "probe.order", $"Probe/{name}", "{}", null);
+
+    private static Guid Ranked(Guid seed, byte rank)
+    {
+        var bytes = seed.ToByteArray();
+        bytes[10] = rank;
+        return new Guid(bytes);
     }
 
     private static string Team(Guid id) => string.Create(CultureInfo.InvariantCulture, $"Team/{id:N}");

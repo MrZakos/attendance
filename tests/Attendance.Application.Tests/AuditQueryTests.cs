@@ -35,6 +35,37 @@ public sealed class AuditQueryTests
     }
 
     [Fact]
+    public async Task AFullLastPageHasNoCursor()
+    {
+        _reads.Rows.AddRange([Row("2026-11-03T10:00:00Z"), Row("2026-11-03T09:00:00Z")]);
+
+        var page = (await ListAsync(limit: 2)).ShouldBeOfType<AuditEventsListed>().Page;
+
+        page.Items.Count.ShouldBe(2);
+        page.Next.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task APageHoldsAHundredEventsByDefault()
+    {
+        (await ListAsync()).ShouldBeOfType<AuditEventsListed>();
+
+        _reads.Filter!.Take.ShouldBe(ListAuditEventsHandler.DefaultLimit + 1);
+        ListAuditEventsHandler.DefaultLimit.ShouldBe(100);
+    }
+
+    [Fact]
+    public async Task TheDaysFollowTheCompanysOwnZone()
+    {
+        _settings.Settings = _settings.Settings with { TimeZoneId = "America/New_York" };
+
+        (await ListAsync(from: "2026-11-01", to: "2026-11-01")).ShouldBeOfType<AuditEventsListed>();
+
+        _reads.Filter!.From.ShouldBe(DateTimeOffset.Parse("2026-11-01T04:00:00Z", CultureInfo.InvariantCulture));
+        _reads.Filter.Until.ShouldBe(DateTimeOffset.Parse("2026-11-02T05:00:00Z", CultureInfo.InvariantCulture));
+    }
+
+    [Fact]
     public async Task TheDatesCoverWholeDaysInTheCompanysZone()
     {
         (await ListAsync(from: "2026-10-25", to: "2026-10-25")).ShouldBeOfType<AuditEventsListed>();
@@ -58,6 +89,8 @@ public sealed class AuditQueryTests
     [Theory]
     [InlineData(100, "2026-11-01", "2026-12-01")]
     [InlineData(1, "2026-11-30", "2026-11-30")]
+    [InlineData(10, "2000-01-01", "2000-01-31")]
+    [InlineData(10, "2999-12-01", "2999-12-31")]
     public async Task TheLongestRangeAndTheLargestPageAreAccepted(int limit, string from, string to) =>
         (await ListAsync(limit: limit, from: from, to: to)).ShouldBeOfType<AuditEventsListed>();
 
@@ -66,6 +99,10 @@ public sealed class AuditQueryTests
     [InlineData(101, "2026-11-01", "2026-11-30", null, null, null, "limit")]
     [InlineData(10, "2026-11-30", "2026-11-01", null, null, null, "to")]
     [InlineData(10, "2026-11-01", "2026-12-02", null, null, null, "to")]
+    [InlineData(10, "1999-12-31", "2000-01-02", null, null, null, "from")]
+    [InlineData(10, "0001-01-01", "0001-01-02", null, null, null, "from")]
+    [InlineData(10, "2999-12-31", "3000-01-01", null, null, null, "to")]
+    [InlineData(10, "9999-12-30", "9999-12-31", null, null, null, "to")]
     [InlineData(10, "2026-11-01", "2026-11-30", "", null, null, "actor")]
     [InlineData(10, "2026-11-01", "2026-11-30", null, "", null, "action")]
     [InlineData(10, "2026-11-01", "2026-11-30", null, null, "x_y", "after")]

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Attendance.Api.Auth;
 using Attendance.Application.Audit.ListAuditEvents;
@@ -33,9 +34,14 @@ public static class AuditEndpoints
         await handler.HandleAsync(new ListAuditEventsQuery(tenants.RequiredCompany(), from, to, actor, action, after, limit), cancellationToken) switch
         {
             AuditEventsListed listed => TypedResults.Ok(Page(listed.Page)),
-            AuditListRejected { Field: "to" } => Problems.InvalidField("to", $"The range must run forwards and cover at most {ListAuditEventsHandler.LongestRangeDays} days."),
+            AuditListRejected { Field: "from" or "to" } rejected => Problems.InvalidField(rejected.Field, RangeRule),
             AuditListRejected rejected => Problems.InvalidField(rejected.Field, "This value is missing or not allowed."),
         };
+
+    private static string RangeRule =>
+        string.Create(
+            CultureInfo.InvariantCulture,
+            $"The range must run forwards, cover at most {ListAuditEventsHandler.LongestRangeDays} days and lie between {ListAuditEventsHandler.EarliestDay:yyyy-MM-dd} and {ListAuditEventsHandler.LatestDay:yyyy-MM-dd}.");
 
     private static AuditPageResponse Page(AuditPage page) =>
         new([.. page.Items.Select(entry => new AuditEventResponse(entry.Id.Value, entry.At, entry.Actor, entry.Action, entry.Entity, Parse(entry.Data), entry.CorrelationId))], page.Next);

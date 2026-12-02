@@ -176,7 +176,7 @@ The Phase 5 gate is met after 5e.
   - The job runner is tested in-process with the worker login, the fixture's Redis and a fake clock: the sweep flags once however often it runs; Redis stopped means the next run is skipped (spec test case 6).
   - Clocking-style serial collection.
 - **Split:** 5e ships as 5e-1, the audit query, and 5e-2, the worker login, locks and jobs.
-- **As built (5e-1):** `GET /api/v1/audit-events` reads the company's `AuditEvents`, newest first, with `from` and `to` as whole days in the company's zone (at most 31) and exact `actor` and `action` filters. Platform events keep no read endpoint.
+- **As built (5e-1):** `GET /api/v1/audit-events` reads the company's `AuditEvents`, newest first, with `from` and `to` as whole days in the company's zone (at most 31, between 2000 and 2999) and whole-value `actor` and `action` filters, which ignore case under the database's default collation. Platform events keep no read endpoint.
 
 ## Endpoints added
 

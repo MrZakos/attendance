@@ -91,7 +91,7 @@ Each decision was put to the owner as a prompt with a recommended default. When 
 | Shift lists | Keyset paging on (start, id) with an opaque cursor; at most 31 days and 100 rows a page | Offset paging | Stable while shifts are added; manual shifts often share a start |
 | Presence | Open shifts only, oldest first | Including flagged shifts | A flagged shift means the person forgot to clock out, not that they are in |
 | Team filter | The employee's current team | The team at the time of the shift | Teams keep no history yet |
-| Audit query | Company admins only; whole days in the company's zone (at most 31), newest first, keyset on (time, id); exact actor and action filters | Oldest first, like the shift list; prefix or free-text search | Admins look for what happened last; exact filters run on top of the (company, time) index |
+| Audit query | Company admins only; whole days in the company's zone (at most 31), newest first, keyset on (time, id); whole-value actor and action filters | Oldest first, like the shift list; prefix or free-text search | Admins look for what happened last; whole-value filters run on top of the (company, time) index |
 | Code style | No comments; analyzers (Meziantou and .NET) as errors; warnings as errors | Comments and warnings | Names carry the intent, and quality gates are enforced by the build |
 
 ## 4. Edge cases and how they are handled
@@ -101,6 +101,7 @@ Each decision was put to the owner as a prompt with a recommended default. When 
 | Clock-in in the skipped spring hour or the repeated autumn hour | Times come from the provider with their offset; work dates use NodaTime; a manual time in the repeated hour must state CET or CEST, one in the skipped hour is rejected | Domain DST tests for 2026 and 2027; end-to-end DST round trips |
 | A provider that is slow, wrong, cached or disagrees with the server clock | Zone, IANA offset, local-against-UTC, no-cache and 2-minute checks; 1.5 s timeout with no retry (the next provider is the retry); provider health rests a failing provider | `TrustedClock` tests; end-to-end slow or wrong provider |
 | Both providers down | 503 with `Retry-After`, nothing recorded, the attempt audited; the same key works again | End-to-end |
+| Audit days near the calendar's ends | 400 for days before 2000-01-01 or after 2999-12-31, which cannot all become instants in every zone | Unit and end-to-end |
 | Double submit or parallel clock-ins | Idempotency key with replay; a unique index allows one open shift per employee | End-to-end retries and parallel keys |
 | Forgotten clock-out | Flagged at the next clock-in or when a clock-out comes past the limit; never closed with an invented time; the sweep job comes in Phase 5e | End-to-end missing clock-out limit |
 | Another company's ids in a path, query or body | 404, indistinguishable from a missing id | `CrossCompanyTests` over every id in the contract |

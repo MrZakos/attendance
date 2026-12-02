@@ -13,6 +13,8 @@ public sealed class ListAuditEventsHandler(IAuditReads reads, IClockSettings set
     public const int MostPerPage = 100;
     public const int LongestRangeDays = 31;
     public const int LongestFilter = 100;
+    public static readonly DateOnly EarliestDay = new(2000, 1, 1);
+    public static readonly DateOnly LatestDay = new(2999, 12, 31);
 
     public async Task<AuditListResult> HandleAsync(ListAuditEventsQuery query, CancellationToken cancellationToken)
     {
@@ -24,7 +26,12 @@ public sealed class ListAuditEventsHandler(IAuditReads reads, IClockSettings set
             return new AuditListRejected("limit");
         }
 
-        if (query.To.DayNumber - query.From.DayNumber + 1 is < 1 or > LongestRangeDays)
+        if (query.From < EarliestDay)
+        {
+            return new AuditListRejected("from");
+        }
+
+        if (query.To > LatestDay || query.To.DayNumber - query.From.DayNumber + 1 is < 1 or > LongestRangeDays)
         {
             return new AuditListRejected("to");
         }

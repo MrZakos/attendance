@@ -1,8 +1,8 @@
+using Attendance.Application.Audit.ListAuditEvents;
 using Attendance.Application.Clocking;
 using Attendance.Application.Clocking.ClockIn;
 using Attendance.Application.Clocking.ClockOut;
 using Attendance.Application.Clocking.GetStatus;
-using Attendance.Application.Audit.ListAuditEvents;
 using Attendance.Application.Clocking.GetTimesheet;
 using Attendance.Application.Corrections;
 using Attendance.Application.Corrections.AddShift;
