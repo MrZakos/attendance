@@ -97,6 +97,7 @@ describe("the app's pages", () => {
       "The service is unavailable right now. Please try again in a moment.",
     );
     expect(screen.getByRole("heading", { name: "Welcome, Demo employee" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Close" })).toBeInTheDocument();
   });
 
   it("mark the current page in the navigation", async () => {

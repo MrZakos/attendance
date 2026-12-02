@@ -2,6 +2,7 @@
   "appName": "Attendance",
   "loading": "Wird geladen …",
   "retry": "Nochmals versuchen",
+  "close": "Schliessen",
   "nav": {
     "label": "Hauptnavigation",
     "home": "Übersicht",

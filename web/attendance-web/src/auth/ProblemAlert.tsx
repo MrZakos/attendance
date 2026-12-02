@@ -25,7 +25,7 @@ export function ProblemAlert({
       : undefined;
 
   return (
-    <Alert ref={ref} severity="error" onClose={onClose}>
+    <Alert ref={ref} severity="error" onClose={onClose} closeText={t("close", { ns: "common" })}>
       {wait === undefined ? message : `${message} ${wait}`}
     </Alert>
   );

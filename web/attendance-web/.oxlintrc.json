@@ -53,7 +53,7 @@
         ],
         "patterns": [
           {
-            "group": ["zod/*"],
+            "group": ["zod/**"],
             "message": "Import z from src/app/validation, which turns off Zod's eval probe for the CSP."
           }
         ]

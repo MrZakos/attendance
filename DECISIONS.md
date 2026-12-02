@@ -220,6 +220,7 @@ Each decision was put to the owner as a prompt with a recommended default. When 
 | Breaks of 30 min or more are not recorded (D7) | The customer documents them another way (open with the owner) |
 | The web app has password sign-in, the overview and About; two-step sign-in, enrolment and the role screens are still API only | Phases 7b to 7d |
 | The app's scripts are about 260 kB compressed on the first visit | Cached as immutable afterwards; the role screens can load on demand if it grows |
+| Reading `/assets/` is limited per address only by the requests in flight, so one address can download the scripts in a loop | Phase 8 load test: a CDN or a separate, generous per-address allowance |
 | time.now's general terms speak of personal, non-commercial use, while its developer page offers the API for commercial projects, asking for a link back (on the About page) | Open with the owner before go-live |
 | Records are never purged: clock events, corrections and audit entries stay past the retention period, and `RetentionYears` has no effect | Owner decision 2026-12-02; the records stay at least the five years Swiss law asks for |
 | A departing company's data is removed only by hand in the database | Owner decision 2026-12-02 |
