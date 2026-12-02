@@ -13,7 +13,7 @@ public partial class _20261202070757_PersonnelNumberCharacters : Migration
         migrationBuilder.AddCheckConstraint(
             name: "CK_Employees_PersonnelNumber",
             table: "Employees",
-            sql: "[PersonnelNumber] COLLATE Latin1_General_BIN2 NOT LIKE '%[^A-Za-z0-9._/-]%' AND [PersonnelNumber] COLLATE Latin1_General_BIN2 LIKE '%[A-Za-z0-9]%'");
+            sql: "[PersonnelNumber] COLLATE Latin1_General_BIN2 NOT LIKE '%[^._/A-Za-z0-9-]%' AND [PersonnelNumber] COLLATE Latin1_General_BIN2 LIKE '%[A-Za-z0-9]%'");
     }
 
     /// <inheritdoc />

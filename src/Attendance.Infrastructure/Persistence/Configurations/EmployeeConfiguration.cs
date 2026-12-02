@@ -15,7 +15,7 @@ internal sealed class EmployeeConfiguration : IEntityTypeConfiguration<Employee>
             table.RequireTenant();
             table.HasCheckConstraint(
                 "CK_Employees_PersonnelNumber",
-                "[PersonnelNumber] COLLATE Latin1_General_BIN2 NOT LIKE '%[^A-Za-z0-9._/-]%' AND [PersonnelNumber] COLLATE Latin1_General_BIN2 LIKE '%[A-Za-z0-9]%'");
+                "[PersonnelNumber] COLLATE Latin1_General_BIN2 NOT LIKE '%[^._/A-Za-z0-9-]%' AND [PersonnelNumber] COLLATE Latin1_General_BIN2 LIKE '%[A-Za-z0-9]%'");
         });
 
         builder.HasKey(employee => new { employee.TenantId, employee.Id });

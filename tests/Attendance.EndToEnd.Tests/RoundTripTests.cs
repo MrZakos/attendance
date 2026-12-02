@@ -29,6 +29,18 @@ public sealed class RoundTripTests(AppHostFixture fixture)
     }
 
     [Fact]
+    public async Task TheDatabaseAcceptsEveryAllowedPersonnelNumberCharacter()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var company = await CreateAsync(fixture, cancellationToken);
+        var employee = new Employee(new EmployeeId(Guid.NewGuid()), company, await AccountAsync(fixture, company, cancellationToken), "Az09-_./");
+        await using var writer = fixture.For(company);
+        writer.Add(employee);
+
+        await writer.SaveChangesAsync(cancellationToken);
+    }
+
+    [Fact]
     public async Task EveryEntityReadsBackAsItWasSaved()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
