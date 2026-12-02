@@ -177,12 +177,12 @@ The Phase 5 gate is met after 5e.
   - Clocking-style serial collection.
 - **Split:** 5e ships as 5e-1, the audit query, and 5e-2, the worker login, locks and jobs.
 - **As built (5e-1):** `GET /api/v1/audit-events` reads the company's `AuditEvents`, newest first, with `from` and `to` as whole days in the company's zone (at most 31, between 2000 and 2999) and whole-value `actor` and `action` filters, ignoring case (the database's default collation) and trailing spaces (SQL Server's `=`). Platform events keep no read endpoint.
-- **As built (5e-2):** as planned, with these choices.
+- **As built (5e-2):** as planned, with these choices (the in-process job tests use the real clock, since the sweep reads the database's clock).
   - The tolerance is the 2-minute `ClockRules.Tolerance`, measured on the database's clock. A flagged shift refuses every clock-out, so the margin covers a clock-out's time between reading its trusted time and committing. The design review showed that the trusted clock's skew bound does not hold when two providers agree.
   - `JobRunner` sits in Application, so it is unit-tested without a host; the sweep and the cleanup sit in Infrastructure, each a few queries under the company's session context; only the Redis adapter is in the worker, so the API does not depend on Redis.
   - Outcomes are `completed`, `lock-held`, `lock-unavailable` (the plan's "skipped", split so an alert can tell an outage from replicas taking turns), `timed-out` and `failed`, decided by which token fired. Runs stop 30 s before their lock expires.
-  - Companies run one at a time, each run starting where the last one stopped, and one failing company does not stop the rest. The worker reads only the employee and key columns it needs.
-  - The worker has no UPDATE on `Shifts` and no INSERT on `AuditEvents`, unlike the plan's grant: it flags through `security.FlagMissingClockOut` (`EXECUTE AS OWNER`), which only moves an open shift at an expected revision to flagged and writes the audit row. The code review showed that a column grant limits columns, not values.
+  - Companies run one at a time, each run starting where the worker process's last run stopped, and one failing company does not stop the rest. The worker reads only the employee and key columns it needs.
+  - The worker has no UPDATE on `Shifts` and no INSERT on `AuditEvents`, unlike the plan's grant: it flags through `security.FlagMissingClockOut` (`EXECUTE AS OWNER`), which decides the rule itself, flags, and writes the audit row with data built in SQL. The code review showed that a column grant limits columns, not values, and that caller-supplied audit data could break the audit view.
   - The dashboard counts the sweep's flags only, and the job counters start at 0, so the panels show data with the jobs off. The migrator's login setup is one `LoginBootstrapper` for both logins.
 
 ## Endpoints added

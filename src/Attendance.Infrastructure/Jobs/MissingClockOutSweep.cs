@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Attendance.Application.Clocking;
 using Attendance.Application.Identity;
 using Attendance.Application.Jobs;
@@ -31,7 +30,6 @@ internal sealed partial class MissingClockOutSweep(
 
     private async Task SweepAsync(TenantId company, CancellationToken cancellationToken)
     {
-        TimeSpan grace;
         List<ShiftId> candidates;
         await using (var db = contexts.CreateFor(company))
         {
@@ -41,8 +39,7 @@ internal sealed partial class MissingClockOutSweep(
                 return;
             }
 
-            grace = limit.Value + ClockRules.Tolerance;
-            var cutoff = await DatabaseClock.NowAsync(db, cancellationToken) - grace;
+            var cutoff = await DatabaseClock.NowAsync(db, cancellationToken) - (limit.Value + ClockRules.Tolerance);
             candidates = await (
                     from shift in db.Shifts
                     join employee in db.Employees on new { shift.TenantId, shift.EmployeeId } equals new { employee.TenantId, EmployeeId = employee.Id }
@@ -55,33 +52,16 @@ internal sealed partial class MissingClockOutSweep(
 
         foreach (var candidate in candidates)
         {
-            await FlagAsync(company, candidate, grace, cancellationToken);
+            await FlagAsync(company, candidate, cancellationToken);
         }
     }
 
-    private async Task FlagAsync(TenantId company, ShiftId candidate, TimeSpan grace, CancellationToken cancellationToken)
+    private async Task FlagAsync(TenantId company, ShiftId candidate, CancellationToken cancellationToken)
     {
         await using var db = contexts.CreateFor(company);
-        var shift = await db.Shifts.AsNoTracking().SingleOrDefaultAsync(saved => saved.TenantId == company && saved.Id == candidate, cancellationToken);
-        if (shift is null)
+        if (await JobProcedures.FlagMissingClockOutAsync(db, company, candidate, ids.NewId(), cancellationToken) is not { } reason)
         {
-            return;
-        }
-
-        var now = await DatabaseClock.NowAsync(db, cancellationToken);
-        var inactive = await db.Employees.AnyAsync(
-            employee => employee.TenantId == company && employee.Id == shift.EmployeeId && employee.Status == EmployeeStatus.Inactive,
-            cancellationToken);
-        if (!inactive && !shift.IsOpenLongerThan(grace, now))
-        {
-            return;
-        }
-
-        var reason = inactive ? SweepReasons.EmployeeInactive : SweepReasons.MissingClockOut;
-        var data = JsonSerializer.Serialize(new { Reason = reason, FlaggedAt = now, AttendanceTime = false });
-        if (!await JobProcedures.FlagMissingClockOutAsync(db, company, shift.Id, shift.Revision, ids.NewId(), data, cancellationToken))
-        {
-            LogChangedMeanwhile(shift.Id.Value);
+            LogChangedMeanwhile(candidate.Value);
             return;
         }
 

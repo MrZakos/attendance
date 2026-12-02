@@ -22,26 +22,20 @@ internal static class JobProcedures
         return companies;
     }
 
-    public static async Task<bool> FlagMissingClockOutAsync(
-        DbContext context,
-        TenantId company,
-        ShiftId shift,
-        int revision,
-        Guid audit,
-        string data,
-        CancellationToken cancellationToken)
+    public static async Task<string?> FlagMissingClockOutAsync(DbContext context, TenantId company, ShiftId shift, Guid audit, CancellationToken cancellationToken)
     {
         await using var command = await CommandAsync(context, SecurityMigrations.FlagMissingClockOut, cancellationToken);
         Add(command, "@Company", company.Value);
         Add(command, "@Shift", shift.Value);
-        Add(command, "@Revision", revision);
         Add(command, "@Audit", audit);
-        Add(command, "@Data", data);
-        var flagged = command.CreateParameter();
-        flagged.Direction = ParameterDirection.ReturnValue;
-        command.Parameters.Add(flagged);
+        var reason = command.CreateParameter();
+        reason.ParameterName = "@Reason";
+        reason.DbType = DbType.AnsiString;
+        reason.Size = 20;
+        reason.Direction = ParameterDirection.Output;
+        command.Parameters.Add(reason);
         await command.ExecuteNonQueryAsync(cancellationToken);
-        return flagged.Value is 1;
+        return reason.Value as string;
     }
 
     private static async Task<DbCommand> CommandAsync(DbContext context, string procedure, CancellationToken cancellationToken)

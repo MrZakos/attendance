@@ -1,5 +1,7 @@
 using Attendance.Application.Audit;
+using Attendance.Application.Clocking;
 using Attendance.Application.Jobs;
+using Attendance.Domain.Employees;
 using Attendance.Domain.Shifts;
 using Microsoft.EntityFrameworkCore.Migrations;
 
@@ -123,31 +125,37 @@ internal static class SecurityMigrations
             CREATE PROCEDURE {FlagMissingClockOut}
                 @Company uniqueidentifier,
                 @Shift uniqueidentifier,
-                @Revision int,
                 @Audit uniqueidentifier,
-                @Data nvarchar(max)
+                @Reason varchar(20) OUTPUT
             WITH EXECUTE AS OWNER
             AS
             SET NOCOUNT ON;
             SET XACT_ABORT ON;
+            DECLARE @now datetimeoffset(7) = TODATETIMEOFFSET(SYSUTCDATETIME(), 0);
+            SET @Reason = NULL;
             BEGIN TRANSACTION;
-            UPDATE [dbo].[Shifts]
-            SET [Status] = {(byte)ShiftStatus.MissingClockOut}, [Revision] = [Revision] + 1
-            WHERE [TenantId] = @Company AND [Id] = @Shift AND [Status] = {(byte)ShiftStatus.Open} AND [Revision] = @Revision;
-            DECLARE @flagged int = @@ROWCOUNT;
-            IF @flagged = 1
+            UPDATE [s]
+            SET @Reason = CASE WHEN [e].[Status] = {(byte)EmployeeStatus.Inactive} THEN '{SweepReasons.EmployeeInactive}' ELSE '{SweepReasons.MissingClockOut}' END,
+                [s].[Status] = {(byte)ShiftStatus.MissingClockOut},
+                [s].[Revision] = [s].[Revision] + 1
+            FROM [dbo].[Shifts] AS [s]
+            JOIN [dbo].[Employees] AS [e] ON [e].[TenantId] = [s].[TenantId] AND [e].[Id] = [s].[EmployeeId]
+            JOIN [dbo].[{TenantTables.CompaniesTable}] AS [t] ON [t].[Id] = [s].[TenantId]
+            WHERE [s].[TenantId] = @Company AND [s].[Id] = @Shift AND [s].[Status] = {(byte)ShiftStatus.Open}
+                AND ([e].[Status] = {(byte)EmployeeStatus.Inactive}
+                    OR [s].[StartAt] < DATEADD(second, -([t].[MissingClockOutLimitTicks] / {TimeSpan.TicksPerSecond} + {(int)ClockRules.Tolerance.TotalSeconds}), @now));
+            IF @@ROWCOUNT = 1
                 INSERT INTO [dbo].[AuditEvents] ([Id], [TenantId], [At], [Actor], [Action], [Entity], [Data], [CorrelationId])
                 VALUES (
                     @Audit,
                     @Company,
-                    TODATETIMEOFFSET(SYSUTCDATETIME(), 0),
+                    @now,
                     N'{AuditActors.System(JobNames.MissingClockOutSweep)}',
                     'shift.flagged',
                     N'Shift/' + LOWER(REPLACE(CONVERT(nvarchar(36), @Shift), N'-', N'')),
-                    @Data,
+                    JSON_OBJECT('Reason': @Reason, 'FlaggedAt': @now, 'AttendanceTime': CAST(0 AS bit)),
                     NULL);
             COMMIT TRANSACTION;
-            RETURN @flagged;
             """);
         migrationBuilder.Sql($"GRANT EXECUTE ON OBJECT::{CompaniesForJobs} TO [{DatabasePrincipals.JobsRole}];");
         migrationBuilder.Sql($"GRANT EXECUTE ON OBJECT::{FlagMissingClockOut} TO [{DatabasePrincipals.JobsRole}];");

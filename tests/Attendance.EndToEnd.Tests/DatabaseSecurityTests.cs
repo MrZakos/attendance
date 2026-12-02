@@ -129,8 +129,8 @@ public sealed class DatabaseSecurityTests(AppHostFixture fixture)
 
         var grants = await fixture.QueryAsync(
             """
-            SELECT OBJECT_NAME(p.[major_id]), p.[permission_name] FROM sys.database_permissions p
-            WHERE p.[grantee_principal_id] = DATABASE_PRINCIPAL_ID(N'attendance_app') AND p.[class] = 1 AND p.[state] = 'G';
+            SELECT OBJECT_NAME(p.[major_id]), p.[permission_name] + CASE p.[state] WHEN 'W' THEN N' WITH GRANT OPTION' ELSE N'' END FROM sys.database_permissions p
+            WHERE p.[grantee_principal_id] = DATABASE_PRINCIPAL_ID(N'attendance_app') AND p.[class] = 1 AND p.[state] IN ('G', 'W');
             """,
             cancellationToken);
         var byTable = grants
@@ -195,8 +195,9 @@ public sealed class DatabaseSecurityTests(AppHostFixture fixture)
         var grants = await fixture.QueryAsync(
             """
             SELECT OBJECT_SCHEMA_NAME(p.[major_id]) + N'.' + OBJECT_NAME(p.[major_id]) + N' ' + p.[permission_name] + ISNULL(N' ' + COL_NAME(p.[major_id], NULLIF(p.[minor_id], 0)), N'')
+                + CASE p.[state] WHEN 'W' THEN N' WITH GRANT OPTION' ELSE N'' END
             FROM sys.database_permissions p
-            WHERE p.[grantee_principal_id] = DATABASE_PRINCIPAL_ID(N'attendance_jobs') AND p.[class] = 1 AND p.[state] = 'G';
+            WHERE p.[grantee_principal_id] = DATABASE_PRINCIPAL_ID(N'attendance_jobs') AND p.[class] = 1 AND p.[state] IN ('G', 'W');
             """,
             cancellationToken);
 
@@ -227,29 +228,48 @@ public sealed class DatabaseSecurityTests(AppHostFixture fixture)
         var memberships = await fixture.QueryAsync(
             $"SELECT USER_NAME(m.[member_principal_id]) + N' in ' + USER_NAME(m.[role_principal_id]) FROM sys.database_role_members m WHERE m.[member_principal_id] IN {Principals};",
             cancellationToken);
+        var direct = await fixture.QueryAsync(
+            """
+            SELECT USER_NAME(p.[grantee_principal_id]) + N' ' + OBJECT_SCHEMA_NAME(p.[major_id]) + N'.' + OBJECT_NAME(p.[major_id]) + N' ' + p.[permission_name]
+            FROM sys.database_permissions p
+            WHERE p.[class] = 1 AND p.[state] IN ('G', 'W') AND OBJECT_SCHEMA_NAME(p.[major_id]) IN (N'dbo', N'security')
+                AND p.[grantee_principal_id] IN (DATABASE_PRINCIPAL_ID(N'attendance_api'), DATABASE_PRINCIPAL_ID(N'attendance_worker'), DATABASE_PRINCIPAL_ID(N'public'));
+            """,
+            cancellationToken);
 
         broader.Select(row => (string)row[0]).Order(StringComparer.Ordinal).ShouldBe(["attendance_api DATABASE CONNECT", "attendance_worker DATABASE CONNECT"]);
         memberships.Select(row => (string)row[0]).Order(StringComparer.Ordinal).ShouldBe(["attendance_api in attendance_app", "attendance_worker in attendance_jobs"]);
+        direct.Select(row => (string)row[0]).ShouldBeEmpty();
     }
 
     [Fact]
-    public async Task TheFlagProcedureFlagsOnlyAnOpenShiftAtItsVersion()
+    public async Task TheFlagProcedureFlagsOnlyWhatTheSweepWould()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         var company = await People.CompanyWithAdminAsync(fixture, cancellationToken);
-        var person = (await Crew.HireAsync(company, "pat", null, cancellationToken)).EmployeeId;
-        var start = DateTimeOffset.UtcNow.AddHours(-2);
-        var closed = Crew.Open(company, person, start.AddDays(-1).ToString("o", CultureInfo.InvariantCulture));
-        closed.Close(ClockTime.External(start.AddDays(-1).AddHours(8), "time.now"), TimeSpan.FromHours(14)).ShouldBeOfType<ShiftClosed>();
-        var open = Crew.Open(company, person, start.ToString("o", CultureInfo.InvariantCulture));
-        await Crew.InsertAsync(fixture, company, [closed, open], cancellationToken);
+        var pat = (await Crew.HireAsync(company, "pat", null, cancellationToken)).EmployeeId;
+        var ron = (await Crew.HireAsync(company, "ron", null, cancellationToken)).EmployeeId;
+        var ida = (await Crew.HireAsync(company, "ida", null, cancellationToken)).EmployeeId;
+        var now = DateTimeOffset.UtcNow;
+        var closed = Crew.Open(company, pat, Iso(now.AddDays(-1)));
+        closed.Close(ClockTime.External(now.AddDays(-1).AddHours(8), "time.now"), TimeSpan.FromHours(14)).ShouldBeOfType<ShiftClosed>();
+        var recent = Crew.Open(company, pat, Iso(now.AddHours(-2)));
+        var overdue = Crew.Open(company, ron, Iso(now.AddHours(-15)));
+        var inactive = Crew.Open(company, ida, Iso(now.AddHours(-1)));
+        await Crew.InsertAsync(fixture, company, [closed, recent, overdue, inactive], cancellationToken);
+        await fixture.ExecuteAsync(
+            "UPDATE [dbo].[Employees] SET [Status] = 1 WHERE [TenantId] = @company AND [Id] = @employee;",
+            cancellationToken,
+            new SqlParameter("@company", company.Id.Value),
+            new SqlParameter("@employee", ida));
         await using var connection = new SqlConnection(fixture.WorkerConnectionString());
         await connection.OpenAsync(cancellationToken);
 
-        (await FlagAsync(connection, company, closed.Id.Value, closed.Revision, cancellationToken)).ShouldBe(0);
-        (await FlagAsync(connection, company, open.Id.Value, open.Revision + 1, cancellationToken)).ShouldBe(0);
-        (await FlagAsync(connection, company, open.Id.Value, open.Revision, cancellationToken)).ShouldBe(1);
-        (await FlagAsync(connection, company, open.Id.Value, open.Revision + 1, cancellationToken)).ShouldBe(0);
+        (await FlagAsync(connection, company, closed.Id.Value, cancellationToken)).ShouldBeNull();
+        (await FlagAsync(connection, company, recent.Id.Value, cancellationToken)).ShouldBeNull();
+        (await FlagAsync(connection, company, overdue.Id.Value, cancellationToken)).ShouldBe("missing-clock-out");
+        (await FlagAsync(connection, company, overdue.Id.Value, cancellationToken)).ShouldBeNull();
+        (await FlagAsync(connection, company, inactive.Id.Value, cancellationToken)).ShouldBe("employee-inactive");
 
         var shifts = await fixture.QueryAsync(
             "SELECT [Id], [Status], [Revision] FROM [dbo].[Shifts] WHERE [TenantId] = @company;",
@@ -259,14 +279,24 @@ public sealed class DatabaseSecurityTests(AppHostFixture fixture)
             new Dictionary<Guid, (int, int)>
             {
                 [closed.Id.Value] = ((int)ShiftStatus.Closed, closed.Revision),
-                [open.Id.Value] = ((int)ShiftStatus.MissingClockOut, open.Revision + 1),
+                [recent.Id.Value] = ((int)ShiftStatus.Open, 0),
+                [overdue.Id.Value] = ((int)ShiftStatus.MissingClockOut, 1),
+                [inactive.Id.Value] = ((int)ShiftStatus.MissingClockOut, 1),
             },
             ignoreOrder: true);
         var audits = await fixture.QueryAsync(
-            "SELECT [Actor], [Entity] FROM [dbo].[AuditEvents] WHERE [TenantId] = @company AND [Action] = 'shift.flagged';",
+            """
+            SELECT [Actor] + N' ' + [Entity] + N' ' + JSON_VALUE([Data], '$.Reason') + N' ' + JSON_VALUE([Data], '$.AttendanceTime')
+            FROM [dbo].[AuditEvents] WHERE [TenantId] = @company AND [Action] = 'shift.flagged';
+            """,
             cancellationToken,
             new SqlParameter("@company", company.Id.Value));
-        audits.Select(row => $"{row[0]} {row[1]}").ShouldBe([$"system:missing-clock-out-sweep Shift/{open.Id.Value:N}"]);
+        audits.Select(row => (string)row[0]).Order(StringComparer.Ordinal).ShouldBe(
+            new[]
+            {
+                $"system:missing-clock-out-sweep Shift/{overdue.Id.Value:N} missing-clock-out false",
+                $"system:missing-clock-out-sweep Shift/{inactive.Id.Value:N} employee-inactive false",
+            }.Order(StringComparer.Ordinal));
     }
 
     [Fact]
@@ -335,20 +365,20 @@ public sealed class DatabaseSecurityTests(AppHostFixture fixture)
         }
     }
 
-    private static async Task<int> FlagAsync(SqlConnection connection, People.Company company, Guid shift, int revision, CancellationToken cancellationToken)
+    private static string Iso(DateTimeOffset moment) => moment.ToString("o", CultureInfo.InvariantCulture);
+
+    private static async Task<string?> FlagAsync(SqlConnection connection, People.Company company, Guid shift, CancellationToken cancellationToken)
     {
         await using var command = connection.CreateCommand();
         command.CommandText = "[security].[FlagMissingClockOut]";
         command.CommandType = CommandType.StoredProcedure;
         command.Parameters.AddWithValue("@Company", company.Id.Value);
         command.Parameters.AddWithValue("@Shift", shift);
-        command.Parameters.AddWithValue("@Revision", revision);
         command.Parameters.AddWithValue("@Audit", Guid.NewGuid());
-        command.Parameters.AddWithValue("@Data", """{"Reason":"missing-clock-out","AttendanceTime":false}""");
-        var flagged = command.Parameters.Add("@Flagged", SqlDbType.Int);
-        flagged.Direction = ParameterDirection.ReturnValue;
+        var reason = command.Parameters.Add("@Reason", SqlDbType.VarChar, 20);
+        reason.Direction = ParameterDirection.Output;
         await command.ExecuteNonQueryAsync(cancellationToken);
-        return (int)flagged.Value;
+        return reason.Value as string;
     }
 
     [Fact]

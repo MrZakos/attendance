@@ -54,7 +54,7 @@ public sealed class CompanyCursorTests
     }
 
     [Fact]
-    public async Task AFullRunLeavesTheNextOneStartingWhereItStarted()
+    public async Task ARunAfterAFullOneStartsPastItsLastCompanyEvenWhenTheListShrinks()
     {
         var visited = new List<TenantId>();
 
