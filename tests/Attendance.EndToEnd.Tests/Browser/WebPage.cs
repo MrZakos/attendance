@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Microsoft.Playwright;
 
 namespace Attendance.EndToEnd.Tests.Browser;
@@ -56,10 +57,13 @@ public sealed class WebPage : IAsyncDisposable
 
     public ILocator Button(string name) => Page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = name, Exact = true });
 
+    public ILocator Field(string label) =>
+        Page.GetByLabel(new Regex($@"^{Regex.Escape(label)}(\s*\*)?$", RegexOptions.None, TimeSpan.FromSeconds(1)));
+
     public async Task SignInAsync(string signInName, string password, string nameLabel, string passwordLabel, string submit)
     {
-        await Page.GetByLabel(nameLabel, new PageGetByLabelOptions { Exact = true }).FillAsync(signInName);
-        await Page.GetByLabel(passwordLabel, new PageGetByLabelOptions { Exact = true }).FillAsync(password);
+        await Field(nameLabel).FillAsync(signInName);
+        await Field(passwordLabel).FillAsync(password);
         await Button(submit).ClickAsync();
     }
 
