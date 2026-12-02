@@ -1,7 +1,4 @@
-using System.Diagnostics;
-using System.Globalization;
 using System.Net;
-using System.Text;
 using System.Text.Json;
 
 namespace Attendance.EndToEnd.Tests;
@@ -10,7 +7,6 @@ public sealed class EmployeeImportTests(AppHostFixture fixture)
 {
     private const string Import = "/api/v1/employees/import";
     private const string Csv = "text/csv";
-    private static readonly TimeSpan FullFileBudget = TimeSpan.FromSeconds(30);
 
     [Fact]
     public async Task AnImportAddsEveryRowAndIsSafeToRepeat()
@@ -78,28 +74,7 @@ public sealed class EmployeeImportTests(AppHostFixture fixture)
         large.StatusCode.ShouldBe(HttpStatusCode.RequestEntityTooLarge);
     }
 
-    [Fact]
-    public async Task AFullFileImportsInUnderThirtySeconds()
-    {
-        var cancellationToken = TestContext.Current.CancellationToken;
-        var company = await People.CompanyWithAdminAsync(fixture, cancellationToken);
-        var file = new StringBuilder("personnelNumber,displayName,localName\n");
-        for (var number = 1; number <= 500; number++)
-        {
-            file.Append(CultureInfo.InvariantCulture, $"F-{number},Person {number},person{number}\n");
-        }
-
-        var watch = Stopwatch.StartNew();
-        var rows = await ImportedAsync(company, file.ToString(), cancellationToken);
-        watch.Stop();
-
-        rows.Length.ShouldBe(500);
-        Outcomes(rows).Distinct(StringComparer.Ordinal).ShouldBe(["Added"]);
-        TestContext.Current.TestOutputHelper?.WriteLine($"500 rows imported in {watch.Elapsed.TotalSeconds:F1} s");
-        watch.Elapsed.ShouldBeLessThan(FullFileBudget);
-    }
-
-    private static async Task<JsonElement[]> ImportedAsync(People.Company company, string file, CancellationToken cancellationToken)
+    internal static async Task<JsonElement[]> ImportedAsync(People.Company company, string file, CancellationToken cancellationToken)
     {
         using var response = await company.Admin.PostTextAsync(Import, file, Csv, cancellationToken);
         var body = await response.Content.ReadAsStringAsync(cancellationToken);
@@ -115,5 +90,5 @@ public sealed class EmployeeImportTests(AppHostFixture fixture)
         return content;
     }
 
-    private static string?[] Outcomes(JsonElement[] rows) => [.. rows.Select(row => row.GetProperty("result").GetString())];
+    internal static string?[] Outcomes(JsonElement[] rows) => [.. rows.Select(row => row.GetProperty("result").GetString())];
 }

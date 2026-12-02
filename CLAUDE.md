@@ -234,6 +234,7 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
 - Durations are whole seconds, truncated. Day and period totals add up closed shifts only; open and flagged shifts have no duration.
 - `CachedClockSettings` keeps each company's zone, limit and status in HybridCache, in process only, for 60 s. `CompanyRegistry.ChangeAsync` removes the entry; other replicas, and a read already under way during the change, may keep the old values for up to 60 s.
 - `ApiRateLimits` holds every limiter setting and writes every 429 (`rate-limited`, with `Retry-After`), the sign-in limit's included. Clock actions (`ClockAction` metadata) are limited per user and per company: `Clocking:ActionsPerUserPerMinute` (30) and `Clocking:ActionsPerCompanyPerMinute` (1,200). The limiter counts per API replica, so N replicas allow N times these numbers.
+- End-to-end tests with a time budget join `[Collection(SerialTiming.Name)]`, which runs alone, so the budget measures the code and not the parallel suite's load (the 500-row import once took 30.7 s among the parallel tests).
 - End-to-end tests that clock join `[Collection(SerialClocking.Name)]`. The fixture points both providers at `FakeTimeSources`, which answers the real Zurich time unless a test scripts an instant, a delay or a status, and that collection runs alone. To clock at a fixed instant, script both providers alike (`Answer`): two agreeing providers outvote the server clock.
 
 ## Corrections and manager views
