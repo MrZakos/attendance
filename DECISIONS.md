@@ -111,7 +111,7 @@ Each decision was put to the owner as a prompt with a recommended default. When 
 | Redis down or slow | Each job run is skipped as `lock-unavailable`, logged and counted; clocking does not notice | `JobTests`, `ClockingWorksWhileRedisIsStopped` |
 | Audit days near the calendar's ends | 400 for days before 2000-01-01 or after 2999-12-31, which cannot all become instants in every zone | Unit and end-to-end |
 | Double submit or parallel clock-ins | Idempotency key with replay; a unique index allows one open shift per employee | End-to-end retries and parallel keys |
-| Forgotten clock-out | Flagged at the next clock-in, when a clock-out comes past the limit, or by the worker's sweep within 5 minutes after the limit plus 2 minutes; never closed with an invented time | End-to-end missing clock-out limit and `JobTests` |
+| Forgotten clock-out | Flagged at the next clock-in, when a clock-out comes past the limit, or by the worker's sweep, which runs every 5 minutes and flags shifts past the limit plus 2 minutes; never closed with an invented time | End-to-end missing clock-out limit and `JobTests` |
 | Another company's ids in a path, query or body | 404, indistinguishable from a missing id | `CrossCompanyTests` over every id in the contract |
 | A client forging `X-Forwarded-For` | Forwarded headers accepted only from configured networks | Gateway tests (`TrustedForwardingTests`, `GatewayTests`) |
 | An office behind one address at shift change | Per-address token bucket of 600, refilling 10 a second, configurable; tuned by the Phase 8 load test | Gateway tests |

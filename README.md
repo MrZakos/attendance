@@ -26,10 +26,10 @@ flowchart LR
     worker["Worker<br/>missing clock-out sweep,<br/>idempotency cleanup"] -->|attendance_worker| sql
     worker --> redis[("Redis<br/>job locks only")]
     migrations["Migrations job"] -->|owner| sql
-    api -. metrics .-> prometheus["Prometheus"]
+    api -. metrics .-> prometheus["Prometheus (local)"]
     gateway -. metrics .-> prometheus
     worker -. metrics .-> prometheus
-    prometheus --> grafana["Grafana"]
+    prometheus --> grafana["Grafana (local)"]
 ```
 
 Each process connects to SQL Server with its own login:
@@ -159,7 +159,7 @@ Business endpoints are versioned under `/api/v1`; sign-in lives under `/auth`. T
 
 | Area | Endpoints | Who |
 | --- | --- | --- |
-| Sign-in and factors | `GET /auth/antiforgery`, `GET /auth/session`, `POST /auth/activate`, `POST /auth/sign-in`, `POST /auth/sign-in/authenticator`, `POST /auth/sign-in/recovery-code`, `POST /auth/passkey/request-options`, `POST /auth/sign-in/passkey`, `POST /auth/sign-out`; `POST /auth/mfa/authenticator`, `POST /auth/mfa/authenticator/enable`, `POST /auth/mfa/recovery-codes`; `POST /auth/passkeys/creation-options`, `POST`, `GET /auth/passkeys`, `DELETE /auth/passkeys/{id}` | Anyone; the factor endpoints for the signed-in person |
+| Sign-in and factors | `GET /auth/antiforgery`, `GET /auth/session`, `POST /auth/activate`, `POST /auth/sign-in`, `POST /auth/sign-in/authenticator`, `POST /auth/sign-in/recovery-code`, `POST /auth/passkey/request-options`, `POST /auth/sign-in/passkey`, `POST /auth/sign-out`; `POST /auth/mfa/authenticator`, `POST /auth/mfa/authenticator/enable`, `POST /auth/mfa/recovery-codes`; `POST /auth/passkeys/creation-options`, `POST`, `GET /auth/passkeys`, `DELETE /auth/passkeys/{id}` | Anyone; sign-out and the factor endpoints need a signed-in session |
 | Companies | `POST /api/v1/platform/tenants`, `POST .../tenants/{id}/admins`, `POST .../tenants/{id}/suspend`, `POST .../tenants/{id}/resume` | Platform operator |
 | Company settings | `GET`, `PATCH /api/v1/company/settings` | Company admin |
 | Employees | `GET`, `POST /api/v1/employees`; `POST /api/v1/employees/import`; `GET`, `PUT /api/v1/employees/{id}`; `POST .../{id}/deactivate`, `POST .../{id}/reactivate`; `POST .../{id}/activation-code`, `POST .../{id}/second-factor/reset` | Company admin |
@@ -167,7 +167,7 @@ Business endpoints are versioned under `/api/v1`; sign-in lives under `/auth`. T
 | Clocking | `POST /api/v1/me/clock-in`, `POST /api/v1/me/clock-out`, `GET /api/v1/me/status`, `GET /api/v1/me/timesheet` | Any activated employee |
 | Manager views | `GET /api/v1/attendance/presence`, `GET /api/v1/attendance/shifts` | Manager (own teams and self), company admin |
 | Corrections | `POST /api/v1/attendance/shifts`, `PATCH /api/v1/attendance/shifts/{id}`, `POST /api/v1/attendance/shifts/{id}/void` | Manager (own teams and self), company admin |
-| Shift history | `GET /api/v1/attendance/shifts/{id}/history` | The employee for their own shifts, a manager, a company admin |
+| Shift history | `GET /api/v1/attendance/shifts/{id}/history` | The employee for their own shifts, a manager of their team, a company admin |
 | Audit log | `GET /api/v1/audit-events` | Company admin |
 
 The rules worth knowing before the first call:
@@ -176,9 +176,10 @@ The rules worth knowing before the first call:
 - **Employees:** `POST /api/v1/employees` answers with a one-time activation code to hand over. Personnel numbers use only A-Z, a-z, 0-9 and `- _ . /`, with at least one letter or digit.
 - **CSV import:** `text/csv`, at most 500 rows and 1 MB. The columns are personnel number, display name, sign-in name before the `@`, and an optional team name, separated by `,` or `;`, under the required header row `personnelNumber,displayName,localName,team`. The whole file is checked first: any problem, such as an unknown team, rejects it with every problem listed. Importing the same file again changes nothing. The gateway allows this route 3 minutes instead of 30 seconds.
 - **Resets:** `activation-code` resets a forgotten password: every session ends, the old password and the person's passkeys stop working, and the answer carries a new code. `second-factor/reset` removes a lost authenticator and the person's passkeys, so they can enrol again. Both need the admin's two-step sign-in within the last 10 minutes.
-- **Teams:** an employee joins a team through `teamId`. `PUT .../managers` sends the team's `version` in `If-Match`, and new managers must then enrol a second factor.
+- **Edits:** `PUT /api/v1/employees/{id}`, `PATCH /api/v1/teams/{id}`, `PUT /api/v1/teams/{id}/managers` and `PATCH /api/v1/company/settings` send the current `version` in `If-Match`: 428 without it, 412 when it is stale.
+- **Teams:** an employee joins a team through `teamId`, and new managers must enrol a second factor.
 - **Corrections:** a manual shift has `employeeId`, a local `start` and `end` such as `2026-11-30T08:00`, and a `reason`. A time in the repeated autumn hour needs its offset (`2026-10-25T02:30+02:00`), and one in the skipped spring hour is refused. `PATCH` and `void` send the shift's `version` in `If-Match`; every correction needs a reason and an `Idempotency-Key`.
-- **Lists:** shifts (`from` and `to`, at most 31 days; filters for an employee, a team and a mark such as `missing-clock-out`) and the audit log (newest first; filters for an actor and an action) come page by page: send an answer's `next` back as `after` for the following page.
+- **Lists:** the shift list and the audit log both need `from` and `to`, at most 31 days apart. Shifts filter by `employeeId`, `teamId` and `flag` (such as `missing-clock-out`); the audit log, newest first, by `actor` and `action`. Both come page by page: send an answer's `next` back as `after` for the following page.
 
 ## Folder structure
 
@@ -231,7 +232,7 @@ The system is **not ready for paying customers yet**. The core protections are b
 - **Accounts:** built-in ASP.NET Core Identity, server-side sessions, MFA with authenticator apps, passkeys and recovery codes, lockout, one-time activation codes, operator flows.
 - **Clocking:** two external Zurich time sources only, with validation, provider health, idempotency keys and correct DST handling.
 - **Management:** adding employees one by one or by CSV import, listing, editing, deactivating and reactivating them; password and authenticator resets; teams and managers; manual shifts, corrections and voids with their history; who is clocked in now and team shifts with their marks.
-- **Missing clock-outs:** flagged at the person's next clock action, by a clock-out past the limit, or by the worker's sweep within 5 minutes after the limit plus 2 minutes; never closed with an invented time.
+- **Missing clock-outs:** flagged at the person's next clock action, by a clock-out past the limit, at once when the person is deactivated, or by the worker's sweep, which runs every 5 minutes and flags shifts past the limit plus 2 minutes; never closed with an invented time.
 - **Background jobs:** a worker with its own least-privilege database login flags shifts nobody clocked out of and removes expired idempotency keys; a Redis lock keeps two copies of the worker from running the same job at once.
 - **Audit:** an append-only audit log for clock actions, corrections, company changes, sign-ins and security events, which company admins read page by page.
 - **Front door:** a YARP gateway as the only public endpoint, with rate limits per client address, limits on requests in flight, body size and time, and trusted forwarded headers.
@@ -336,4 +337,4 @@ Phases 0 to 5 are merged. Phase 5 meets its gate in CI; one local walkthrough of
 | 2 Persistence and isolation | EF Core 11, row-level security, the API login, the migrations job, the idempotency store | [#3](https://github.com/MrZakos/attendance/pull/3) |
 | 3 Identity and access | Accounts, sessions, MFA, recovery codes and passkeys, operator flows | [#4](https://github.com/MrZakos/attendance/pull/4), [#5](https://github.com/MrZakos/attendance/pull/5) |
 | 4 Clocking API | Adding employees, clock-in and clock-out, status and timesheets | [#6](https://github.com/MrZakos/attendance/pull/6), [#7](https://github.com/MrZakos/attendance/pull/7) |
-| 5 Management | Gateway and metrics; employees, teams, managers, resets and the CSV import; demo accounts; corrections and manager views; the audit log; the worker's jobs | [#8 to #21](https://github.com/MrZakos/attendance/pulls?q=is%3Apr+is%3Amerged) |
+| 5 Management | Gateway and metrics; employees, teams, managers, resets and the CSV import; demo accounts; corrections and manager views; the audit log; the worker's jobs | [#8](https://github.com/MrZakos/attendance/pull/8) to [#21](https://github.com/MrZakos/attendance/pull/21) |
