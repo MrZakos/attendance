@@ -55,12 +55,12 @@ internal static class Crew
         return (browser, hired.EmployeeId);
     }
 
-    public static Shift Open(People.Company company, Guid employee, string start)
+    public static Shift Open(People.Company company, Guid employee, string start, Guid? id = null)
     {
         ArgumentNullException.ThrowIfNull(company);
 
         return Shift.Open(
-            new ShiftId(Guid.NewGuid()),
+            new ShiftId(id ?? Guid.NewGuid()),
             company.Id,
             new EmployeeId(employee),
             ClockTime.External(DateTimeOffset.Parse(start, CultureInfo.InvariantCulture), "time.now"));

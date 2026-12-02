@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Text.Json;
 
@@ -41,8 +42,8 @@ public sealed class ManagerViewTests(AppHostFixture fixture)
         var ben = (await Crew.HireAsync(company, "ben", kitchen, cancellationToken)).EmployeeId;
         var outsider = (await Crew.HireAsync(company, "otto", bar, cancellationToken)).EmployeeId;
         var (manager, mona) = await Crew.ManagerAsync(fixture, company, kitchen, version, cancellationToken);
-        var annas = await AddedIdAsync(company, anna, "2026-11-02", cancellationToken);
         var voided = await AddedIdAsync(company, anna, "2026-11-03", cancellationToken);
+        var annas = await AddedIdAsync(company, anna, "2026-11-02", cancellationToken);
         var corrected = await AddedIdAsync(company, ben, "2026-11-02", cancellationToken);
         var monas = await AddedIdAsync(company, mona, "2026-11-02", cancellationToken);
         await AddedIdAsync(company, outsider, "2026-11-02", cancellationToken);
@@ -73,13 +74,14 @@ public sealed class ManagerViewTests(AppHostFixture fixture)
         var anna = (await Crew.HireAsync(company, "anna", kitchen, cancellationToken)).EmployeeId;
         var ben = (await Crew.HireAsync(company, "ben", kitchen, cancellationToken)).EmployeeId;
         var (manager, mona) = await Crew.ManagerAsync(fixture, company, kitchen, version, cancellationToken);
+        var now = DateTimeOffset.UtcNow;
         await Crew.InsertAsync(
             fixture,
             company,
             [
-                Crew.Open(company, anna, "2026-12-01T08:00:00+01:00"),
-                Crew.Flagged(company, ben, "2026-11-30T07:00:00+01:00"),
-                Crew.Open(company, mona, "2026-12-01T07:00:00+01:00"),
+                Crew.Open(company, anna, Iso(now.AddHours(-2)), Guid.Parse("00000000-0000-0000-0000-000000000001")),
+                Crew.Flagged(company, ben, Iso(now.AddHours(-30))),
+                Crew.Open(company, mona, Iso(now.AddHours(-3)), Guid.Parse("00000000-0000-0000-0000-000000000002")),
             ],
             cancellationToken);
 
@@ -89,6 +91,8 @@ public sealed class ManagerViewTests(AppHostFixture fixture)
         var body = await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken);
         body.GetProperty("people").EnumerateArray().Select(EmployeeIdOf).ShouldBe([mona, anna]);
     }
+
+    private static string Iso(DateTimeOffset moment) => moment.ToString("o", CultureInfo.InvariantCulture);
 
     private static Guid ShiftIdOf(JsonElement item) => item.GetProperty("shift").GetProperty("shiftId").GetGuid();
 
