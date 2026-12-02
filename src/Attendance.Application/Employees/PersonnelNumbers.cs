@@ -10,6 +10,7 @@ public static class PersonnelNumbers
     public static bool IsWellFormed(string number)
     {
         ArgumentNullException.ThrowIfNull(number);
-        return number.All(character => char.IsAsciiLetterOrDigit(character) || character is '-' or '_' or '.' or '/');
+        return number.All(character => char.IsAsciiLetterOrDigit(character) || character is '-' or '_' or '.' or '/')
+            && number.Any(char.IsAsciiLetterOrDigit);
     }
 }

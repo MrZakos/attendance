@@ -10,7 +10,13 @@ internal sealed class EmployeeConfiguration : IEntityTypeConfiguration<Employee>
 {
     public void Configure(EntityTypeBuilder<Employee> builder)
     {
-        builder.ToTable("Employees", table => table.RequireTenant());
+        builder.ToTable("Employees", table =>
+        {
+            table.RequireTenant();
+            table.HasCheckConstraint(
+                "CK_Employees_PersonnelNumber",
+                "[PersonnelNumber] COLLATE Latin1_General_BIN2 NOT LIKE '%[^A-Za-z0-9._/-]%' AND [PersonnelNumber] COLLATE Latin1_General_BIN2 LIKE '%[A-Za-z0-9]%'");
+        });
 
         builder.HasKey(employee => new { employee.TenantId, employee.Id });
         builder.Property(employee => employee.TenantId);

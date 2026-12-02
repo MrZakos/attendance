@@ -51,8 +51,8 @@ Each decision was put to the owner as a prompt with a recommended default. When 
 | 2026-12-01 | Heavy test runs in CI, one local walkthrough after Phase 5e | The developer machine ran critically low on memory during a local `aspire run` |
 | 2026-12-01 | The README becomes a welcome page with Mermaid architecture diagrams as the last step of Phase 5 | Diagrams change in the same pull request as the code |
 | 2026-12-01 | One ready-made demo account per role, locally and in deployments, with fixed passwords and authenticator keys in the README | The system is presented as a demo proof of concept; real customers start on a fresh database with `demo-accounts=false` |
-| 2026-12-02 | Personnel numbers use only A-Z, a-z, 0-9 and - _ . / | Two numbers never look alike in lists or the payroll export; a form or CSV line with any other character is refused and listed |
 | 2026-12-01 | An admin signs in again with two steps before resetting someone's password or authenticator, when their last sign-in is over 10 minutes old | The rule for removing your own passkey; a left-open admin session cannot take over an employee's account (Phase 5c-3) |
+| 2026-12-02 | Personnel numbers use only A-Z, a-z, 0-9 and - _ . /, with at least one letter or digit | Letters from other alphabets, long dashes, spaces and invisible characters cannot make two numbers look alike in lists or the payroll export; a form or CSV line with any other character is refused and listed |
 
 ## 3. Technical decisions made while building
 
@@ -114,7 +114,8 @@ Each decision was put to the owner as a prompt with a recommended default. When 
 | A CSV header in another language | Refused as `header`, because the header row is required; without that rule its first row would be imported as an employee | Unit |
 | A CSV row with data only past its fifth field | Kept and reported as `row: columns`, not skipped as blank | Unit |
 | A name or personnel number with a line break or a direction override | Refused in employee and admin display names and team and company names (`PlainText`), and by the narrower personnel-number rule; passkey names, which only their owner sees, are only trimmed | Unit |
-| Two personnel numbers that look alike, through a letter from another alphabet, a long dash, a space or an invisible character | Refused as `invalid`: personnel numbers allow only A-Z, a-z, 0-9 and - _ . / (owner decision 2026-12-02) | Unit |
+| Two personnel numbers that look alike, through a letter from another alphabet, a long dash, a space or an invisible character | Refused as `invalid`: personnel numbers allow only A-Z, a-z, 0-9 and - _ . / (owner decision 2026-12-02); a check constraint holds the same rule for direct writers | Unit and end-to-end |
+| A personnel number made only of marks, such as `-` | Refused as `invalid`: a number needs at least one letter or digit | Unit and end-to-end |
 | The answer to an import is lost | The added employees stay pending; importing again reports them `Unchanged`, and the admin issues their codes with the password reset | Documented |
 | Concurrent edits by two admins | `If-Match` with versions; 412 for a real conflict | End-to-end |
 

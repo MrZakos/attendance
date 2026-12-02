@@ -28,6 +28,13 @@ public sealed class PersonnelNumbersTests
         PersonnelNumbers.Clean("P" + char.ConvertFromUtf32(code) + "1").ShouldBeNull();
 
     [Theory]
+    [InlineData("-")]
+    [InlineData("--")]
+    [InlineData("./_")]
+    public void ANumberNeedsALetterOrADigit(string number) =>
+        PersonnelNumbers.Clean(number).ShouldBeNull();
+
+    [Theory]
     [InlineData(null)]
     [InlineData("   ")]
     public void ANumberIsRequired(string? number) =>
