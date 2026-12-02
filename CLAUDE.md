@@ -269,6 +269,20 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
   - The log holds clock actions and refusals, corrections, company, team and employee changes, and the sign-ins and factor changes of the company's people. Operator and platform events (`PlatformAuditEvents`) have no read endpoint.
 - `AuditEventId` and `ShiftId` compare through `SqlOrder`, SQL Server's uniqueidentifier order, so EF Core translates the keyset comparison and memory agrees with the database. `TimeCursor` encodes both cursors.
 
+## Payroll samples
+
+- `/api/v1/months`, for company admins, answers with samples (owner decision 2026-12-02: no real payroll):
+  - `GET ?year` (2000 to 2999, the audit query's bounds) lists the twelve months, all `Open`;
+  - `POST /{yyyy-MM}/lock` answers `Locked` and keeps nothing, so the list still says `Open`;
+  - `POST /{yyyy-MM}/reopen` needs a reason under the correction rule (`CorrectionSteps.Reason`: at most 500 characters on one line) and answers `Open`;
+  - `GET /{yyyy-MM}/export?format=csv|xlsx` sends `payroll-sample-yyyy-MM.csv` or `.xlsx`.
+- The endpoints live in `src/Attendance.Api/Payroll` with no handler, no table and no audit row, and every OpenAPI description says they are samples. A month must be exactly `yyyy-MM` (`PayrollMonths`), checked in the handler rather than by a route constraint, so a bad month answers 400, not 404.
+- The sample (`PayrollSample`) holds two made-up people, SAMPLE-001 Anna Muster and SAMPLE-002 Beat Beispiel, on the first three weekdays of the month: a `shift` row per shift and a `day` row per person and day.
+  - CSV: UTF-8 with a byte-order mark, CRLF, RFC 4180 quoting, invariant numbers.
+  - XLSX: one sheet written with DocumentFormat.OpenXml 3.5.1, text as inline strings and hours as numbers formatted `0.00`; the unit tests run the SDK's validator on a generated workbook.
+- `PayrollDocument` completes the contract: `format` is required and is `csv` or `xlsx`, `month` has the pattern `yyyy-MM`, and `year` has its bounds, so the Phase 7 client is generated with them.
+- There is no retention purge and no contract-end export or deletion (owner decisions 2026-12-02): `RetentionYears` is stored and checked (5 to 30), but nothing acts on it.
+
 ## Worker jobs
 
 - `src/Attendance.Worker` hosts `JobScheduler` and the Redis lock (`RedisJobLock`, `AddRedisJobLock`), so only the worker depends on Redis. Each `IJob` runs at start, then every `Interval`; `Jobs:Enabled=false` (the end-to-end fixture) only starts the job metrics at 0. The runner, contracts and metrics live in `src/Attendance.Application/Jobs`; the jobs and `AddJobs` in `src/Attendance.Infrastructure/Jobs`.
