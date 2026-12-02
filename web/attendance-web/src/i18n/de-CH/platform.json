@@ -25,7 +25,7 @@
   "invite": "Einladung erstellen",
   "inviting": "Wird erstellt …",
   "codeTitle": "Diese Angaben weitergeben",
-  "codeIntro": "Damit aktiviert die Person ihr Konto. Der Code wird nur jetzt angezeigt und läuft am {{expires}} ab.",
+  "codeIntro": "Damit aktiviert die Person ihr Konto. Der Code wird nur jetzt angezeigt und läuft am {{expires}} ({{zone}}) ab.",
   "signInName": "Anmeldename",
   "activationCode": "Aktivierungscode",
   "copy": "Kopieren",

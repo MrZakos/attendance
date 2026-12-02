@@ -6,35 +6,30 @@ import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useCopy } from "../app/useCopy";
+import { StepHeading } from "../layout/StepHeading";
 
 export function RecoveryCodes({
   codes,
   titleId,
+  focus = false,
   onDone,
 }: {
   codes: readonly string[];
   titleId?: string;
+  focus?: boolean;
   onDone: () => void;
 }) {
   const { t } = useTranslation("auth");
   const [stored, setStored] = useState(false);
-  const [copied, setCopied] = useState(false);
-
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(codes.join("\n"));
-      setCopied(true);
-    } catch {
-      setCopied(false);
-    }
-  };
+  const { copied, copy } = useCopy();
 
   return (
     <Stack spacing={2.5}>
       <Stack spacing={1.5} data-print>
-        <Typography id={titleId} variant="h5" component="h2">
+        <StepHeading id={titleId} variant="h5" focus={focus}>
           {t("recovery.title")}
-        </Typography>
+        </StepHeading>
         <Typography>{t("recovery.intro")}</Typography>
         <Box
           component="ol"
@@ -54,7 +49,7 @@ export function RecoveryCodes({
         </Box>
       </Stack>
       <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
-        <Button variant="outlined" onClick={() => void copy()}>
+        <Button variant="outlined" onClick={() => void copy(codes.join("\n"))}>
           {copied ? t("recovery.copied") : t("recovery.copy")}
         </Button>
         <Button variant="outlined" onClick={() => window.print()}>

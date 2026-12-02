@@ -68,6 +68,10 @@ describe("activating an account", () => {
     const help = await screen.findByText(/This password is too common/);
     expect(help).toHaveTextContent("The password must not contain your sign-in name.");
     expect(help).toHaveTextContent("The password does not meet the rules.");
+    expect(screen.getByLabelText(/^new password/i)).toHaveFocus();
+    expect(screen.getByLabelText(/^new password/i)).toHaveAccessibleDescription(
+      /This password is too common/,
+    );
   });
 
   it("explains a wrong or expired code", async () => {

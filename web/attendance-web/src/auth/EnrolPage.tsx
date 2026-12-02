@@ -12,25 +12,30 @@ import Typography from "@mui/material/Typography";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
-import { useNavigate, useSearchParams } from "react-router";
-import { failureFromError, failureOf, type Failure } from "../api/problems";
+import { Navigate, useNavigate, useSearchParams } from "react-router";
+import { failureOf } from "../api/problems";
 import { useServices } from "../app/services";
 import { z } from "../app/validation";
+import { StepHeading } from "../layout/StepHeading";
+import { authenticatorCode } from "./codes";
+import { addPasskey } from "./passkeys";
 import { ProblemAlert } from "./ProblemAlert";
 import { QrCode } from "./QrCode";
-import { useReauthenticate, withReauthentication } from "./reauthentication";
+import { useReauthenticate } from "./reauthentication";
 import { RecoveryCodes } from "./RecoveryCodes";
-import { useRefreshIdentity } from "./session";
-import { createPasskey, PasskeyCancelled, PasskeyUnavailable, passkeysSupported } from "./webauthn";
+import { needsSecondStep, useRefreshIdentity, useSession } from "./session";
+import { useAction } from "./useAction";
+import { passkeysSupported } from "./webauthn";
+import { withReauthentication } from "./withReauthentication";
 
 type Phase =
   | { kind: "choose" }
   | { kind: "authenticator"; sharedKey: string; uri: string }
   | { kind: "codes"; codes: readonly string[] };
 
-type PasskeyMessage = "passkeyCancelled" | "passkeyUnsupported";
-
-const enableForm = z.object({ code: z.string().regex(/^\s*\d{3}\s?\d{3}\s*$/) });
+const enableForm = z.object({
+  code: z.string().refine((code) => authenticatorCode(code) !== undefined),
+});
 
 type EnableForm = z.infer<typeof enableForm>;
 
@@ -41,43 +46,33 @@ export function EnrolPage() {
   const refreshIdentity = useRefreshIdentity();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const { data: session } = useSession();
   const addingAuthenticator = searchParams.get("method") === "authenticator";
   const [phase, setPhase] = useState<Phase>({ kind: "choose" });
-  const [failure, setFailure] = useState<Failure>();
-  const [message, setMessage] = useState<PasskeyMessage>();
-  const [busy, setBusy] = useState(false);
+  const action = useAction();
+
+  if (phase.kind === "choose" && session !== undefined) {
+    if (addingAuthenticator && session.authenticatorEnabled) {
+      return <Navigate to="/account" replace />;
+    }
+
+    if (!addingAuthenticator && !needsSecondStep(session)) {
+      return <Navigate to="/" replace />;
+    }
+  }
 
   const leave = async () => {
     await refreshIdentity();
     await navigate(addingAuthenticator ? "/account" : "/", { replace: true });
   };
 
-  const run = async (work: () => Promise<void>) => {
-    setBusy(true);
-    setFailure(undefined);
-    setMessage(undefined);
-    try {
-      await work();
-    } catch (error) {
-      if (error instanceof PasskeyCancelled) {
-        setMessage("passkeyCancelled");
-      } else if (error instanceof PasskeyUnavailable) {
-        setMessage("passkeyUnsupported");
-      } else {
-        setFailure(failureFromError(error));
-      }
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const startAuthenticator = () =>
-    run(async () => {
+    action.run(async () => {
       const { data, error, response } = await withReauthentication(reauthenticate, () =>
         api.POST("/auth/mfa/authenticator"),
       );
       if (data === undefined) {
-        setFailure(failureOf(response, error));
+        action.fail(failureOf(response, error));
         return;
       }
 
@@ -85,34 +80,27 @@ export function EnrolPage() {
     });
 
   const enable = (code: string) =>
-    run(async () => {
-      const { data, error, response } = await api.POST("/auth/mfa/authenticator/enable", {
-        body: { code: code.replaceAll(/\s/g, "") },
-      });
+    action.run(async () => {
+      const { data, error, response } = await withReauthentication(reauthenticate, () =>
+        api.POST("/auth/mfa/authenticator/enable", { body: { code } }),
+      );
       if (data === undefined) {
-        setFailure(failureOf(response, error));
+        action.fail(failureOf(response, error));
         return;
       }
 
       setPhase({ kind: "codes", codes: data.recoveryCodes });
     });
 
-  const addPasskey = () =>
-    run(async () => {
-      const options = await withReauthentication(reauthenticate, () =>
-        api.POST("/auth/passkeys/creation-options"),
+  const createPasskey = () =>
+    action.run(async () => {
+      const { error, response } = await addPasskey(
+        api,
+        reauthenticate,
+        t("account.passkeyName", { number: 1 }),
       );
-      if (options.data === undefined) {
-        setFailure(failureOf(options.response, options.error));
-        return;
-      }
-
-      const credential = await createPasskey(options.data);
-      const { error, response } = await api.POST("/auth/passkeys", {
-        body: { credential, name: t("account.passkeyName", { number: 1 }) },
-      });
       if (!response.ok) {
-        setFailure(failureOf(response, error));
+        action.fail(failureOf(response, error));
         return;
       }
 
@@ -125,8 +113,10 @@ export function EnrolPage() {
         <Typography variant="h4" component="h1">
           {t("enrol.title")}
         </Typography>
-        {failure !== undefined && <ProblemAlert failure={failure} />}
-        {message !== undefined && <Alert severity="error">{t(`steps.${message}`)}</Alert>}
+        {action.failure !== undefined && <ProblemAlert failure={action.failure} />}
+        {action.message !== undefined && (
+          <Alert severity="error">{t(`steps.${action.message}`)}</Alert>
+        )}
         {phase.kind === "choose" && (
           <>
             <Typography>{addingAuthenticator ? t("enrol.addIntro") : t("enrol.intro")}</Typography>
@@ -143,7 +133,7 @@ export function EnrolPage() {
                 <CardActions>
                   <Button
                     variant="contained"
-                    disabled={busy}
+                    disabled={action.busy}
                     onClick={() => void startAuthenticator()}
                   >
                     {t("enrol.start")}
@@ -161,8 +151,12 @@ export function EnrolPage() {
                     </Typography>
                   </CardContent>
                   <CardActions>
-                    <Button variant="contained" disabled={busy} onClick={() => void addPasskey()}>
-                      {busy ? t("enrol.addingPasskey") : t("enrol.addPasskey")}
+                    <Button
+                      variant="contained"
+                      disabled={action.busy}
+                      onClick={() => void createPasskey()}
+                    >
+                      {action.busy ? t("enrol.addingPasskey") : t("enrol.addPasskey")}
                     </Button>
                   </CardActions>
                 </Card>
@@ -174,12 +168,12 @@ export function EnrolPage() {
           <AuthenticatorSetup
             sharedKey={phase.sharedKey}
             uri={phase.uri}
-            busy={busy}
+            busy={action.busy}
             onEnable={(code) => void enable(code)}
           />
         )}
         {phase.kind === "codes" && (
-          <RecoveryCodes codes={phase.codes} onDone={() => void leave()} />
+          <RecoveryCodes codes={phase.codes} focus onDone={() => void leave()} />
         )}
       </Stack>
     </Container>
@@ -210,8 +204,11 @@ function AuthenticatorSetup({
       component="form"
       noValidate
       spacing={2.5}
-      onSubmit={(event) => void handleSubmit(({ code: typed }) => onEnable(typed))(event)}
+      onSubmit={(event) =>
+        void handleSubmit(({ code: typed }) => onEnable(authenticatorCode(typed) ?? typed))(event)
+      }
     >
+      <StepHeading focus>{t("enrol.authenticator")}</StepHeading>
       <Typography>{t("enrol.scan")}</Typography>
       <Box
         sx={{

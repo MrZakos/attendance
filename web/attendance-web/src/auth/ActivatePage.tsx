@@ -60,6 +60,7 @@ export function ActivatePage() {
   const {
     register,
     handleSubmit,
+    setError,
     formState: { errors, isSubmitting },
   } = useForm<ActivationForm>({
     resolver: zodResolver(activationForm),
@@ -81,6 +82,7 @@ export function ActivatePage() {
       const rejected = passwordRulesOf(error);
       if (rejected.length > 0) {
         setRules(rejected);
+        setError("password", { type: "server" }, { shouldFocus: true });
         return;
       }
 

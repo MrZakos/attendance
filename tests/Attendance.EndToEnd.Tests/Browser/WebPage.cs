@@ -132,18 +132,30 @@ public sealed class WebPage : IAsyncDisposable
         }
     }
 
-    public Task ScreenshotAsync(string name) => ShootAsync($"{name}-{_look}", fullPage: true);
+    public Task ScreenshotAsync(string name, bool fullPage = true) => ShootAsync($"{name}-{_look}", fullPage);
 
     private async Task ShootAsync(string file, bool fullPage)
     {
         var folder = RepositoryFiles.PathOf("artifacts", "screenshots");
         Directory.CreateDirectory(folder);
+        var size = Page.ViewportSize ?? throw new InvalidOperationException("The page has no viewport.");
+        var height = fullPage ? await Page.EvaluateAsync<int>("() => document.documentElement.scrollHeight") : size.Height;
+        if (height > size.Height)
+        {
+            await Page.SetViewportSizeAsync(size.Width, height);
+            await Page.WaitForFunctionAsync("height => window.innerHeight === height", height);
+        }
+
         await Page.ScreenshotAsync(new PageScreenshotOptions
         {
             Path = Path.Combine(folder, $"{file}.png"),
-            FullPage = fullPage,
             Animations = ScreenshotAnimations.Disabled,
         });
+
+        if (height > size.Height)
+        {
+            await Page.SetViewportSizeAsync(size.Width, size.Height);
+        }
     }
 
     public async ValueTask DisposeAsync() => await _context.DisposeAsync();

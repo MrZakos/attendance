@@ -4,37 +4,71 @@ import DialogActions from "@mui/material/DialogActions";
 import DialogContent from "@mui/material/DialogContent";
 import DialogTitle from "@mui/material/DialogTitle";
 import Typography from "@mui/material/Typography";
-import { createContext, useCallback, useContext, useId, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useTranslation } from "react-i18next";
-import { readProblem } from "../api/problems";
 import { leavePage } from "../app/leavePage";
-import { sessionQueryKey, useServices } from "../app/services";
-import { useSession, type Session } from "./session";
+import { useServices } from "../app/services";
+import { sessionQuery, useSession, type Session } from "./session";
 import { SignInSteps } from "./SignInSteps";
+import type { Reauthenticate } from "./withReauthentication";
 
-export type Reauthenticate = () => Promise<boolean>;
-
-export const reauthenticationRequired = "reauthentication-required";
+type Request = {
+  id: number;
+  confirmed: Promise<boolean>;
+  settle: (confirmed: boolean) => void;
+};
 
 const ReauthenticationContext = createContext<Reauthenticate | undefined>(undefined);
 
 export function ReauthenticationProvider({ children }: { children: ReactNode }) {
-  const [pending, setPending] = useState<((confirmed: boolean) => void) | undefined>();
+  const open = useRef<Request | undefined>(undefined);
+  const lastId = useRef(0);
+  const [request, setRequest] = useState<Request>();
 
-  const reauthenticate = useCallback(
-    () => new Promise<boolean>((resolve) => setPending(() => resolve)),
-    [],
-  );
+  const reauthenticate = useCallback(() => {
+    if (open.current !== undefined) {
+      return open.current.confirmed;
+    }
 
-  const finish = (confirmed: boolean) => {
-    pending?.(confirmed);
-    setPending(undefined);
+    let settle: (confirmed: boolean) => void = () => undefined;
+    const confirmed = new Promise<boolean>((resolve) => {
+      settle = resolve;
+    });
+    lastId.current += 1;
+    const created: Request = { id: lastId.current, confirmed, settle };
+    open.current = created;
+    setRequest(created);
+    return confirmed;
+  }, []);
+
+  const finish = (id: number, confirmed: boolean) => {
+    const current = open.current;
+    if (current?.id !== id) {
+      return;
+    }
+
+    open.current = undefined;
+    setRequest(undefined);
+    current.settle(confirmed);
   };
 
   return (
     <ReauthenticationContext value={reauthenticate}>
       {children}
-      {pending !== undefined && <ReauthenticationDialog onFinish={finish} />}
+      {request !== undefined && (
+        <ReauthenticationDialog
+          key={request.id}
+          onFinish={(confirmed) => finish(request.id, confirmed)}
+        />
+      )}
     </ReauthenticationContext>
   );
 }
@@ -48,30 +82,23 @@ export function useReauthenticate(): Reauthenticate {
   return reauthenticate;
 }
 
-export async function withReauthentication<T extends { error?: unknown; response: Response }>(
-  reauthenticate: Reauthenticate,
-  call: () => Promise<T>,
-): Promise<T> {
-  const first = await call();
-  if (
-    first.response.status !== 403 ||
-    readProblem(first.error)?.code !== reauthenticationRequired
-  ) {
-    return first;
-  }
-
-  return (await reauthenticate()) ? call() : first;
-}
-
 function ReauthenticationDialog({ onFinish }: { onFinish: (confirmed: boolean) => void }) {
   const { t } = useTranslation("auth");
-  const { queryClient } = useServices();
+  const { api, queryClient } = useServices();
   const { data } = useSession();
   const [person] = useState(data?.userId);
+  const [passkeyOnly] = useState(data?.mfaEnrolled === true && !data.authenticatorEnabled);
   const titleId = useId();
 
-  const confirm = () => {
-    if (queryClient.getQueryData<Session>(sessionQueryKey)?.userId !== person) {
+  const confirm = async () => {
+    let now: Session | undefined;
+    try {
+      now = await queryClient.fetchQuery({ ...sessionQuery(api), staleTime: 0, retry: false });
+    } catch {
+      now = undefined;
+    }
+
+    if (now?.userId !== person) {
       leavePage("/");
       return;
     }
@@ -87,6 +114,7 @@ function ReauthenticationDialog({ onFinish }: { onFinish: (confirmed: boolean) =
         <SignInSteps
           fixedName={data?.signInName ?? undefined}
           keepData
+          passkeyOnly={passkeyOnly}
           onSignedIn={confirm}
           onEnrolmentNeeded={confirm}
         />

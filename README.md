@@ -5,7 +5,7 @@
 **A multi-tenant employee attendance system in which no clock time comes from a device.** Employees clock in and out from a browser; the server takes every clock time from an external Europe/Zurich time source and stores it with its UTC offset. Many companies share one deployment, and each company's data is isolated twice: in EF Core and in SQL Server row-level security.
 
 - **Built with** .NET 11, Aspire 17, Minimal APIs, EF Core 11 on SQL Server, a YARP gateway, and Redis for job locks only. The browser app is React 19 with Vite, TypeScript 7 and MUI, served by the API from the same origin.
-- **Where it stands:** Phases 0 to 6 are merged and tested, and Phase 7, the browser app, is under way. About 815 .NET tests and 90 web app tests run on every pull request; 214 of the .NET tests run end to end against real SQL Server and Redis, 16 of those in Chromium. It is a demo proof of concept, not yet ready for paying customers ([production readiness](#production-readiness)).
+- **Where it stands:** Phases 0 to 6 are merged and tested, and Phase 7, the browser app, is under way. About 815 .NET tests and 108 web app tests run on every pull request; 214 of the .NET tests run end to end against real SQL Server and Redis, 16 of those in Chromium. It is a demo proof of concept, not yet ready for paying customers ([production readiness](#production-readiness)).
 - **Read more:**
   - [Specification and implementation plan](https://claude.ai/artifact/2Bn8VRswC8dcU11gqaxbWB), the source of truth;
   - [one-page summary](https://claude.ai/artifact/CeLc34fqBNeBV499VAE8mo);
@@ -115,7 +115,7 @@ The system is presented as a demo proof of concept, so `aspire run` and every de
   The keys never change, so the app keeps working although the local database starts empty on every run.
 - **Signing in**: in the app, the password and then the authenticator app's current code (not for the employee). Through the API: `POST /auth/sign-in`, then `POST /auth/sign-in/authenticator` with the code.
 - **One person per account at a time**: each code works once, so two people signing in as the same account close together refuse each other's codes for up to about a minute, and failed codes count towards the 15-minute lockout.
-- **Anyone who can read this README can sign in to a deployment while the demo is on**, also as a platform operator. That operator can create, suspend and resume any company, and invite an admin into any company whose own admin has not activated yet. Visitors can change or break the demo; running the migrations job again, or `aspire run` locally, puts the four accounts, Demo AG and its team back, and removes passkeys and recovery codes visitors added to them.
+- **Anyone who can read this README can sign in to a deployment while the demo is on**, also as a platform operator. That operator sees every company in a list, can create, suspend and resume any company, and can invite an admin into any company whose own admin has not activated yet. Visitors can change or break the demo; running the migrations job again, or `aspire run` locally, puts the four accounts, Demo AG and its team back, and removes passkeys and recovery codes visitors added to them.
 - **Real customers start on a fresh database with the demo off**: deploy them with the AppHost parameter `demo-accounts` set to `false`, and never switch the demo on where real companies live. Setting `false` on a demo deployment deactivates the four accounts, ends their sessions, and then suspends Demo AG and every company the platform audit records as created by the demo operator, on the next migrations run; every later run with the demo off suspends them again. Admins it invited into other companies are out of its reach. The real operator, `operator@platform`, is never a demo account. Setting it back to `true` restores the four.
 
 ## Run locally
@@ -247,7 +247,7 @@ The system is **not ready for paying customers yet**. The core protections are b
 - **Web app (Phases 7a and 7b):** sign-in with an authenticator code, a recovery code or a passkey; activation; setting up the second step with the recovery codes shown once; the account page with passkeys and new recovery codes; a sign-in again before sensitive changes; the operator's companies with invitations, suspend and resume. In German and English, installable from the browser, with a client generated from the API contract.
 - **Demo:** one documented account per role, put back into its documented state by every migrations run, and switched off with one parameter.
 - **Observability:** health checks, OpenTelemetry to the Aspire dashboard, and a local Prometheus and Grafana dashboard.
-- **CI on every pull request:** a build with analyzers and warnings as errors; about 815 .NET tests, 214 of them end to end against real SQL Server and Redis, and 90 web app tests; a secret scan. The live time-source contract tests run nightly and on demand.
+- **CI on every pull request:** a build with analyzers and warnings as errors; about 815 .NET tests, 214 of them end to end against real SQL Server and Redis, and 108 web app tests; a secret scan. The live time-source contract tests run nightly and on demand.
 - **Security documentation:** a [STRIDE threat model](docs/threat-model.md) and a [decision record](DECISIONS.md).
 
 ### Outstanding
@@ -355,7 +355,7 @@ npm test
 
 ## Status
 
-Phases 0 to 6 are merged. Phase 5 meets its gate in CI; one local walkthrough of the whole system follows when the developer machine has memory free. Phase 6 was trimmed to the core (owner decisions 2026-12-02): the payroll endpoints answer with samples, and admins export one person's data as a JSON file; there is no retention purge and no contract-end export or deletion. Phase 7, the React front end for all four roles, is under way in four pull requests: 7a the foundation and password sign-in, 7b the second steps and the operator (both merged), 7c the employee and manager screens, 7d administration and the gate report. The phases and their gates are in section 7 of the specification.
+Phases 0 to 6 are merged. Phase 5 meets its gate in CI; one local walkthrough of the whole system follows when the developer machine has memory free. Phase 6 was trimmed to the core (owner decisions 2026-12-02): the payroll endpoints answer with samples, and admins export one person's data as a JSON file; there is no retention purge and no contract-end export or deletion. Phase 7, the React front end for all four roles, is under way in four pull requests: 7a the foundation and password sign-in, 7b the second steps and the operator, 7c the employee and manager screens, 7d administration and the gate report. The phases and their gates are in section 7 of the specification.
 
 | Phase | Delivered | Pull requests |
 | --- | --- | --- |

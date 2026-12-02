@@ -7,6 +7,13 @@ export class PasskeyUnavailable extends Error {
   }
 }
 
+export class PasskeyExists extends Error {
+  constructor() {
+    super("This device already holds one of the account's passkeys.");
+    this.name = "PasskeyExists";
+  }
+}
+
 export class PasskeyCancelled extends Error {
   constructor() {
     super("The passkey was not used.");
@@ -48,14 +55,21 @@ async function asked(ask: () => Promise<Credential | null>): Promise<PasskeyResp
 
     return credential.toJSON();
   } catch (error) {
-    if (
-      error instanceof DOMException &&
-      (error.name === "NotAllowedError" || error.name === "AbortError")
-    ) {
-      throw new PasskeyCancelled();
+    if (error instanceof PasskeyCancelled) {
+      throw error;
     }
 
-    throw error;
+    if (error instanceof DOMException) {
+      if (error.name === "NotAllowedError" || error.name === "AbortError") {
+        throw new PasskeyCancelled();
+      }
+
+      if (error.name === "InvalidStateError") {
+        throw new PasskeyExists();
+      }
+    }
+
+    throw new PasskeyUnavailable();
   }
 }
 

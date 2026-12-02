@@ -22,6 +22,7 @@ import { useTranslation } from "react-i18next";
 import { failureFromError, failureOf, readProblem, type Failure } from "../api/problems";
 import type { components } from "../api/schema";
 import { useServices } from "../app/services";
+import { useCopy } from "../app/useCopy";
 import { z } from "../app/validation";
 import { ProblemAlert } from "../auth/ProblemAlert";
 import { platformTimeZone } from "../auth/session";
@@ -59,8 +60,8 @@ function markRejectedFields<T extends FieldValues>(
 ): boolean {
   const rejected = Object.keys(readProblem(body)?.errors ?? {});
   const known = fields.filter((field) => rejected.includes(field));
-  for (const field of known) {
-    setError(field, { type: "server" });
+  for (const [index, field] of known.entries()) {
+    setError(field, { type: "server" }, { shouldFocus: index === 0 });
   }
 
   return known.length > 0;
@@ -193,7 +194,12 @@ export function InviteAdminDialog({ company, onClose }: { company: Company; onCl
           onClose={onClose}
         />
       ) : (
-        <InvitationDetails invitation={invitation} titleId={titleId} onClose={onClose} />
+        <InvitationDetails
+          invitation={invitation}
+          zone={company.timeZoneId}
+          titleId={titleId}
+          onClose={onClose}
+        />
       )}
     </Dialog>
   );
@@ -295,24 +301,17 @@ function InvitationForm({
 
 function InvitationDetails({
   invitation,
+  zone,
   titleId,
   onClose,
 }: {
   invitation: Invitation;
+  zone: string;
   titleId: string;
   onClose: () => void;
 }) {
   const { t, i18n } = useTranslation("platform");
-  const [copied, setCopied] = useState(false);
-
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(`${invitation.signInName}\n${invitation.activationCode}`);
-      setCopied(true);
-    } catch {
-      setCopied(false);
-    }
-  };
+  const { copied, copy } = useCopy();
 
   return (
     <>
@@ -321,7 +320,8 @@ function InvitationDetails({
         <Stack spacing={2} data-print>
           <Typography>
             {t("codeIntro", {
-              expires: formatDateTime(invitation.expiresAt, platformTimeZone, i18n.language),
+              expires: formatDateTime(invitation.expiresAt, zone, i18n.language),
+              zone,
             })}
           </Typography>
           <Box component="dl" sx={{ m: 0, display: "grid", gap: 1 }}>
@@ -349,7 +349,9 @@ function InvitationDetails({
         </Stack>
       </DialogContent>
       <DialogActions sx={{ flexWrap: "wrap", gap: 1 }}>
-        <Button onClick={() => void copy()}>{copied ? t("copied") : t("copy")}</Button>
+        <Button onClick={() => void copy(`${invitation.signInName}\n${invitation.activationCode}`)}>
+          {copied ? t("copied") : t("copy")}
+        </Button>
         <Button onClick={() => window.print()}>{t("print")}</Button>
         <Button variant="contained" onClick={onClose}>
           {t("done")}

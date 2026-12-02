@@ -114,13 +114,11 @@ public sealed class OperatorFlowTests(AppHostFixture fixture, BrowserFixture bro
     {
         await using var platform = await WebPage.OpenAsync(browser, fixture.GatewayAddress, "de-CH", WebPage.Desktop);
         await SignInAsTheOperatorAsync(platform);
-        await platform.ScreenshotEveryLookAsync("companies", fullPage: false);
-
         await platform.Button("Neue Firma").ClickAsync();
         var creation = platform.Dialog("Neue Firma");
         await creation.GetByLabel(WebPage.Label("Name")).FillAsync(companyName);
         await creation.GetByLabel(WebPage.Label("Kürzel")).FillAsync(code);
-        await platform.ScreenshotAsync("company-new");
+        await platform.ScreenshotAsync("company-new", fullPage: false);
         await creation.GetByRole(AriaRole.Button, new LocatorGetByRoleOptions { Name = "Erstellen", Exact = true }).ClickAsync();
         await Expect(creation).ToBeHiddenAsync();
 
@@ -135,9 +133,10 @@ public sealed class OperatorFlowTests(AppHostFixture fixture, BrowserFixture bro
         var issued = new People.IssuedAccount(
             await details.Locator("dd").Nth(0).InnerTextAsync(),
             await details.Locator("dd").Nth(1).InnerTextAsync());
-        await platform.ScreenshotAsync("company-invitation");
+        await platform.ScreenshotAsync("company-invitation", fullPage: false);
         await details.GetByRole(AriaRole.Button, new LocatorGetByRoleOptions { Name = "Fertig" }).ClickAsync();
         await Expect(details).ToBeHiddenAsync();
+        await platform.ScreenshotEveryLookAsync("companies", fullPage: false);
         await platform.ShouldBeCleanAsync();
         return issued;
     }

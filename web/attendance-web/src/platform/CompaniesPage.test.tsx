@@ -12,6 +12,7 @@ import {
   readBody,
 } from "../test/fakeServer";
 import { renderApp } from "../test/renderApp";
+import { setWideScreen } from "../test/screenWidth";
 
 type Listed = { id: string; code: string; name: string; status: string; timeZoneId: string };
 
@@ -70,7 +71,22 @@ describe("the operator's companies", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/platform/companies"));
   });
 
-  it("are listed with their code, zone and status", async () => {
+  it("are listed as cards with their code, zone and status on a phone", async () => {
+    renderApp("/platform/companies", platformServer());
+
+    const list = await screen.findByRole("list", { name: "Companies" });
+    const cards = within(list).getAllByRole("listitem");
+    expect(cards).toHaveLength(2);
+    expect(cards[0]).toContainElement(screen.getByRole("heading", { name: "Demo AG" }));
+    expect(cards[0]).toHaveTextContent("Code: demo");
+    expect(cards[0]).toHaveTextContent("Time zone: Europe/Zurich");
+    expect(cards[0]).toHaveTextContent("Active");
+    expect(cards[1]).toHaveTextContent("Suspended");
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  });
+
+  it("are listed in a table on a wider screen", async () => {
+    setWideScreen(true);
     renderApp("/platform/companies", platformServer());
 
     const table = await screen.findByRole("table", { name: "Companies" });
@@ -78,10 +94,12 @@ describe("the operator's companies", () => {
     expect(rows[1]).toHaveTextContent("Demo AG");
     expect(rows[1]).toHaveTextContent("Europe/Zurich");
     expect(rows[1]).toHaveTextContent("Active");
+    expect(rows[1]).toContainElement(screen.getByRole("button", { name: "Suspend: Demo AG" }));
     expect(rows[2]).toHaveTextContent("Suspended");
+    expect(rows[2]).toContainElement(screen.getByRole("button", { name: "Resume: Pause GmbH" }));
   });
 
-  it("gain a new company in Zurich time unless another zone is chosen", async () => {
+  it("gain a new company in Zurich time by default", async () => {
     const user = userEvent.setup();
     const server = platformServer();
     renderApp("/platform/companies", server);
@@ -101,6 +119,56 @@ describe("the operator's companies", () => {
       code: "muster",
       timeZoneId: "Europe/Zurich",
     });
+  });
+
+  it("gain a new company in the zone the operator chooses", async () => {
+    const user = userEvent.setup();
+    const server = platformServer();
+    renderApp("/platform/companies", server);
+
+    await user.click(await screen.findByRole("button", { name: "New company" }));
+    const dialog = await screen.findByRole("dialog", { name: "New company" });
+    await user.type(within(dialog).getByLabelText(/^name/i), "Berlin GmbH");
+    await user.type(within(dialog).getByLabelText(/^code/i), "berlin");
+    const zone = within(dialog).getByRole("combobox", { name: /time zone/i });
+    await user.clear(zone);
+    await user.type(zone, "Europe/Berl");
+    await user.click(await screen.findByRole("option", { name: "Europe/Berlin" }));
+    await user.click(within(dialog).getByRole("button", { name: "Create" }));
+
+    expect(await screen.findByText("Berlin GmbH")).toBeInTheDocument();
+    const created = server.requests.find(
+      (request) => request.method === "POST" && request.url.endsWith("/platform/tenants"),
+    );
+    expect(await created?.json()).toEqual({
+      name: "Berlin GmbH",
+      code: "berlin",
+      timeZoneId: "Europe/Berlin",
+    });
+  });
+
+  it("put the focus on a field the server refused", async () => {
+    const user = userEvent.setup();
+    renderApp(
+      "/platform/companies",
+      fakeServer({
+        "GET /auth/antiforgery": antiforgeryTokens(),
+        "GET /auth/session": () => json(200, operatorSession),
+        "GET /api/v1/platform/tenants": () => json(200, []),
+        "POST /api/v1/platform/tenants": () =>
+          json(400, { status: 400, code: "invalid-request", errors: { name: ["Name"] } }),
+      }),
+    );
+
+    await user.click(await screen.findByRole("button", { name: "New company" }));
+    const dialog = await screen.findByRole("dialog", { name: "New company" });
+    await user.type(within(dialog).getByLabelText(/^name/i), "Muster AG");
+    await user.type(within(dialog).getByLabelText(/^code/i), "muster");
+    await user.click(within(dialog).getByRole("button", { name: "Create" }));
+
+    const name = within(dialog).getByLabelText(/^name/i);
+    await waitFor(() => expect(name).toHaveFocus());
+    expect(name).toHaveAccessibleDescription("This value is not valid.");
   });
 
   it("refuse a code another company uses", async () => {
@@ -131,6 +199,7 @@ describe("the operator's companies", () => {
     const details = await screen.findByRole("dialog", { name: "Hand over these details" });
     expect(details).toHaveTextContent("chef@demo");
     expect(details).toHaveTextContent("WXYZ-1234-ABCD");
+    expect(details).toHaveTextContent(/expires on .+ \(Europe\/Zurich\)\./);
   });
 
   it("suspend a company only after a confirmation", async () => {

@@ -62,6 +62,20 @@ describe("the second sign-in step", () => {
     expect(server.codes).toEqual(["123456"]);
   });
 
+  it("moves the focus to each new step, and back to the first field when starting again", async () => {
+    const user = userEvent.setup();
+    renderApp("/sign-in", stepServer("authenticator"));
+
+    await passwordStep(user);
+    const heading = await screen.findByRole("heading", {
+      name: "Enter the code from your authenticator app",
+    });
+    await waitFor(() => expect(heading).toHaveFocus());
+
+    await user.click(screen.getByRole("button", { name: "Start again" }));
+    await waitFor(() => expect(screen.getByLabelText(/sign-in name/i)).toHaveFocus());
+  });
+
   it("explains a refused code and lets the person start again", async () => {
     const user = userEvent.setup();
     renderApp("/sign-in", stepServer("authenticator"));

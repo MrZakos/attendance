@@ -10,32 +10,25 @@ import Link from "@mui/material/Link";
 import Stack from "@mui/material/Stack";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { failureFromError, failureOf, type Failure } from "../api/problems";
 import type { components } from "../api/schema";
 import { useServices } from "../app/services";
 import { z } from "../app/validation";
+import { StepHeading } from "../layout/StepHeading";
+import { authenticatorCode } from "./codes";
+import { passkeyMessageOf, type PasskeyMessage } from "./passkeys";
 import { ProblemAlert } from "./ProblemAlert";
 import { useRefreshIdentity, useResetIdentity } from "./session";
-import {
-  PasskeyCancelled,
-  PasskeyUnavailable,
-  passkeysSupported,
-  signWithPasskey,
-} from "./webauthn";
+import { passkeysSupported, signWithPasskey } from "./webauthn";
 
 export type SignInNext = components["schemas"]["SignInView"]["next"];
 
 type Step = "password" | "authenticator" | "recovery" | "passkey";
 
-type StepMessage =
-  | "codeRejected"
-  | "recoveryRejected"
-  | "passkeyRejected"
-  | "passkeyCancelled"
-  | "passkeyUnsupported";
+type StepMessage = "codeRejected" | "recoveryRejected" | "passkeyRejected" | PasskeyMessage;
 
 type Answer = {
   data?: { next: SignInNext };
@@ -46,6 +39,7 @@ type Answer = {
 export type SignInStepsProps = {
   fixedName?: string;
   keepData?: boolean;
+  passkeyOnly?: boolean;
   onSignedIn: () => unknown;
   onEnrolmentNeeded: () => unknown;
 };
@@ -57,8 +51,6 @@ const passwordForm = z.object({
 
 type PasswordForm = z.infer<typeof passwordForm>;
 
-const sixDigits = /^\d{6}$/;
-
 const codeForm = z.object({ code: z.string() });
 
 type CodeForm = z.infer<typeof codeForm>;
@@ -66,6 +58,7 @@ type CodeForm = z.infer<typeof codeForm>;
 export function SignInSteps({
   fixedName,
   keepData = false,
+  passkeyOnly = false,
   onSignedIn,
   onEnrolmentNeeded,
 }: SignInStepsProps) {
@@ -73,7 +66,8 @@ export function SignInSteps({
   const { api } = useServices();
   const resetIdentity = useResetIdentity();
   const refreshIdentity = useRefreshIdentity();
-  const [step, setStep] = useState<Step>("password");
+  const [step, setStep] = useState<Step>(passkeyOnly ? "passkey" : "password");
+  const [moved, setMoved] = useState(false);
   const [failure, setFailure] = useState<Failure>();
   const [message, setMessage] = useState<StepMessage>();
 
@@ -84,6 +78,7 @@ export function SignInSteps({
 
   const goTo = (next: Step) => {
     clear();
+    setMoved(true);
     setStep(next);
   };
 
@@ -132,12 +127,11 @@ export function SignInSteps({
         "passkeyRejected",
       );
     } catch (error) {
-      if (error instanceof PasskeyCancelled) {
-        setMessage("passkeyCancelled");
-      } else if (error instanceof PasskeyUnavailable) {
-        setMessage("passkeyUnsupported");
-      } else {
+      const passkeyMessage = passkeyMessageOf(error);
+      if (passkeyMessage === undefined) {
         setFailure(failureFromError(error));
+      } else {
+        setMessage(passkeyMessage);
       }
     }
   };
@@ -155,6 +149,7 @@ export function SignInSteps({
       {step === "password" && (
         <PasswordStep
           fixedName={fixedName}
+          focus={moved}
           onSubmit={(values) => settle(api.POST("/auth/sign-in", { body: values }))}
           onPasskey={passkeysSupported() ? () => goTo("passkey") : undefined}
         />
@@ -162,6 +157,7 @@ export function SignInSteps({
       {step === "authenticator" && (
         <>
           <CodeStep
+            focus={moved}
             title={t("steps.authenticatorTitle")}
             label={t("steps.code")}
             numeric
@@ -178,6 +174,7 @@ export function SignInSteps({
       {step === "recovery" && (
         <>
           <CodeStep
+            focus={moved}
             title={t("steps.recoveryTitle")}
             label={t("steps.recoveryCode")}
             numeric={false}
@@ -196,8 +193,8 @@ export function SignInSteps({
       )}
       {step === "passkey" && (
         <>
-          <PasskeyStep onUse={confirmWithPasskey} />
-          {startAgain}
+          <PasskeyStep focus={moved} onUse={confirmWithPasskey} />
+          {!passkeyOnly && startAgain}
         </>
       )}
     </Stack>
@@ -206,10 +203,12 @@ export function SignInSteps({
 
 function PasswordStep({
   fixedName,
+  focus,
   onSubmit,
   onPasskey,
 }: {
   fixedName: string | undefined;
+  focus: boolean;
   onSubmit: (values: PasswordForm) => Promise<void>;
   onPasskey: (() => void) | undefined;
 }) {
@@ -219,6 +218,7 @@ function PasswordStep({
     register,
     handleSubmit,
     resetField,
+    setFocus,
     formState: { errors, isSubmitting },
   } = useForm<PasswordForm>({
     resolver: zodResolver(passwordForm),
@@ -226,6 +226,12 @@ function PasswordStep({
   });
   const name = register("signInName");
   const password = register("password");
+
+  useEffect(() => {
+    if (focus) {
+      setFocus(fixedName === undefined ? "signInName" : "password");
+    }
+  }, [focus, fixedName, setFocus]);
 
   const submit = handleSubmit(async (values) => {
     await onSubmit(values);
@@ -278,7 +284,13 @@ function PasswordStep({
         {isSubmitting ? t("signIn.submitting") : t("signIn.submit")}
       </Button>
       {onPasskey !== undefined && (
-        <Button variant="outlined" startIcon={<Fingerprint />} onClick={onPasskey} fullWidth>
+        <Button
+          variant="outlined"
+          startIcon={<Fingerprint />}
+          disabled={isSubmitting}
+          onClick={onPasskey}
+          fullWidth
+        >
           {t("reauth.usePasskey")}
         </Button>
       )}
@@ -287,11 +299,13 @@ function PasswordStep({
 }
 
 function CodeStep({
+  focus,
   title,
   label,
   numeric,
   onSubmit,
 }: {
+  focus: boolean;
   title: string;
   label: string;
   numeric: boolean;
@@ -308,9 +322,9 @@ function CodeStep({
   const code = register("code");
 
   const submit = handleSubmit(async ({ code: typed }) => {
-    const value = numeric ? typed.replaceAll(/\s/g, "") : typed.trim();
-    if (numeric ? !sixDigits.test(value) : value.length === 0) {
-      setError("code", { type: "required" });
+    const value = numeric ? authenticatorCode(typed) : typed.trim();
+    if (value === undefined || value.length === 0) {
+      setError("code", { type: "required" }, { shouldFocus: true });
       return;
     }
 
@@ -320,9 +334,7 @@ function CodeStep({
 
   return (
     <Stack component="form" noValidate spacing={2.5} onSubmit={(event) => void submit(event)}>
-      <Typography variant="h6" component="h2">
-        {title}
-      </Typography>
+      <StepHeading focus={focus}>{title}</StepHeading>
       <TextField
         {...code}
         inputRef={code.ref}
@@ -349,7 +361,7 @@ function CodeStep({
   );
 }
 
-function PasskeyStep({ onUse }: { onUse: () => Promise<void> }) {
+function PasskeyStep({ focus, onUse }: { focus: boolean; onUse: () => Promise<void> }) {
   const { t } = useTranslation("auth");
   const [waiting, setWaiting] = useState(false);
 
@@ -364,9 +376,7 @@ function PasskeyStep({ onUse }: { onUse: () => Promise<void> }) {
 
   return (
     <Stack spacing={2.5}>
-      <Typography variant="h6" component="h2">
-        {t("steps.passkeyTitle")}
-      </Typography>
+      <StepHeading focus={focus}>{t("steps.passkeyTitle")}</StepHeading>
       <Typography>{t("steps.passkeyBody")}</Typography>
       <Button
         variant="contained"

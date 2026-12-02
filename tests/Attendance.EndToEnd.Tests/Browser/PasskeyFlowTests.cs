@@ -67,7 +67,7 @@ public sealed class PasskeyFlowTests(AppHostFixture fixture, BrowserFixture brow
         var confirmation = web.Dialog("Confirm it's you");
         await Expect(confirmation).ToBeVisibleAsync();
         await web.ScreenshotAsync("reauthenticate");
-        await confirmation.GetByRole(AriaRole.Button, new LocatorGetByRoleOptions { Name = "Sign in with a passkey instead" }).ClickAsync();
+        await Expect(confirmation.GetByLabel(WebPage.Label("Password"))).ToHaveCountAsync(0);
         await confirmation.GetByRole(AriaRole.Button, new LocatorGetByRoleOptions { Name = "Use passkey" }).ClickAsync();
 
         await Expect(confirmation).ToBeHiddenAsync();

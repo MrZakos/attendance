@@ -19,21 +19,22 @@ import { useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink } from "react-router";
-import { FailureError, failureFromError, failureOf, type Failure } from "../api/problems";
+import { FailureError, failureFromError, failureOf } from "../api/problems";
 import type { components } from "../api/schema";
 import { useServices } from "../app/services";
 import { formatDate } from "../format/dateTime";
+import { addPasskey, nextPasskeyName } from "./passkeys";
 import { ProblemAlert } from "./ProblemAlert";
-import { useReauthenticate, withReauthentication } from "./reauthentication";
+import { useReauthenticate } from "./reauthentication";
 import { RecoveryCodes } from "./RecoveryCodes";
 import { displayTimeZone, useRefreshIdentity, useSession } from "./session";
 import { SignOutFailure } from "./SignOutFailure";
+import { useAction } from "./useAction";
 import { useSignOut } from "./useSignOut";
-import { createPasskey, PasskeyCancelled, PasskeyUnavailable, passkeysSupported } from "./webauthn";
+import { passkeysSupported } from "./webauthn";
+import { withReauthentication } from "./withReauthentication";
 
 type Passkey = components["schemas"]["PasskeyView"];
-
-type PasskeyMessage = "passkeyCancelled" | "passkeyUnsupported";
 
 export const passkeysQueryKey = ["passkeys"] as const;
 
@@ -44,11 +45,9 @@ export function AccountPage() {
   const refreshIdentity = useRefreshIdentity();
   const { data: session } = useSession();
   const signOut = useSignOut();
-  const [failure, setFailure] = useState<Failure>();
-  const [message, setMessage] = useState<PasskeyMessage>();
+  const action = useAction();
   const [codes, setCodes] = useState<readonly string[]>();
   const [removing, setRemoving] = useState<Passkey>();
-  const [busy, setBusy] = useState(false);
   const codesTitle = useId();
   const removeTitle = useId();
   const passkeys = useQuery({
@@ -70,62 +69,33 @@ export function AccountPage() {
   const zone = displayTimeZone(session);
   const nameOf = (passkey: Passkey) => passkey.name ?? t("account.unnamedPasskey");
 
-  const run = async (work: () => Promise<void>) => {
-    setBusy(true);
-    setFailure(undefined);
-    setMessage(undefined);
-    try {
-      await work();
-    } catch (error) {
-      if (error instanceof PasskeyCancelled) {
-        setMessage("passkeyCancelled");
-      } else if (error instanceof PasskeyUnavailable) {
-        setMessage("passkeyUnsupported");
-      } else {
-        setFailure(failureFromError(error));
-      }
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const refresh = async () => {
     await queryClient.invalidateQueries({ queryKey: passkeysQueryKey });
     await refreshIdentity();
   };
 
   const newRecoveryCodes = () =>
-    run(async () => {
+    action.run(async () => {
       const { data, error, response } = await withReauthentication(reauthenticate, () =>
         api.POST("/auth/mfa/recovery-codes"),
       );
       if (data === undefined) {
-        setFailure(failureOf(response, error));
+        action.fail(failureOf(response, error));
         return;
       }
 
       setCodes(data.recoveryCodes);
     });
 
-  const addPasskey = () =>
-    run(async () => {
-      const options = await withReauthentication(reauthenticate, () =>
-        api.POST("/auth/passkeys/creation-options"),
+  const createPasskey = () =>
+    action.run(async () => {
+      const name = nextPasskeyName(
+        (passkeys.data ?? []).map((passkey) => passkey.name),
+        (number) => t("account.passkeyName", { number }),
       );
-      if (options.data === undefined) {
-        setFailure(failureOf(options.response, options.error));
-        return;
-      }
-
-      const credential = await createPasskey(options.data);
-      const { error, response } = await api.POST("/auth/passkeys", {
-        body: {
-          credential,
-          name: t("account.passkeyName", { number: (passkeys.data?.length ?? 0) + 1 }),
-        },
-      });
+      const { error, response } = await addPasskey(api, reauthenticate, name);
       if (!response.ok) {
-        setFailure(failureOf(response, error));
+        action.fail(failureOf(response, error));
         return;
       }
 
@@ -133,13 +103,13 @@ export function AccountPage() {
     });
 
   const remove = (passkey: Passkey) =>
-    run(async () => {
+    action.run(async () => {
       setRemoving(undefined);
       const { error, response } = await withReauthentication(reauthenticate, () =>
         api.DELETE("/auth/passkeys/{id}", { params: { path: { id: passkey.id } } }),
       );
       if (!response.ok) {
-        setFailure(failureOf(response, error));
+        action.fail(failureOf(response, error));
         return;
       }
 
@@ -157,8 +127,10 @@ export function AccountPage() {
             {session.displayName} · {session.signInName}
           </Typography>
         </Stack>
-        {failure !== undefined && <ProblemAlert failure={failure} />}
-        {message !== undefined && <Alert severity="error">{t(`steps.${message}`)}</Alert>}
+        {action.failure !== undefined && <ProblemAlert failure={action.failure} />}
+        {action.message !== undefined && (
+          <Alert severity="error">{t(`steps.${action.message}`)}</Alert>
+        )}
         <Card variant="outlined">
           <CardContent>
             <Typography variant="h6" component="h2" gutterBottom>
@@ -177,7 +149,7 @@ export function AccountPage() {
           </CardContent>
           <CardActions>
             {session.authenticatorEnabled ? (
-              <Button disabled={busy} onClick={() => void newRecoveryCodes()}>
+              <Button disabled={action.busy} onClick={() => void newRecoveryCodes()}>
                 {t("account.newRecoveryCodes")}
               </Button>
             ) : (
@@ -205,7 +177,7 @@ export function AccountPage() {
                     <IconButton
                       edge="end"
                       aria-label={t("account.removePasskey", { name: nameOf(passkey) })}
-                      disabled={busy}
+                      disabled={action.busy}
                       onClick={() => setRemoving(passkey)}
                     >
                       <DeleteOutline />
@@ -224,7 +196,7 @@ export function AccountPage() {
           </CardContent>
           {passkeysSupported() && (
             <CardActions>
-              <Button disabled={busy} onClick={() => void addPasskey()}>
+              <Button disabled={action.busy} onClick={() => void createPasskey()}>
                 {t("account.addPasskey")}
               </Button>
             </CardActions>

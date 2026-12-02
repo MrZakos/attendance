@@ -1,5 +1,6 @@
-import { useQuery } from "@tanstack/react-query";
+import { queryOptions, useQuery } from "@tanstack/react-query";
 import { useCallback } from "react";
+import type { ApiClient } from "../api/client";
 import { FailureError, failureOf } from "../api/problems";
 import type { components } from "../api/schema";
 import { sessionQueryKey, useServices } from "../app/services";
@@ -12,9 +13,8 @@ export type Role = (typeof roles)[number];
 
 export const platformTimeZone = "Europe/Zurich";
 
-export function useSession() {
-  const { api } = useServices();
-  return useQuery({
+export function sessionQuery(api: ApiClient) {
+  return queryOptions({
     queryKey: sessionQueryKey,
     queryFn: async (): Promise<Session> => {
       const { data, error, response } = await api.GET("/auth/session");
@@ -25,6 +25,11 @@ export function useSession() {
       return data;
     },
   });
+}
+
+export function useSession() {
+  const { api } = useServices();
+  return useQuery(sessionQuery(api));
 }
 
 export function useResetIdentity(): () => Promise<void> {
