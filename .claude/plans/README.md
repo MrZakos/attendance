@@ -12,4 +12,4 @@ Before each phase, Claude Code wrote a plan in plan mode and the owner approved 
 | [Phase 5: Management, gateway, metrics](phase-5-management.md) | 2026-12-01 |
 | [Demo accounts, one per role](demo-accounts.md) | 2026-12-01 |
 
-Phase 5 ships as several pull requests (5a gateway, 5b metrics, 5c-1 teams and managers, 5c-2 employees, 5c-3 resets, then the demo accounts, 5c-4, 5d-1, 5d-2, 5e-1 and 5e-2). Splits and changes against a plan are stated in each pull request's description.
+Phase 5 ships as several pull requests (5a gateway, 5b metrics, 5c-1 teams and managers, 5c-2 employees, 5c-3 resets, then the demo accounts, 5c-4, 5d-1, 5d-2, 5e-1 and 5e-2, then the Phase 5 docs). Splits and changes against a plan are stated in each pull request's description. Phase 5 met its gate in CI on 2026-12-02; the local walkthrough follows when the developer machine has memory free.
