@@ -26,7 +26,7 @@ import { useCopy } from "../app/useCopy";
 import { z } from "../app/validation";
 import { ProblemAlert } from "../auth/ProblemAlert";
 import { platformTimeZone } from "../auth/session";
-import { formatDateTime } from "../format/dateTime";
+import { formatDateTime, shownTimeZone } from "../format/dateTime";
 
 export type Company = components["schemas"]["CompanyListItemResponse"];
 
@@ -149,13 +149,21 @@ export function NewCompanyDialog({
                   value={field.value}
                   disableClearable
                   onChange={(_, zone) => field.onChange(zone)}
+                  onBlur={field.onBlur}
                   renderInput={(params) => (
                     <TextField
                       {...params}
+                      inputRef={field.ref}
                       label={t("timeZone")}
                       required
                       error={errors.timeZoneId !== undefined}
-                      helperText={errors.timeZoneId === undefined ? undefined : t("zoneRequired")}
+                      helperText={
+                        errors.timeZoneId === undefined
+                          ? undefined
+                          : errors.timeZoneId.type === "server"
+                            ? t("invalidValue")
+                            : t("zoneRequired")
+                      }
                     />
                   )}
                 />
@@ -312,6 +320,7 @@ function InvitationDetails({
 }) {
   const { t, i18n } = useTranslation("platform");
   const { copied, copy } = useCopy();
+  const shownZone = shownTimeZone(zone, platformTimeZone);
 
   return (
     <>
@@ -320,8 +329,8 @@ function InvitationDetails({
         <Stack spacing={2} data-print>
           <Typography>
             {t("codeIntro", {
-              expires: formatDateTime(invitation.expiresAt, zone, i18n.language),
-              zone,
+              expires: formatDateTime(invitation.expiresAt, shownZone, i18n.language),
+              zone: shownZone,
             })}
           </Typography>
           <Box component="dl" sx={{ m: 0, display: "grid", gap: 1 }}>

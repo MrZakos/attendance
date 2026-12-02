@@ -4,6 +4,7 @@ import type { ApiClient } from "../api/client";
 import { FailureError, failureOf } from "../api/problems";
 import type { components } from "../api/schema";
 import { sessionQueryKey, useServices } from "../app/services";
+import { shownTimeZone } from "../format/dateTime";
 
 export type Session = components["schemas"]["SessionView"];
 
@@ -57,5 +58,5 @@ export function needsSecondStep(session: Session): boolean {
 }
 
 export function displayTimeZone(session: Session): string {
-  return session.timeZone ?? platformTimeZone;
+  return shownTimeZone(session.timeZone ?? platformTimeZone, platformTimeZone);
 }

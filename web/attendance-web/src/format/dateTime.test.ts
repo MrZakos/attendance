@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { formatDateTime } from "./dateTime";
+import { formatDateTime, shownTimeZone } from "./dateTime";
+
+describe("the zone times are shown in", () => {
+  it("is the company's zone when the browser knows it", () => {
+    expect(shownTimeZone("Europe/Berlin", "Europe/Zurich")).toBe("Europe/Berlin");
+  });
+
+  it("falls back when the browser does not know the zone, instead of failing", () => {
+    expect(shownTimeZone("Mars/Olympus_Mons", "Europe/Zurich")).toBe("Europe/Zurich");
+  });
+});
 
 describe("a moment shown to people", () => {
   it("uses the company's zone, not the browser's", () => {

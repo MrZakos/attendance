@@ -171,6 +171,30 @@ describe("the operator's companies", () => {
     expect(name).toHaveAccessibleDescription("This value is not valid.");
   });
 
+  it("put the focus on a time zone the server refused, and say why", async () => {
+    const user = userEvent.setup();
+    renderApp(
+      "/platform/companies",
+      fakeServer({
+        "GET /auth/antiforgery": antiforgeryTokens(),
+        "GET /auth/session": () => json(200, operatorSession),
+        "GET /api/v1/platform/tenants": () => json(200, []),
+        "POST /api/v1/platform/tenants": () =>
+          json(400, { status: 400, code: "invalid-request", errors: { timeZoneId: ["Zone"] } }),
+      }),
+    );
+
+    await user.click(await screen.findByRole("button", { name: "New company" }));
+    const dialog = await screen.findByRole("dialog", { name: "New company" });
+    await user.type(within(dialog).getByLabelText(/^name/i), "Muster AG");
+    await user.type(within(dialog).getByLabelText(/^code/i), "muster");
+    await user.click(within(dialog).getByRole("button", { name: "Create" }));
+
+    const zone = within(dialog).getByRole("combobox", { name: /time zone/i });
+    await waitFor(() => expect(zone).toHaveFocus());
+    expect(zone).toHaveAccessibleDescription("This value is not valid.");
+  });
+
   it("refuse a code another company uses", async () => {
     const user = userEvent.setup();
     renderApp("/platform/companies", platformServer());
