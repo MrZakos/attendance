@@ -4,6 +4,7 @@ using Attendance.Api.Audit;
 using Attendance.Api.Clocking;
 using Attendance.Api.Company;
 using Attendance.Api.Employees;
+using Attendance.Api.Payroll;
 using Attendance.Api.Platform;
 using Attendance.Api.Shifts;
 using Attendance.Api.Teams;
@@ -41,4 +42,7 @@ namespace Attendance.Api.Json;
 [JsonSerializable(typeof(ShiftPageResponse))]
 [JsonSerializable(typeof(PresenceResponse))]
 [JsonSerializable(typeof(AuditPageResponse))]
+[JsonSerializable(typeof(PayrollMonthResponse))]
+[JsonSerializable(typeof(PayrollMonthResponse[]))]
+[JsonSerializable(typeof(ReopenMonthRequest))]
 public sealed partial class ApiJsonContext : JsonSerializerContext;
