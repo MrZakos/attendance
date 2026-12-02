@@ -26,6 +26,7 @@ public static class GatewayRegistration
     private const string EveryRequest = "all";
     private const string GrpcContent = "application/grpc";
     private const string TimeoutPolicy = "gateway";
+    private static readonly TimeSpan ProxyGrace = TimeSpan.FromSeconds(5);
     private const string TimeoutBody = "{\"title\":\"The request took too long.\",\"status\":504,\"code\":\"" + TimeoutCode + "\"}";
     private static readonly TimeSpan Second = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan UploadGracePeriod = TimeSpan.FromSeconds(5);
@@ -107,7 +108,7 @@ public static class GatewayRegistration
     private static ClusterConfig Cluster(string id, string address, TimeSpan timeout) => new()
     {
         ClusterId = id,
-        HttpRequest = new ForwarderRequestConfig { ActivityTimeout = timeout },
+        HttpRequest = new ForwarderRequestConfig { ActivityTimeout = timeout + ProxyGrace },
         Destinations = new Dictionary<string, DestinationConfig>(StringComparer.Ordinal) { [ApiCluster] = new() { Address = address } },
     };
 
