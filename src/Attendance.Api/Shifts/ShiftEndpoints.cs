@@ -34,10 +34,13 @@ public static class ShiftEndpoints
             .Produces<ShiftPageResponse>()
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status404NotFound);
-        Writes(shifts.MapPost("/", AddAsync)).Produces<ShiftResponse>(StatusCodes.Status201Created);
+        Writes(shifts.MapPost("/", AddAsync))
+            .AddOpenApiOperationTransformer(EntityTags.DocumentAnswer)
+            .Produces<ShiftResponse>(StatusCodes.Status201Created);
         Versioned(Writes(shifts.MapPatch("/{id:guid}", CorrectAsync)));
         Versioned(Writes(shifts.MapPost("/{id:guid}/void", VoidAsync)));
         shifts.MapGet("/{id:guid}/history", HistoryAsync)
+            .AddOpenApiOperationTransformer(EntityTags.DocumentAnswer)
             .RequireAuthorization(Policies.CompanyMember)
             .Produces<ShiftHistoryResponse>()
             .ProducesProblem(StatusCodes.Status404NotFound);
@@ -54,6 +57,7 @@ public static class ShiftEndpoints
         .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
 
     private static RouteHandlerBuilder Versioned(RouteHandlerBuilder endpoint) => endpoint
+        .AddOpenApiOperationTransformer(EntityTags.Document)
         .Produces<ShiftResponse>()
         .ProducesProblem(StatusCodes.Status412PreconditionFailed)
         .ProducesProblem(StatusCodes.Status428PreconditionRequired);

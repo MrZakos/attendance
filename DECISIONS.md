@@ -58,6 +58,9 @@ Each decision was put to the owner as a prompt with a recommended default. When 
 | 2026-12-02 | No retention purge: FR-19 is dropped, so the focus stays on the core features | Nothing deletes clock events, corrections or audit entries; the company's `RetentionYears` setting is stored but has no effect; the worker keeps its two jobs |
 | 2026-12-02 | No export or deletion of a company's data at contract end | If a customer leaves, its data is removed by hand in the database |
 | 2026-12-02 | One person's data export (FR-20) is a single JSON file | Phase 6b; an admin downloads it when an employee asks for their data |
+| 2026-12-02 | The web app uses MUI's standard look, with no mock-ups first | Each UI pull request comes with German and English screenshots, phone and desktop, which the owner approves before it merges |
+| 2026-12-02 | Screens for all four roles, the platform operator included | Phase 7b adds a company list endpoint for the operator |
+| 2026-12-02 | Main colour deep blue #1F4E79; the app is named "Attendance" | The theme, the manifest and the clock icon use them |
 
 ## 3. Technical decisions made while building
 
@@ -77,7 +80,7 @@ Each decision was put to the owner as a prompt with a recommended default. When 
 | Forwarded headers | Trusted only from configured networks (loopback in Development); required outside Development | Aspire's trust-everyone switch | A client cannot forge its address to escape the per-address limits |
 | Metrics | Pushed over OTLP to Prometheus's receiver; Grafana provisioned from files; local only | Scraping `/metrics` | Reaches the worker, which has no HTTP endpoint; no prerelease exporter package |
 | JSON | `System.Text.Json` source generation (`ApiJsonContext`) for every business request and response | Reflection | No reflection per request; the document shows required fields exactly |
-| API contract | `docs/openapi/v1.json` is the published contract; `OpenApiTests` fails on drift | A generated document only | The Phase 7 client is generated from a reviewed file |
+| API contract | `docs/openapi/v1.json` is the published contract; `OpenApiTests` (in `Attendance.Api.Tests`, through `WebApplicationFactory`) fails on drift, and the web app's `contract:check` fails when the generated client differs from it | A generated document only | The web app's client is generated from a reviewed file, and the contract can be regenerated without Docker |
 | Cross-company 404 | Another company's id answers 404 like a missing one, wherever it sits. `CrossCompanyTests` reads the contract and fails when a uuid has no cross-company attempt; each attempt first succeeds with the company's own ids | Tests written per endpoint by hand | A new endpoint cannot ship without isolation coverage |
 | Ids | Strongly typed ids with EF value converters and default type mappings | Raw `Guid`s | An employee id cannot be passed where a team id is expected |
 | Time handling | NodaTime for work dates and DST; clock times stored as `datetimeoffset(7)` with the provider's offset; durations stored as 100 ns ticks (end minus start) and reported as whole seconds, truncated | `DateTime` with local time | The repeated autumn hour and the skipped spring hour stay unambiguous |
@@ -105,6 +108,14 @@ Each decision was put to the owner as a prompt with a recommended default. When 
 | Payroll samples | `/api/v1/months` endpoints in the API layer with no handler, no table and no audit row. Every month reads `Open`; a lock answers `Locked` and stores nothing; a reopen checks its reason like a correction; the export is a fixed table of two made-up people on the first three weekdays of the month, as CSV (UTF-8 with a byte-order mark, CRLF, RFC 4180 quoting) or XLSX (Open XML SDK 3.5.1) | Handlers and a `MonthLocks` table, as planned before 2026-12-02; static sample files | Nothing happens, so there is nothing to handle, store or audit; the front end still gets the real paths and answer shapes; the SDK is the specification's choice; its validator checks a generated workbook in the unit tests, and the reviewer opened one in desktop Excel without a repair prompt |
 | One person's data export | One JSON file built in memory and sent whole. It holds the employee, the account without any secret, every shift as the shift history shows it to the employee, and the audit events about the person, with actors as `self`, a name or the system. What the person did to others keeps only the time and the action. The export is audited after every read and before the answer, and the person's entities go to SQL as one JSON parameter | Streaming the file; a ZIP of CSV files (the owner chose JSON); leaving the audit log out | An access request needs a complete file or none. The employee already sees the shift history in the app, so the export shows nothing new about colleagues, and GDPR Art. 15(4) keeps other people's data out. One JSON parameter gives the database one query shape whatever the count |
 | Code style | No comments; analyzers (Meziantou and .NET) as errors; warnings as errors | Comments and warnings | Names carry the intent, and quality gates are enforced by the build |
+| Web tooling | oxlint with type-aware rules (`oxlint-tsgolint`) and a local no-comments plugin; Prettier; openapi-typescript in a `contract/` npm workspace with TypeScript 5.9 | ESLint with typescript-eslint; TypeScript 6 | TypeScript 7 has no JavaScript compiler API, so typescript-eslint and openapi-typescript cannot run on it; Vite's own TypeScript 7 template makes the same choice |
+| Serving the app | The Vite build in the API's `wwwroot`, served from the same origin; static files before authentication, `/assets` immutable, client routes answered with `index.html` | A separate static host or CDN; an MSBuild step that runs npm | One origin keeps cookies, antiforgery and passkeys simple; .NET builds need no Node, and CI builds the app first |
+| Content Security Policy | Self-only, with a fresh nonce per page for Emotion's styles; fonts and images as files, never `data:`; Zod `jitless` | `'unsafe-inline'` styles; `data:` fonts | The strictest policy MUI allows; the browser tests catch any library that breaks it |
+| Client state | TanStack Query for server data, the session as one query; reset on every change of identity, and a full reload on sign-out | A global store | Nothing from a previous person stays in memory |
+| Languages | German (Switzerland) and English; the browser decides first, other languages get German; the choice is kept per browser | Following the account | Works before sign-in; one setting less on the server |
+| Bundles | React, MUI and the other libraries in three chunks beside the app's own code | One bundle | Each chunk stays under 500 kB, and the libraries stay cached when only the app changes |
+| Installable app | A web manifest and icons; no service worker | A service worker with offline caching | Offline clocking is excluded, and a cache could show a stale status |
+| Browser tests | Playwright for .NET inside `Attendance.EndToEnd.Tests`, sharing the one AppHost start, its fake time sources and seed helpers | Playwright for Node in a second test runner | One start of the system, one language for the end-to-end tests |
 
 ## 4. Edge cases and how they are handled
 
@@ -154,6 +165,12 @@ Each decision was put to the owner as a prompt with a recommended default. When 
 | A clock-in while an export runs | The export may miss it. Clock events of a shift it did not read are left out, so nothing points at a missing shift | Unit |
 | A deactivated employee asks for their data | Exported like an active one | End-to-end |
 | Thousands of shifts in one export | The entities travel as one JSON parameter, so the query keeps one shape | End-to-end (2,500 shifts); the SQL shape is pinned in a unit test |
+| A sign-in link whose return path points elsewhere | Only a path on the app's own origin is kept, checked after dot segments are resolved (`/.//elsewhere` included), and never the sign-in page; anything else returns to the start page | Vitest |
+| The antiforgery token after a change of identity | It belongs to the signed-in person, so it is dropped after a sign-in step, sign-out and any 401, and fetched again; a write refused as `antiforgery-invalid` is retried once with a new token | Vitest |
+| A library that needs `eval` or inline styles | Zod runs `jitless`, Emotion's styles carry the page's nonce, and assets are files | Browser tests record every CSP violation |
+| An office behind one public address loads the app | Reading `/assets/` (GET, HEAD) does not spend the gateway's per-address token bucket; API calls do, and every request, assets included, counts against the requests in flight per address. A missing asset is answered before authentication, so it costs no session lookup | Gateway tests, API tests |
+| The page template asked for by another spelling (`//index.html`) | Static files serve no HTML, so the page only comes from the shell, with its policy and a fresh nonce | API tests, browser tests |
+| Signing out fails (no connection, 503) | The person is told and stays on the page; only a completed sign-out reloads to the sign-in page | Vitest |
 
 ## 5. Deliberately excluded
 
@@ -201,7 +218,10 @@ Each decision was put to the owner as a prompt with a recommended default. When 
 | Prometheus and Grafana are local only; Azure Monitor and alerts are not set up | Phases 8 and 9 |
 | Since partway through Phase 5b, end-to-end tests run in CI only; the full local `aspire run` walkthrough is pending | After Phase 5, when the machine has memory free; the docs came first (owner, 2026-12-02) |
 | Breaks of 30 min or more are not recorded (D7) | The customer documents them another way (open with the owner) |
-| No user interface yet (API only) | Phase 7 |
+| The web app has password sign-in, the overview and About; two-step sign-in, enrolment and the role screens are still API only | Phases 7b to 7d |
+| The app's scripts are about 260 kB compressed on the first visit | Cached as immutable afterwards; the role screens can load on demand if it grows |
+| Reading `/assets/` is limited per address only by the requests in flight, so one address can download the scripts in a loop | Phase 8 load test: a CDN or a separate, generous per-address allowance |
+| time.now's general terms speak of personal, non-commercial use, while its developer page offers the API for commercial projects, asking for a link back (on the About page) | Open with the owner before go-live |
 | Records are never purged: clock events, corrections and audit entries stay past the retention period, and `RetentionYears` has no effect | Owner decision 2026-12-02; the records stay at least the five years Swiss law asks for |
 | A departing company's data is removed only by hand in the database | Owner decision 2026-12-02 |
 | The payroll endpoints answer with samples: a lock is not kept, and the export holds no real data | Owner decision 2026-12-02; the front end can still be built against them |

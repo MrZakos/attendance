@@ -1,6 +1,8 @@
 using System.Buffers.Text;
 using System.Security.Claims;
 using System.Text.Json;
+using Attendance.Application.Companies;
+using Attendance.Domain.Identity;
 using Attendance.Infrastructure.Accounts;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -18,27 +20,73 @@ public static class AuthEndpoints
     private const string JsonContent = "application/json";
     private const long LargestBody = 64 * 1024;
 
+    internal static IReadOnlyList<string> SignInSteps { get; } = [NextSignedIn, NextEnrolMfa, NextAuthenticator, NextPasskey];
+
     public static IEndpointRouteBuilder MapAuthEndpoints(this IEndpointRouteBuilder app)
     {
         var auth = app.MapGroup("/auth").AddEndpointFilter<AntiforgeryFilter>().WithTags("Auth").WithMetadata(new BodySizeLimit(LargestBody));
         auth.MapGet("/antiforgery", Antiforgery).AllowAnonymous();
         auth.MapGet("/session", SessionAsync).AllowAnonymous();
-        auth.MapPost("/activate", ActivateAsync).AllowAnonymous().RequireRateLimiting(SignInRateLimit);
-        auth.MapPost("/sign-in", SignInAsync).AllowAnonymous().RequireRateLimiting(SignInRateLimit);
-        auth.MapPost("/sign-in/authenticator", AuthenticatorAsync).AllowAnonymous().RequireRateLimiting(SignInRateLimit);
-        auth.MapPost("/sign-in/recovery-code", RecoveryCodeAsync).AllowAnonymous().RequireRateLimiting(SignInRateLimit);
-        auth.MapPost("/passkey/request-options", PasskeyRequestOptionsAsync).AllowAnonymous().RequireRateLimiting(SignInRateLimit);
-        auth.MapPost("/sign-in/passkey", PasskeySignInAsync).AllowAnonymous().RequireRateLimiting(SignInRateLimit);
+        auth.MapPost("/activate", ActivateAsync)
+            .AllowAnonymous()
+            .RequireRateLimiting(SignInRateLimit)
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
+        SignInStep(auth.MapPost("/sign-in", SignInAsync));
+        SignInStep(auth.MapPost("/sign-in/authenticator", AuthenticatorAsync));
+        SignInStep(auth.MapPost("/sign-in/recovery-code", RecoveryCodeAsync));
+        auth.MapPost("/passkey/request-options", PasskeyRequestOptionsAsync)
+            .AllowAnonymous()
+            .RequireRateLimiting(SignInRateLimit)
+            .Produces<JsonElement>(StatusCodes.Status200OK, JsonContent)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
+        SignInStep(auth.MapPost("/sign-in/passkey", PasskeySignInAsync)).ProducesProblem(StatusCodes.Status413PayloadTooLarge);
         auth.MapPost("/sign-out", SignOutAsync).RequireAuthorization(Policies.SignedIn);
-        auth.MapPost("/mfa/authenticator", StartAuthenticatorAsync).RequireAuthorization(Policies.SignedIn);
-        auth.MapPost("/mfa/authenticator/enable", EnableAuthenticatorAsync).RequireAuthorization(Policies.SignedIn);
-        auth.MapPost("/mfa/recovery-codes", NewRecoveryCodesAsync).RequireAuthorization(Policies.SignedIn);
-        auth.MapPost("/passkeys/creation-options", PasskeyCreationOptionsAsync).RequireAuthorization(Policies.SignedIn);
-        auth.MapPost("/passkeys", AddPasskeyAsync).RequireAuthorization(Policies.SignedIn);
-        auth.MapGet("/passkeys", ListPasskeysAsync);
-        auth.MapDelete("/passkeys/{id}", RemovePasskeyAsync);
+        auth.MapPost("/mfa/authenticator", StartAuthenticatorAsync)
+            .RequireAuthorization(Policies.SignedIn)
+            .Produces<AuthenticatorSetupView>()
+            .ProducesProblem(StatusCodes.Status403Forbidden);
+        auth.MapPost("/mfa/authenticator/enable", EnableAuthenticatorAsync)
+            .RequireAuthorization(Policies.SignedIn)
+            .Produces<RecoveryCodesView>()
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status403Forbidden);
+        auth.MapPost("/mfa/recovery-codes", NewRecoveryCodesAsync)
+            .RequireAuthorization(Policies.SignedIn)
+            .Produces<RecoveryCodesView>()
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+        auth.MapPost("/passkeys/creation-options", PasskeyCreationOptionsAsync)
+            .RequireAuthorization(Policies.SignedIn)
+            .Produces<JsonElement>(StatusCodes.Status200OK, JsonContent)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+        auth.MapPost("/passkeys", AddPasskeyAsync)
+            .RequireAuthorization(Policies.SignedIn)
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+        auth.MapGet("/passkeys", ListPasskeysAsync)
+            .Produces<PasskeyView[]>()
+            .ProducesProblem(StatusCodes.Status403Forbidden);
+        auth.MapDelete("/passkeys/{id}", RemovePasskeyAsync)
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
         return app;
     }
+
+    private static RouteHandlerBuilder SignInStep(RouteHandlerBuilder endpoint) =>
+        endpoint
+            .AllowAnonymous()
+            .RequireRateLimiting(SignInRateLimit)
+            .Produces<SignInView>()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
 
     private static Ok<AntiforgeryTokenView> Antiforgery(HttpContext http, IAntiforgery antiforgery)
     {
@@ -46,13 +94,19 @@ public static class AuthEndpoints
         return TypedResults.Ok(new AntiforgeryTokenView(tokens.RequestToken ?? string.Empty, tokens.HeaderName ?? AuthRegistration.AntiforgeryHeader));
     }
 
-    private static async Task<Ok<SessionView>> SessionAsync(ClaimsPrincipal principal, UserManager<AttendanceUser> users, MfaPolicy mfa)
+    private static async Task<Ok<SessionView>> SessionAsync(
+        ClaimsPrincipal principal,
+        UserManager<AttendanceUser> users,
+        MfaPolicy mfa,
+        ICompanyRegistry companies,
+        CancellationToken cancellationToken)
     {
         if (principal.Identity?.IsAuthenticated != true || await users.GetUserAsync(principal) is not { } user)
         {
             return TypedResults.Ok(SessionView.Anonymous);
         }
 
+        var company = user.TenantId is { } tenant ? (await companies.FindAsync(new TenantId(tenant), cancellationToken))?.Company : null;
         return TypedResults.Ok(new SessionView(
             SignedIn: true,
             user.Id,
@@ -60,9 +114,14 @@ public static class AuthEndpoints
             user.DisplayName,
             [.. await users.GetRolesAsync(user)],
             user.TenantId,
+            company?.Name,
+            company?.TimeZoneId,
+            SessionFacts.SignedInAt(principal),
             SessionFacts.MfaRequired(principal),
             await mfa.HasSecondFactorAsync(user),
-            SessionFacts.MfaSatisfied(principal)));
+            SessionFacts.MfaSatisfied(principal),
+            await users.GetTwoFactorEnabledAsync(user),
+            await users.CountRecoveryCodesAsync(user)));
     }
 
     private static async Task<IResult> ActivateAsync(
@@ -358,10 +417,15 @@ public static class AuthEndpoints
         string? DisplayName,
         IReadOnlyList<string> Roles,
         Guid? Company,
+        string? CompanyName,
+        string? TimeZone,
+        DateTimeOffset? SignedInAt,
         bool MfaRequired,
         bool MfaEnrolled,
-        bool MfaSatisfied)
+        bool MfaSatisfied,
+        bool AuthenticatorEnabled,
+        int RecoveryCodesLeft)
     {
-        public static SessionView Anonymous { get; } = new(false, null, null, null, [], null, false, false, false);
+        public static SessionView Anonymous { get; } = new(false, null, null, null, [], null, null, null, null, false, false, false, false, 0);
     }
 }

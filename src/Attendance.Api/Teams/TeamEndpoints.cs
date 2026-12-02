@@ -20,6 +20,7 @@ public static class TeamEndpoints
         var teams = api.MapGroup("/teams").RequireAuthorization(Policies.CompanyAdmin).WithTags("Teams");
         teams.MapGet("/", ListAsync).Produces<TeamResponse[]>();
         teams.MapPost("/", CreateAsync)
+            .AddOpenApiOperationTransformer(EntityTags.DocumentAnswer)
             .Produces<TeamResponse>(StatusCodes.Status201Created)
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status409Conflict);
@@ -30,6 +31,7 @@ public static class TeamEndpoints
 
     private static void Versioned(RouteHandlerBuilder endpoint) =>
         endpoint
+            .AddOpenApiOperationTransformer(EntityTags.Document)
             .Produces<TeamResponse>()
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status404NotFound)

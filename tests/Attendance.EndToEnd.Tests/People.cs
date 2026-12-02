@@ -11,10 +11,13 @@ internal static class People
 {
     public const string Password = "Violet-Lantern-Harbour-48";
 
-    public static async Task<Company> CompanyWithAdminAsync(AppHostFixture fixture, CancellationToken cancellationToken)
+    public static Task<Company> CompanyWithAdminAsync(AppHostFixture fixture, CancellationToken cancellationToken) =>
+        CompanyWithAdminAsync(fixture, null, cancellationToken);
+
+    public static async Task<Company> CompanyWithAdminAsync(AppHostFixture fixture, string? name, CancellationToken cancellationToken)
     {
         var platform = await fixture.OperatorAsync(cancellationToken);
-        var (id, code) = await NewCompanyAsync(platform, cancellationToken);
+        var (id, code) = await NewCompanyAsync(platform, name, cancellationToken);
 
         var admin = await AddAdminAsync(platform, id, "admin", cancellationToken);
         var browser = fixture.NewBrowser();
@@ -24,10 +27,13 @@ internal static class People
         return new Company(new TenantId(id), code, admin.SignInName, browser);
     }
 
-    public static async Task<(Guid Id, string Code)> NewCompanyAsync(BrowserClient platform, CancellationToken cancellationToken)
+    public static Task<(Guid Id, string Code)> NewCompanyAsync(BrowserClient platform, CancellationToken cancellationToken) =>
+        NewCompanyAsync(platform, null, cancellationToken);
+
+    public static async Task<(Guid Id, string Code)> NewCompanyAsync(BrowserClient platform, string? name, CancellationToken cancellationToken)
     {
         var code = $"m{Guid.NewGuid():N}"[..20];
-        using var created = await platform.PostAsync("/api/v1/platform/tenants", new { name = $"Company {code}", code }, cancellationToken);
+        using var created = await platform.PostAsync("/api/v1/platform/tenants", new { name = name ?? $"Company {code}", code }, cancellationToken);
         created.StatusCode.ShouldBe(HttpStatusCode.Created, await created.Content.ReadAsStringAsync(cancellationToken));
         return ((await created.Content.ReadFromJsonAsync<JsonElement>(cancellationToken)).GetProperty("id").GetGuid(), code);
     }
@@ -44,13 +50,16 @@ internal static class People
         return new IssuedAccount(body.GetProperty("signInName").GetString()!, body.GetProperty("activationCode").GetString()!);
     }
 
-    public static async Task<IssuedAccount> HiredEmployeeAsync(Company company, string localName, CancellationToken cancellationToken)
+    public static Task<IssuedAccount> HiredEmployeeAsync(Company company, string localName, CancellationToken cancellationToken) =>
+        HiredEmployeeAsync(company, localName, "Hired Employee", cancellationToken);
+
+    public static async Task<IssuedAccount> HiredEmployeeAsync(Company company, string localName, string displayName, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(company);
 
         using var response = await company.Admin.PostAsync(
             "/api/v1/employees",
-            new { personnelNumber = $"P-{Guid.NewGuid():N}"[..14], displayName = "Hired Employee", localName },
+            new { personnelNumber = $"P-{Guid.NewGuid():N}"[..14], displayName, localName },
             cancellationToken);
         response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync(cancellationToken));
         var body = await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken);

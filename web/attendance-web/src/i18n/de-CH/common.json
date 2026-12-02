@@ -1,0 +1,52 @@
+{
+  "appName": "Attendance",
+  "loading": "Wird geladen …",
+  "retry": "Nochmals versuchen",
+  "close": "Schliessen",
+  "nav": {
+    "label": "Hauptnavigation",
+    "home": "Übersicht",
+    "about": "Über die App"
+  },
+  "language": {
+    "choose": "Sprache {{short}} ({{language}}). Andere Sprache wählen"
+  },
+  "account": {
+    "menu": "Konto von {{name}}",
+    "signOut": "Abmelden"
+  },
+  "roles": {
+    "Employee": "Mitarbeitende",
+    "Manager": "Teamleitung",
+    "CompanyAdmin": "Administration",
+    "Operator": "Plattformbetrieb"
+  },
+  "home": {
+    "welcome": "Willkommen, {{name}}",
+    "company": "Firma",
+    "roles": "Rollen",
+    "signedInAt": "Angemeldet seit",
+    "timeZone": "Alle Zeiten werden in der Zeitzone {{timeZone}} angezeigt."
+  },
+  "about": {
+    "title": "Über Attendance",
+    "purpose": "Attendance erfasst die Arbeitszeit: Ein- und Ausstempeln, die geleisteten Stunden und Korrekturen durch die Teamleitung.",
+    "timeSources": "Die Zeit jedes Ein- und Ausstempelns stammt von einem Zeitdienst, nie von Ihrem Gerät: von time.now und, solange time.now nicht erreichbar ist, von time.foo.",
+    "credits": "Zeitdienste",
+    "timeNowCredit": "World Time API by Time.Now",
+    "timeFooCredit": "time.foo"
+  },
+  "secondStep": {
+    "title": "Die Anmeldung in zwei Schritten folgt",
+    "body": "Ihr Konto braucht einen zweiten Anmeldeschritt. Die App unterstützt ihn ab dem nächsten Update; bis dahin melden Sie sich bitte ab und wenden sich an Ihre Administration."
+  },
+  "notFound": {
+    "title": "Seite nicht gefunden",
+    "home": "Zur Übersicht"
+  },
+  "error": {
+    "title": "Etwas ist schiefgelaufen",
+    "body": "Die Seite konnte nicht angezeigt werden. Laden Sie sie neu, um es nochmals zu versuchen.",
+    "reload": "Neu laden"
+  }
+}

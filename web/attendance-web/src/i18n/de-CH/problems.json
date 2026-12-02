@@ -1,0 +1,24 @@
+{
+  "unknown": "Etwas ist schiefgelaufen. Bitte versuchen Sie es nochmals.",
+  "network": "Der Server ist nicht erreichbar. Prüfen Sie die Verbindung und versuchen Sie es nochmals.",
+  "retryAfter_one": "Versuchen Sie es in {{count}} Sekunde nochmals.",
+  "retryAfter_other": "Versuchen Sie es in {{count}} Sekunden nochmals.",
+  "codes": {
+    "invalid-credentials": "Anmeldename oder Passwort ist nicht korrekt. Nach mehreren Fehlversuchen ist die Anmeldung einige Minuten gesperrt.",
+    "account-inactive": "Dieses Konto ist deaktiviert. Bitte wenden Sie sich an Ihre Administration.",
+    "company-suspended": "Der Zugang Ihrer Firma ist gesperrt. Bitte wenden Sie sich an Ihre Administration.",
+    "rate-limited": "Zu viele Anfragen in kurzer Zeit.",
+    "antiforgery-invalid": "Die Sicherheitsprüfung dieser Seite ist fehlgeschlagen. Laden Sie die Seite neu und versuchen Sie es nochmals.",
+    "authentication-required": "Bitte melden Sie sich erneut an.",
+    "mfa-required": "Zuerst ist die Anmeldung in zwei Schritten nötig.",
+    "reauthentication-required": "Bitte bestätigen Sie Ihre Anmeldung erneut, um dies zu tun.",
+    "invalid-request": "Die Anfrage ist ungültig.",
+    "not-found": "Dies wurde nicht gefunden.",
+    "method-not-allowed": "Diese Aktion ist hier nicht möglich.",
+    "request-too-large": "Die Anfrage ist zu gross.",
+    "unsupported-media-type": "Dieses Format wird nicht unterstützt.",
+    "server-error": "Auf dem Server ist ein Fehler aufgetreten. Bitte versuchen Sie es später nochmals.",
+    "service-unavailable": "Der Dienst ist im Moment nicht verfügbar. Bitte versuchen Sie es gleich nochmals.",
+    "gateway-timeout": "Der Server hat zu lange für die Antwort gebraucht. Bitte versuchen Sie es nochmals."
+  }
+}

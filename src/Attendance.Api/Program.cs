@@ -7,11 +7,13 @@ using Attendance.Api.Clocking;
 using Attendance.Api.Company;
 using Attendance.Api.Employees;
 using Attendance.Api.Json;
+using Attendance.Api.OpenApi;
 using Attendance.Api.Payroll;
 using Attendance.Api.RateLimiting;
 using Attendance.Api.Platform;
 using Attendance.Api.Shifts;
 using Attendance.Api.Teams;
+using Attendance.Api.WebApp;
 using Attendance.Application;
 using Attendance.Application.Clocking;
 using Attendance.Infrastructure;
@@ -32,6 +34,7 @@ builder.Services.AddApplication();
 builder.Services.AddTimeSources(builder.Configuration);
 builder.AddAttendanceAuth(identity);
 builder.Services.AddSingleton<IClockAnswers, JsonClockAnswers>();
+builder.Services.AddWebApp();
 builder.Services.AddApiRateLimits(builder.Configuration);
 builder.Services.AddTrustedForwarding(builder.Configuration, "Gateway:TrustedNetworks", builder.Environment.IsDevelopment());
 builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = ProblemCodes.AddDefault);
@@ -54,17 +57,24 @@ builder.Services
         options.SubstituteApiVersionInUrl = true;
     });
 builder.Services.AddOpenApi(VersionOneDocument);
-builder.Services.Configure<OpenApiOptions>(VersionOneDocument, options => options.AddDocumentTransformer((document, _, _) =>
+builder.Services.Configure<OpenApiOptions>(VersionOneDocument, options =>
 {
-    document.Servers?.Clear();
-    return Task.CompletedTask;
-}));
+    options.AddDocumentTransformer((document, _, _) =>
+    {
+        document.Servers?.Clear();
+        return Task.CompletedTask;
+    });
+    options.AddSchemaTransformer(ProblemDocument.Schema);
+    options.AddSchemaTransformer(AuthDocument.Schema);
+    options.AddDocumentTransformer(ProblemDocument.RetryAfterHeaders);
+});
 
 var app = builder.Build();
 
 app.UseForwardedHeaders();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
+app.UseWebAppFiles();
 app.UseAuthentication();
 app.UseMiddleware<CompanySessionMiddleware>();
 app.UseAuthorization();
@@ -88,5 +98,6 @@ api.MapShiftEndpoints();
 api.MapAuditEndpoints();
 api.MapPayrollEndpoints();
 app.MapDefaultEndpoints();
+app.MapWebApp();
 
 await app.RunAsync();

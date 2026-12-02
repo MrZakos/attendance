@@ -113,7 +113,7 @@ public sealed class AppHostFixture : IAsyncLifetime
         using var startup = new CancellationTokenSource(StartupTimeout);
         _timeSources = await FakeTimeSources.StartAsync(startup.Token);
         var builder = await DistributedApplicationTestingBuilder.CreateAsync<Projects.Attendance_AppHost>(
-            [$"Parameters:sql-api-password={_apiPassword}", $"Parameters:sql-worker-password={_workerPassword}", $"Parameters:operator-activation-code={OperatorActivationCode}", $"Parameters:grafana-admin-password={_grafanaPassword}"],
+            [$"Parameters:sql-api-password={_apiPassword}", $"Parameters:sql-worker-password={_workerPassword}", $"Parameters:operator-activation-code={OperatorActivationCode}", $"Parameters:grafana-admin-password={_grafanaPassword}", "Web:DevServer=false"],
             startup.Token);
         var api = (IResourceWithEnvironment)builder.Resources.Single(resource => string.Equals(resource.Name, "api", StringComparison.Ordinal));
         builder.CreateResourceBuilder(api)
