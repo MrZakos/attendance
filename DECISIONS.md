@@ -103,6 +103,7 @@ Each decision was put to the owner as a prompt with a recommended default. When 
 | Companies in a job run | One at a time; each run starts where the worker process's last run stopped; a failing company is logged and the others go on | Stopping at the first failure; starting at the first company every time; keeping the position in Redis | A slow or failing company, or a budget cut, cannot keep later companies from being swept; after a restart a worker starts from the first company |
 | Job metrics | Counters start at 0 for every job, outcome and reason; only the sweep's flags are counted | Counting every flag source | Dashboards show 0, not "no data"; counting clock-in and deactivation flags exactly would need hooks in their retry paths |
 | Payroll samples | `/api/v1/months` endpoints in the API layer with no handler, no table and no audit row. Every month reads `Open`; a lock answers `Locked` and stores nothing; a reopen checks its reason like a correction; the export is a fixed table of two made-up people on the first three weekdays of the month, as CSV (UTF-8 with a byte-order mark, CRLF, RFC 4180 quoting) or XLSX (Open XML SDK 3.5.1) | Handlers and a `MonthLocks` table, as planned before 2026-12-02; static sample files | Nothing happens, so there is nothing to handle, store or audit; the front end still gets the real paths and answer shapes; the SDK is the specification's choice; its validator checks a generated workbook in the unit tests, and the reviewer opened one in desktop Excel without a repair prompt |
+| One person's data export | One JSON file built in memory and sent whole. It holds the employee, the account without any secret, every shift as the shift history shows it to the employee, and the audit events about the person, with actors as `self`, a name or the system. What the person did to others keeps only the time and the action. The export is audited after every read and before the answer, and the person's entities go to SQL as one JSON parameter | Streaming the file; a ZIP of CSV files (the owner chose JSON); leaving the audit log out | An access request needs a complete file or none. The employee already sees the shift history in the app, so the export shows nothing new about colleagues, and GDPR Art. 15(4) keeps other people's data out. SQL Server allows 2,100 parameters per request |
 | Code style | No comments; analyzers (Meziantou and .NET) as errors; warnings as errors | Comments and warnings | Names carry the intent, and quality gates are enforced by the build |
 
 ## 4. Edge cases and how they are handled
@@ -150,6 +151,9 @@ Each decision was put to the owner as a prompt with a recommended default. When 
 | Many shifts starting at the same instant | Paging orders by start and id, so a page boundary never skips or repeats one | End-to-end |
 | The answer to an import is lost | The added employees stay pending; importing again reports them `Unchanged`, and the admin issues their codes with the password reset | Documented |
 | Concurrent edits by two admins | `If-Match` with versions; 412 for a real conflict | End-to-end |
+| A clock-in while an export runs | The export may miss it. Clock events of a shift it did not read are left out, so nothing points at a missing shift | Unit |
+| A deactivated employee asks for their data | Exported like an active one | End-to-end |
+| Thousands of shifts in one export | One JSON parameter instead of one per shift | End-to-end (2,500 shifts) |
 
 ## 5. Deliberately excluded
 
@@ -201,3 +205,5 @@ Each decision was put to the owner as a prompt with a recommended default. When 
 | Records are never purged: clock events, corrections and audit entries stay past the retention period, and `RetentionYears` has no effect | Owner decision 2026-12-02; the records stay at least the five years Swiss law asks for |
 | A departing company's data is removed only by hand in the database | Owner decision 2026-12-02 |
 | The payroll endpoints answer with samples: a lock is not kept, and the export holds no real data | Owner decision 2026-12-02; the front end can still be built against them |
+| The data export leaves out admins (they have no employee record) and past manager assignments (only current ones), and it is not one consistent snapshot | Accepted in the Phase 6 plan (2026-12-02) |
+| The data export's audit read scans all of the company's audit rows, so a very large company with decades of records could pass the 30-second limit | Two indexes, on company and entity and on company and actor, in one migration if a customer needs them |
