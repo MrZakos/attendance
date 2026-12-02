@@ -139,7 +139,7 @@ The Phase 5 gate is met after 5e.
   - the version is `Shift.Revision`, raised by every change, because a correction's answer is stored before the commit;
   - manual and corrected shifts are shorter than 24 hours;
   - "later than now" uses the server clock plus the 2-minute tolerance, so the accepted 2027 clock-change cases are unit-tested until 2027 has passed;
-  - a void takes no `If-Match`, and a manager outside their reach gets 404.
+  - a manager outside their reach gets 404, and a flagged shift counts only at its start in the overlap check.
 
 ## 5e: Worker jobs, worker login, Redis locks, audit query
 

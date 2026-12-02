@@ -13,7 +13,7 @@ public sealed class GetShiftHistoryHandler(IShiftScope scope, IShiftHistoryReads
         ArgumentNullException.ThrowIfNull(query);
 
         if (await scope.ShiftOwnerAsync(query.Company, query.Shift, cancellationToken) is not { } owner
-            || !await ShiftScope.AllowsAsync(scope, query.Company, query.Actor, query.ActsAsAdmin, owner, cancellationToken)
+            || !await ShiftScope.MayReadAsync(scope, query.Company, query.Actor, query.ActsAsAdmin, owner, cancellationToken)
             || await reads.ShiftAsync(query.Company, query.Shift, cancellationToken) is not { } shift)
         {
             return new ShiftHistoryNotFound();

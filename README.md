@@ -93,7 +93,7 @@ An activated employee clocks:
 
 A manager fixes the shifts of their teams and their own; an admin, anyone's:
 - `POST /api/v1/attendance/shifts` adds a manual shift: `employeeId`, a local `start` and `end` such as `2026-11-30T08:00`, and a `reason`. A time in the repeated autumn hour needs its offset (`2026-10-25T02:30+02:00`), and a time in the skipped spring hour is refused.
-- `PATCH /api/v1/attendance/shifts/{id}` corrects the start, the end or both, with the shift's `version` in `If-Match`, and `POST /api/v1/attendance/shifts/{id}/void` voids it. Each needs a reason and an `Idempotency-Key`.
+- `PATCH /api/v1/attendance/shifts/{id}` corrects the start, the end or both, and `POST /api/v1/attendance/shifts/{id}/void` voids it; both send the shift's `version` in `If-Match`. Each write needs a reason and an `Idempotency-Key`.
 - `GET /api/v1/attendance/shifts/{id}/history` shows the original punches and every correction, with who made it and why. The employee can read it for their own shifts, and their timesheet lists a voided shift without counting it.
 
 Every time comes from time.now, or from time.foo when time.now fails.
@@ -116,7 +116,7 @@ The system is **not ready for paying customers yet**. The core protections are b
 - **Observability:** health checks, OpenTelemetry to the Aspire dashboard, and a local Prometheus and Grafana dashboard.
 - **CI on every pull request:**
   - a build with analyzers and warnings as errors;
-  - about 610 tests, 159 of them end to end against real SQL Server and Redis;
+  - about 620 tests, 161 of them end to end against real SQL Server and Redis;
   - a secret scan.
 
   The live time-source contract tests are a separate workflow, scheduled nightly and runnable on demand.

@@ -1,5 +1,9 @@
+using System.Globalization;
 using System.Net;
 using System.Text.Json;
+using Attendance.Domain.Identity;
+using Attendance.Domain.Shifts;
+using Attendance.Domain.Time;
 
 namespace Attendance.EndToEnd.Tests;
 
@@ -99,15 +103,47 @@ public sealed class ShiftCorrectionTests(AppHostFixture fixture)
         var employee = await People.ClockingEmployeeAsync(fixture, company, "eva", cancellationToken);
 
         (await ManualShifts.AddedAsync(manager, managerId, "2026-11-30T08:00", "2026-11-30T12:00", cancellationToken)).GetProperty("manual").GetBoolean().ShouldBeTrue();
-        await ManualShifts.AddedAsync(manager, worker, "2026-11-30T08:00", "2026-11-30T12:00", cancellationToken);
-        using (var other = await ManualShifts.AddAsync(manager, outsider, "2026-11-30T08:00", "2026-11-30T12:00", cancellationToken))
+        var workerShift = (await ManualShifts.AddedAsync(manager, worker, "2026-11-30T08:00", "2026-11-30T12:00", cancellationToken)).GetProperty("shiftId").GetGuid();
+        var outsiderShift = (await ManualShifts.AddedAsync(company.Admin, outsider, "2026-11-30T08:00", "2026-11-30T12:00", cancellationToken)).GetProperty("shiftId").GetGuid();
+        using (var other = await ManualShifts.AddAsync(manager, outsider, "2026-11-30T13:00", "2026-11-30T14:00", cancellationToken))
         {
             other.StatusCode.ShouldBe(HttpStatusCode.NotFound);
             (await BrowserClient.ProblemCodeAsync(other, cancellationToken)).ShouldBe("not-found");
         }
 
-        using var unauthorised = await ManualShifts.AddAsync(employee.Browser, worker, "2026-11-30T13:00", "2026-11-30T14:00", cancellationToken);
-        unauthorised.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await ManualShifts.StatusOf(ManualShifts.CorrectAsync(manager, workerShift, "0", new { end = "2026-11-30T12:30", reason = "Late delivery" }, cancellationToken)))
+            .ShouldBe(HttpStatusCode.OK);
+        (await ManualShifts.StatusOf(ManualShifts.VoidAsync(manager, outsiderShift, "0", "Not my team", cancellationToken))).ShouldBe(HttpStatusCode.NotFound);
+        (await ManualShifts.StatusOf(manager.GetAsync($"{ManualShifts.Path}/{workerShift}/history", cancellationToken))).ShouldBe(HttpStatusCode.OK);
+        (await ManualShifts.StatusOf(manager.GetAsync($"{ManualShifts.Path}/{outsiderShift}/history", cancellationToken))).ShouldBe(HttpStatusCode.NotFound);
+        (await ManualShifts.StatusOf(ManualShifts.AddAsync(employee.Browser, worker, "2026-11-30T13:00", "2026-11-30T14:00", cancellationToken)))
+            .ShouldBe(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task OpenAndFlaggedShiftsAreCheckedInTheDatabase()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var company = await People.CompanyWithAdminAsync(fixture, cancellationToken);
+        var clockedIn = (await HireAsync(company, "ines", null, cancellationToken)).EmployeeId;
+        var forgot = (await HireAsync(company, "fred", null, cancellationToken)).EmployeeId;
+        await using (var writer = fixture.For(company.Id))
+        {
+            var start = ClockTime.External(DateTimeOffset.Parse("2026-11-20T08:00:00+01:00", CultureInfo.InvariantCulture), "time.now");
+            var flagged = Shift.Open(new ShiftId(Guid.NewGuid()), company.Id, new EmployeeId(forgot), start);
+            flagged.FlagMissingClockOut();
+            writer.AddRange(Shift.Open(new ShiftId(Guid.NewGuid()), company.Id, new EmployeeId(clockedIn), start), flagged);
+            await writer.SaveChangesAsync(cancellationToken);
+        }
+
+        (await ManualShifts.StatusOf(ManualShifts.AddAsync(company.Admin, clockedIn, "2026-11-21T08:00", "2026-11-21T12:00", cancellationToken)))
+            .ShouldBe(HttpStatusCode.Conflict);
+        (await ManualShifts.StatusOf(ManualShifts.AddAsync(company.Admin, clockedIn, "2026-11-19T08:00", "2026-11-19T12:00", cancellationToken)))
+            .ShouldBe(HttpStatusCode.Created);
+        (await ManualShifts.StatusOf(ManualShifts.AddAsync(company.Admin, forgot, "2026-11-20T13:00", "2026-11-20T14:00", cancellationToken)))
+            .ShouldBe(HttpStatusCode.Created);
+        (await ManualShifts.StatusOf(ManualShifts.AddAsync(company.Admin, forgot, "2026-11-20T07:00", "2026-11-20T09:00", cancellationToken)))
+            .ShouldBe(HttpStatusCode.Conflict);
     }
 
     [Fact]

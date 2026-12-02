@@ -130,8 +130,8 @@ public sealed class CrossCompanyTests(AppHostFixture fixture)
                 () => ManualShifts.CorrectAsync(mine.Admin, theirShift, "0", new { end = "2026-11-02T13:00", reason = ManualShifts.Reason }, cancellationToken)),
             new(
                 "POST /api/v1/attendance/shifts/{id}/void path:id",
-                () => ManualShifts.VoidAsync(mine.Admin, myVoidableShift, ManualShifts.Reason, cancellationToken),
-                () => ManualShifts.VoidAsync(mine.Admin, theirShift, ManualShifts.Reason, cancellationToken)),
+                () => ManualShifts.VoidAsync(mine.Admin, myVoidableShift, "0", ManualShifts.Reason, cancellationToken),
+                () => ManualShifts.VoidAsync(mine.Admin, theirShift, "0", ManualShifts.Reason, cancellationToken)),
             new(
                 "GET /api/v1/attendance/shifts/{id}/history path:id",
                 () => mine.Admin.GetAsync($"{ManualShifts.Path}/{myShift}/history", cancellationToken),

@@ -27,4 +27,10 @@ internal sealed class EfShiftScope(AttendanceDbContext db) : IShiftScope
                 && link.TeamId == team
                 && db.Employees.Any(employee => employee.TenantId == company && employee.Id == link.EmployeeId && employee.UserId == manager),
             cancellationToken);
+
+    public Task<bool> ManagesAnyTeamAsync(TenantId company, UserId manager, CancellationToken cancellationToken) =>
+        db.TeamManagers.AnyAsync(
+            link => link.TenantId == company
+                && db.Employees.Any(employee => employee.TenantId == company && employee.Id == link.EmployeeId && employee.UserId == manager),
+            cancellationToken);
 }

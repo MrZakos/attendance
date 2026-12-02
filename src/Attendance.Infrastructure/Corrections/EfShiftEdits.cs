@@ -55,7 +55,11 @@ internal sealed class EfShiftEdits(AttendanceDbContext db, IIdGenerator ids, Tim
             others = others.Where(shift => shift.Start.Moment < until);
         }
 
-        return others.AnyAsync(shift => shift.Status != ShiftStatus.Closed || shift.End!.Moment > startsAt, cancellationToken);
+        return others.AnyAsync(
+            shift => shift.Status == ShiftStatus.Open
+                || (shift.Status == ShiftStatus.MissingClockOut && shift.Start.Moment >= startsAt)
+                || (shift.Status == ShiftStatus.Closed && shift.End!.Moment > startsAt),
+            cancellationToken);
     }
 
     public void Add(Shift shift) => db.Shifts.Add(shift);

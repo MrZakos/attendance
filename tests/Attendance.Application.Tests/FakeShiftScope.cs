@@ -19,4 +19,7 @@ internal sealed class FakeShiftScope : IShiftScope
 
     public Task<bool> ManagesAsync(TenantId company, UserId manager, TeamId team, CancellationToken cancellationToken) =>
         Task.FromResult(Managed.Contains((manager, team)));
+
+    public Task<bool> ManagesAnyTeamAsync(TenantId company, UserId manager, CancellationToken cancellationToken) =>
+        Task.FromResult(Managed.Any(link => link.Manager == manager));
 }

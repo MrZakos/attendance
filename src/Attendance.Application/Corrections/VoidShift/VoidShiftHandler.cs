@@ -1,4 +1,5 @@
 using Attendance.Application.Clocking;
+using Attendance.Application.Idempotency;
 using Attendance.Application.Messaging;
 using Attendance.Application.Shifts;
 using Attendance.Domain.Shifts;
@@ -19,40 +20,55 @@ public sealed class VoidShiftHandler(CorrectionSteps steps, IShiftScope scope) :
         }
 
         if (await scope.ShiftOwnerAsync(command.Company, command.Shift, cancellationToken) is not { } owner
-            || !await ShiftScope.AllowsAsync(scope, command.Company, command.Actor, command.ActsAsAdmin, owner, cancellationToken))
+            || !await ShiftScope.MayChangeAsync(scope, command.Company, command.Actor, command.ActsAsAdmin, owner, cancellationToken))
         {
             return CorrectionSteps.NotFound();
         }
 
         var zone = await steps.TimeZoneAsync(command.Company, cancellationToken);
-        var request = CorrectionSteps.Request(command.Actor, command.IdempotencyKey, $"shift.void|{command.Shift.Value:N}|{reason}");
+        var request = CorrectionSteps.Request(
+            command.Actor,
+            command.IdempotencyKey,
+            "shift.void",
+            CorrectionSteps.Id(command.Shift.Value),
+            command.ExpectedVersion,
+            reason);
         if (await steps.ClaimAsync(request) is { } settled)
         {
             return settled;
         }
 
-        var outcome = await steps.Edits.UnderEmployeeLockAsync(
-            command.Company,
-            owner.Employee,
-            async token =>
-            {
-                if (await steps.Edits.ShiftAsync(command.Company, command.Shift, token) is not { } shift)
-                {
-                    return CorrectionSteps.NotFound();
-                }
+        return await steps.RunAsync(
+            request,
+            () => steps.Edits.UnderEmployeeLockAsync(command.Company, owner.Employee, token => VoidAsync(command, zone, reason, request, token), cancellationToken));
+    }
 
-                var before = CorrectionSteps.Snapshot(shift);
-                var voided = shift.Void();
-                if (voided is not ShiftEdited)
-                {
-                    return CorrectionSteps.Refusal(voided, "reason");
-                }
+    private async Task<ShiftEditOutcome> VoidAsync(VoidShiftCommand command, string zone, string reason, IdempotencyRequest request, CancellationToken cancellationToken)
+    {
+        if (await steps.AlreadyAnsweredAsync(request, cancellationToken) is { } answered)
+        {
+            return answered;
+        }
 
-                return await steps.CommitAsync(
-                    request,
-                    new ShiftChange(ClockCodes.Ok, shift, zone, ShiftCorrectionKind.Voided, before, reason, command.Actor, Action));
-            },
-            cancellationToken);
-        return await steps.FinishAsync(request, outcome);
+        if (await steps.Edits.ShiftAsync(command.Company, command.Shift, cancellationToken) is not { } shift)
+        {
+            return CorrectionSteps.NotFound();
+        }
+
+        if (!string.Equals(ShiftView.FormatVersion(shift.Revision), command.ExpectedVersion, StringComparison.Ordinal))
+        {
+            return CorrectionSteps.Stale();
+        }
+
+        var before = CorrectionSteps.Snapshot(shift);
+        var voided = shift.Void();
+        if (voided is not ShiftEdited)
+        {
+            return CorrectionSteps.Refusal(voided, "reason");
+        }
+
+        return await steps.CommitAsync(
+            request,
+            new ShiftChange(ClockCodes.Ok, shift, zone, ShiftCorrectionKind.Voided, before, reason, command.Actor, Action));
     }
 }

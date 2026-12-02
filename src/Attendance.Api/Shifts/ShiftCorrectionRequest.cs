@@ -1,3 +1,3 @@
 namespace Attendance.Api.Shifts;
 
-public sealed record ShiftCorrectionRequest(string? Start, string? End, string? Reason);
+public sealed record ShiftCorrectionRequest(string? Reason, string? Start = null, string? End = null);

@@ -14,6 +14,11 @@ internal sealed class FakeIdempotencyStore : IIdempotencyStore
 
     public int Claims { get; private set; }
 
+    public IdempotencyResponse? CompletedAnswer { get; set; }
+
+    public Task<IdempotencyResponse?> CompletedAnswerAsync(IdempotencyRequest request, CancellationToken cancellationToken) =>
+        Task.FromResult(CompletedAnswer);
+
     public Task<IdempotencyClaimResult> ClaimAsync(IdempotencyRequest request, CancellationToken cancellationToken)
     {
         Claims++;

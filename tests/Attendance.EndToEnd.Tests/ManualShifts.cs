@@ -41,10 +41,24 @@ internal static class ManualShifts
             idempotencyKey: Guid.NewGuid());
     }
 
-    public static Task<HttpResponseMessage> VoidAsync(BrowserClient client, Guid shift, string reason, CancellationToken cancellationToken)
+    public static Task<HttpResponseMessage> VoidAsync(BrowserClient client, Guid shift, string version, string reason, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(client);
 
-        return client.SendAsync(HttpMethod.Post, $"{Path}/{shift}/void", new { reason }, cancellationToken, idempotencyKey: Guid.NewGuid());
+        return client.SendAsync(
+            HttpMethod.Post,
+            $"{Path}/{shift}/void",
+            new { reason },
+            cancellationToken,
+            ifMatch: $"\"{version}\"",
+            idempotencyKey: Guid.NewGuid());
+    }
+
+    public static async Task<HttpStatusCode> StatusOf(Task<HttpResponseMessage> sending)
+    {
+        ArgumentNullException.ThrowIfNull(sending);
+
+        using var response = await sending;
+        return response.StatusCode;
     }
 }

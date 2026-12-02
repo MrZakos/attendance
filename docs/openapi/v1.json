@@ -1638,8 +1638,28 @@
               }
             }
           },
+          "412": {
+            "description": "Precondition Failed",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Unprocessable Entity",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Precondition Required",
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
@@ -2733,12 +2753,16 @@
       },
       "ShiftCorrectionRequest": {
         "required": [
-          "start",
-          "end",
           "reason"
         ],
         "type": "object",
         "properties": {
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "start": {
             "type": [
               "null",
@@ -2746,12 +2770,6 @@
             ]
           },
           "end": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "reason": {
             "type": [
               "null",
               "string"

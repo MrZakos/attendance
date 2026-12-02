@@ -25,6 +25,8 @@ public sealed class ShiftCorrectionTests
     private static readonly EmployeeId WorkerEmployee = new(Guid.NewGuid());
     private static readonly EmployeeId ManagerEmployee = new(Guid.NewGuid());
     private static readonly EmployeeId Outsider = new(Guid.NewGuid());
+    private static readonly UserId Former = new(Guid.NewGuid());
+    private static readonly EmployeeId FormerEmployee = new(Guid.NewGuid());
     private readonly FakeShiftEdits _edits = new();
     private readonly FakeShiftScope _scope = new();
     private readonly FakeIdempotencyStore _idempotency = new();
@@ -37,6 +39,7 @@ public sealed class ShiftCorrectionTests
         _scope.Employees[WorkerEmployee] = new ShiftOwner(WorkerEmployee, Worker, Kitchen);
         _scope.Employees[ManagerEmployee] = new ShiftOwner(ManagerEmployee, Manager, null);
         _scope.Employees[Outsider] = new ShiftOwner(Outsider, new UserId(Guid.NewGuid()), new TeamId(Guid.NewGuid()));
+        _scope.Employees[FormerEmployee] = new ShiftOwner(FormerEmployee, Former, null);
         _scope.Managed.Add((Manager, Kitchen));
         _steps = new CorrectionSteps(_edits, _idempotency, new FakeClockSettings(), new FakeClockAnswers(), _unitOfWork, new FakeIdGenerator(), _time);
     }
@@ -259,6 +262,73 @@ public sealed class ShiftCorrectionTests
         shift.Status.ShouldBe(ShiftStatus.Closed);
     }
 
+    [Fact]
+    public async Task AFlaggedShiftOnlyBlocksAShiftAcrossItsStart()
+    {
+        Register(Flagged("2026-11-28T08:00:00+01:00"));
+
+        (await AddAsync(Manager, WorkerEmployee, Local("2026-11-28T13:00:00"), Local("2026-11-28T14:00:00"))).ShouldBeOfType<ShiftEditAnswered>();
+        (await AddAsync(Manager, WorkerEmployee, Local("2026-11-30T08:00:00"), Local("2026-11-30T12:00:00"))).ShouldBeOfType<ShiftEditAnswered>();
+        (await AddAsync(Manager, WorkerEmployee, Local("2026-11-28T07:00:00"), Local("2026-11-28T09:00:00"))).ShouldBeOfType<ShiftEditRejected>()
+            .Code.ShouldBe(CorrectionCodes.ShiftOverlaps);
+    }
+
+    [Fact]
+    public async Task CorrectingTheStartOfAFlaggedShiftIgnoresLaterShifts()
+    {
+        var flagged = Register(Flagged("2026-11-28T08:00:00+01:00"));
+        Register(Closed("2026-11-30T08:00:00+01:00", "2026-11-30T12:00:00+01:00"));
+
+        (await CorrectAsync(Manager, flagged, Local("2026-11-28T07:30:00"), null, version: "1")).ShouldBeOfType<ShiftEditAnswered>();
+
+        flagged.Status.ShouldBe(ShiftStatus.MissingClockOut);
+    }
+
+    [Fact]
+    public async Task AnAnswerCommittedEarlierIsReturnedOnARetry()
+    {
+        await AddAsync(Manager, WorkerEmployee, Local("2026-11-30T08:00:00"), Local("2026-11-30T12:00:00"));
+        _idempotency.CompletedAnswer = new IdempotencyResponse(201, "first");
+
+        (await AddAsync(Manager, WorkerEmployee, Local("2026-11-30T08:00:00"), Local("2026-11-30T12:00:00"))).ShouldBeOfType<ShiftEditAnswered>()
+            .Answer.Body.ShouldBe("first");
+        _edits.Shifts.Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task AFailureInsideTheLockReleasesTheKey()
+    {
+        _edits.Failure = new InvalidOperationException("The employee shift lock was not granted.");
+
+        await Should.ThrowAsync<InvalidOperationException>(() => AddAsync(Manager, WorkerEmployee, Local("2026-11-30T08:00:00"), Local("2026-11-30T12:00:00")));
+
+        _idempotency.Released.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task SomeoneWhoNoLongerManagesATeamCannotChangeTheirOwnShifts() =>
+        (await AddAsync(Former, FormerEmployee, Local("2026-11-30T08:00:00"), Local("2026-11-30T12:00:00"))).ShouldBeOfType<ShiftEditRejected>()
+            .Status.ShouldBe(404);
+
+    [Fact]
+    public async Task AVoidNeedsTheCurrentVersion()
+    {
+        var shift = Register(Closed("2026-11-30T08:00:00+01:00", "2026-11-30T12:00:00+01:00"));
+
+        (await VoidAsync(Manager, shift, version: "0")).ShouldBeOfType<ShiftEditRejected>().Code.ShouldBe(CorrectionCodes.StaleVersion);
+
+        shift.Status.ShouldBe(ShiftStatus.Closed);
+    }
+
+    [Fact]
+    public void TheRequestHashKeepsItsPartsApart()
+    {
+        var key = Guid.NewGuid();
+
+        CorrectionSteps.Request(Worker, key, "shift.correct", "a|1", "2").RequestHash
+            .ShouldNotBe(CorrectionSteps.Request(Worker, key, "shift.correct", "a", "1|2").RequestHash, StringComparer.Ordinal);
+    }
+
     private static DateTimeOffset At(string value) => DateTimeOffset.Parse(value, CultureInfo.InvariantCulture);
 
     private static ManualTime Local(string local, string? offset = null) =>
@@ -297,8 +367,8 @@ public sealed class ShiftCorrectionTests
             new CorrectShiftCommand(Company, actor, false, Guid.NewGuid(), shift.Id, start, end, Reason, version),
             TestContext.Current.CancellationToken);
 
-    private Task<ShiftEditOutcome> VoidAsync(UserId actor, Shift shift) =>
+    private Task<ShiftEditOutcome> VoidAsync(UserId actor, Shift shift, string? version = null) =>
         new VoidShiftHandler(_steps, _scope).HandleAsync(
-            new VoidShiftCommand(Company, actor, false, Guid.NewGuid(), shift.Id, Reason),
+            new VoidShiftCommand(Company, actor, false, Guid.NewGuid(), shift.Id, Reason, version ?? shift.Revision.ToString(CultureInfo.InvariantCulture)),
             TestContext.Current.CancellationToken);
 }

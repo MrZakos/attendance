@@ -4,7 +4,7 @@ namespace Attendance.Application.Shifts;
 
 public static class ShiftScope
 {
-    public static async Task<bool> AllowsAsync(
+    public static async Task<bool> MayReadAsync(
         IShiftScope scope,
         TenantId company,
         UserId actor,
@@ -18,5 +18,21 @@ public static class ShiftScope
         return actsAsAdmin
             || owner.User == actor
             || (owner.Team is { } team && await scope.ManagesAsync(company, actor, team, cancellationToken));
+    }
+
+    public static async Task<bool> MayChangeAsync(
+        IShiftScope scope,
+        TenantId company,
+        UserId actor,
+        bool actsAsAdmin,
+        ShiftOwner owner,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        ArgumentNullException.ThrowIfNull(owner);
+
+        return actsAsAdmin
+            || (owner.Team is { } team && await scope.ManagesAsync(company, actor, team, cancellationToken))
+            || (owner.User == actor && await scope.ManagesAnyTeamAsync(company, actor, cancellationToken));
     }
 }

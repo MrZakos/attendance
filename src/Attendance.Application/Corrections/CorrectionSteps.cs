@@ -49,8 +49,22 @@ public sealed class CorrectionSteps(
     public static ShiftEditRejected Stale() =>
         new(CorrectionCodes.PreconditionFailed, CorrectionCodes.StaleVersion, "It changed since you read it; read it again.");
 
-    public static IdempotencyRequest Request(UserId actor, Guid key, string canonical) =>
-        new(actor, key, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical))), Guid.NewGuid());
+    public static IdempotencyRequest Request(UserId actor, Guid key, params string[] parts) =>
+        new(actor, key, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(parts)))), Guid.NewGuid());
+
+    public static string Id(Guid id) => id.ToString("N", CultureInfo.InvariantCulture);
+
+    public static DateTimeOffset? ExtentEnd(Shift shift)
+    {
+        ArgumentNullException.ThrowIfNull(shift);
+
+        return shift.Status switch
+        {
+            ShiftStatus.Closed => shift.End!.Moment,
+            ShiftStatus.MissingClockOut => shift.Start.Moment.AddTicks(1),
+            _ => null,
+        };
+    }
 
     public static string Canonical(ManualTime? manual) =>
         manual is null ? "-" : LocalText.Format(manual.Local) + (manual.Offset is { } offset ? OffsetText.Format(offset) : string.Empty);
@@ -132,9 +146,23 @@ public sealed class CorrectionSteps(
             IdempotencyKeyReused => new ShiftEditRejected(ClockCodes.Unprocessable, ClockCodes.IdempotencyKeyReused, "This Idempotency-Key was used for another request."),
         };
 
-    public async Task<ShiftEditOutcome> FinishAsync(IdempotencyRequest request, ShiftEditOutcome outcome)
+    public async Task<ShiftEditOutcome?> AlreadyAnsweredAsync(IdempotencyRequest request, CancellationToken cancellationToken) =>
+        await idempotency.CompletedAnswerAsync(request, cancellationToken) is { } answer ? new ShiftEditAnswered(answer) : null;
+
+    public async Task<ShiftEditOutcome> RunAsync(IdempotencyRequest request, Func<Task<ShiftEditOutcome>> run)
     {
-        ArgumentNullException.ThrowIfNull(outcome);
+        ArgumentNullException.ThrowIfNull(run);
+
+        ShiftEditOutcome outcome;
+        try
+        {
+            outcome = await run();
+        }
+        catch
+        {
+            await idempotency.ReleaseAsync(request, CancellationToken.None);
+            throw;
+        }
 
         if (outcome is not ShiftEditAnswered)
         {

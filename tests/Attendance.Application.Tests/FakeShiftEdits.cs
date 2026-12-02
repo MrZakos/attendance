@@ -15,6 +15,8 @@ internal sealed class FakeShiftEdits : IShiftEdits
 
     public List<EmployeeId> Locks { get; } = [];
 
+    public Exception? Failure { get; set; }
+
     public async Task<TResult> UnderEmployeeLockAsync<TResult>(
         TenantId company,
         EmployeeId employee,
@@ -22,6 +24,11 @@ internal sealed class FakeShiftEdits : IShiftEdits
         CancellationToken cancellationToken)
     {
         Locks.Add(employee);
+        if (Failure is { } failure)
+        {
+            throw failure;
+        }
+
         return await work(cancellationToken);
     }
 
@@ -40,7 +47,9 @@ internal sealed class FakeShiftEdits : IShiftEdits
             && shift.Status != ShiftStatus.Voided
             && shift.Id != except
             && (endsAt is null || shift.Start.Moment < endsAt)
-            && (shift.Status != ShiftStatus.Closed || shift.End!.Moment > startsAt)));
+            && (shift.Status == ShiftStatus.Open
+                || (shift.Status == ShiftStatus.MissingClockOut && shift.Start.Moment >= startsAt)
+                || (shift.Status == ShiftStatus.Closed && shift.End!.Moment > startsAt))));
 
     public void Add(Shift shift) => Shifts.Add(shift);
 

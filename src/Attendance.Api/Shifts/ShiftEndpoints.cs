@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Text.Json;
 using Attendance.Api.Auth;
 using Attendance.Api.Clocking;
 using Attendance.Application.Clocking;
@@ -22,11 +23,8 @@ public static class ShiftEndpoints
 
         var shifts = api.MapGroup("/attendance/shifts").WithTags("Shifts");
         Writes(shifts.MapPost("/", AddAsync)).Produces<ShiftResponse>(StatusCodes.Status201Created);
-        Writes(shifts.MapPatch("/{id:guid}", CorrectAsync))
-            .Produces<ShiftResponse>()
-            .ProducesProblem(StatusCodes.Status412PreconditionFailed)
-            .ProducesProblem(StatusCodes.Status428PreconditionRequired);
-        Writes(shifts.MapPost("/{id:guid}/void", VoidAsync)).Produces<ShiftResponse>();
+        Versioned(Writes(shifts.MapPatch("/{id:guid}", CorrectAsync)));
+        Versioned(Writes(shifts.MapPost("/{id:guid}/void", VoidAsync)));
         shifts.MapGet("/{id:guid}/history", HistoryAsync)
             .RequireAuthorization(Policies.CompanyMember)
             .Produces<ShiftHistoryResponse>()
@@ -43,9 +41,15 @@ public static class ShiftEndpoints
         .ProducesProblem(StatusCodes.Status409Conflict)
         .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
 
+    private static RouteHandlerBuilder Versioned(RouteHandlerBuilder endpoint) => endpoint
+        .Produces<ShiftResponse>()
+        .ProducesProblem(StatusCodes.Status412PreconditionFailed)
+        .ProducesProblem(StatusCodes.Status428PreconditionRequired);
+
     private static async Task<IResult> AddAsync(
         ManualShiftRequest request,
         HttpRequest httpRequest,
+        HttpResponse response,
         ClaimsPrincipal principal,
         ITenantContext tenants,
         ICommandHandler<AddShiftCommand, ShiftEditOutcome> handler,
@@ -80,13 +84,14 @@ public static class ShiftEndpoints
             start,
             end,
             request.Reason);
-        return Write(await handler.HandleAsync(command, cancellationToken));
+        return Write(await handler.HandleAsync(command, cancellationToken), response);
     }
 
     private static async Task<IResult> CorrectAsync(
         Guid id,
         ShiftCorrectionRequest request,
         HttpRequest httpRequest,
+        HttpResponse response,
         ClaimsPrincipal principal,
         ITenantContext tenants,
         ICommandHandler<CorrectShiftCommand, ShiftEditOutcome> handler,
@@ -122,22 +127,32 @@ public static class ShiftEndpoints
             end,
             request.Reason,
             version);
-        return Write(await handler.HandleAsync(command, cancellationToken));
+        return Write(await handler.HandleAsync(command, cancellationToken), response);
     }
 
     private static async Task<IResult> VoidAsync(
         Guid id,
         ShiftVoidRequest request,
         HttpRequest httpRequest,
+        HttpResponse response,
         ClaimsPrincipal principal,
         ITenantContext tenants,
         ICommandHandler<VoidShiftCommand, ShiftEditOutcome> handler,
-        CancellationToken cancellationToken) =>
-        IdempotencyKeyHeader.TryRead(httpRequest, out var key)
-            ? Write(await handler.HandleAsync(
-                new VoidShiftCommand(tenants.RequiredCompany(), SessionFacts.User(principal), ActsAsAdmin(principal), key, new ShiftId(id), request.Reason),
-                cancellationToken))
-            : MissingKey();
+        CancellationToken cancellationToken)
+    {
+        if (!IdempotencyKeyHeader.TryRead(httpRequest, out var key))
+        {
+            return MissingKey();
+        }
+
+        if (EntityTags.ExpectedVersion(httpRequest) is not { } version)
+        {
+            return Problems.PreconditionRequired();
+        }
+
+        var command = new VoidShiftCommand(tenants.RequiredCompany(), SessionFacts.User(principal), ActsAsAdmin(principal), key, new ShiftId(id), request.Reason, version);
+        return Write(await handler.HandleAsync(command, cancellationToken), response);
+    }
 
     private static async Task<IResult> HistoryAsync(
         Guid id,
@@ -168,12 +183,26 @@ public static class ShiftEndpoints
 
     private static bool ActsAsAdmin(ClaimsPrincipal principal) => principal.IsInRole(AccountRoles.CompanyAdmin);
 
-    private static IResult Write(ShiftEditOutcome outcome) => outcome switch
+    private static IResult Write(ShiftEditOutcome outcome, HttpResponse response)
     {
-        ShiftEditAnswered answered => StoredAnswers.Write(answered.Answer),
-        ShiftEditRejected rejected => Problems.Of(rejected.Status, rejected.Code, rejected.Title),
-        ShiftEditInvalid invalid => Problems.InvalidValue(invalid.Field, invalid.Code, invalid.Title, invalid.Offsets),
-    };
+        if (outcome is ShiftEditAnswered { Answer: { StatusCode: < StatusCodes.Status300MultipleChoices } answer } && VersionIn(answer.Body) is { } version)
+        {
+            EntityTags.Write(response, version);
+        }
+
+        return outcome switch
+        {
+            ShiftEditAnswered answered => StoredAnswers.Write(answered.Answer),
+            ShiftEditRejected rejected => Problems.Of(rejected.Status, rejected.Code, rejected.Title),
+            ShiftEditInvalid invalid => Problems.InvalidValue(invalid.Field, invalid.Code, invalid.Title, invalid.Offsets),
+        };
+    }
+
+    private static string? VersionIn(string body)
+    {
+        using var document = JsonDocument.Parse(body);
+        return document.RootElement.TryGetProperty("version", out var version) ? version.GetString() : null;
+    }
 
     private static IResult MissingKey() =>
         Problems.Of(StatusCodes.Status400BadRequest, ClockCodes.IdempotencyKeyRequired, $"Send a UUID in the {IdempotencyKeyHeader.Name} header.");

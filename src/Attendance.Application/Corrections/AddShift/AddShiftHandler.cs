@@ -1,4 +1,5 @@
 using Attendance.Application.Clocking;
+using Attendance.Application.Idempotency;
 using Attendance.Application.Messaging;
 using Attendance.Application.Shifts;
 using Attendance.Domain.Shifts;
@@ -19,7 +20,7 @@ public sealed class AddShiftHandler(CorrectionSteps steps, IShiftScope scope) : 
         }
 
         if (await scope.EmployeeAsync(command.Company, command.Employee, cancellationToken) is not { } owner
-            || !await ShiftScope.AllowsAsync(scope, command.Company, command.Actor, command.ActsAsAdmin, owner, cancellationToken))
+            || !await ShiftScope.MayChangeAsync(scope, command.Company, command.Actor, command.ActsAsAdmin, owner, cancellationToken))
         {
             return CorrectionSteps.NotFound();
         }
@@ -44,28 +45,36 @@ public sealed class AddShiftHandler(CorrectionSteps steps, IShiftScope scope) : 
         var request = CorrectionSteps.Request(
             command.Actor,
             command.IdempotencyKey,
-            $"shift.add|{command.Employee.Value:N}|{CorrectionSteps.Canonical(command.Start)}|{CorrectionSteps.Canonical(command.End)}|{reason}");
+            "shift.add",
+            CorrectionSteps.Id(command.Employee.Value),
+            CorrectionSteps.Canonical(command.Start),
+            CorrectionSteps.Canonical(command.End),
+            reason);
         if (await steps.ClaimAsync(request) is { } settled)
         {
             return settled;
         }
 
-        var outcome = await steps.Edits.UnderEmployeeLockAsync(
-            command.Company,
-            owner.Employee,
-            async token =>
-            {
-                if (await steps.Edits.OverlapsAsync(command.Company, owner.Employee, start.Moment, end.Moment, null, token))
-                {
-                    return CorrectionSteps.Overlaps();
-                }
+        var change = new ShiftChange(ClockCodes.Created, shift, zone, ShiftCorrectionKind.Added, null, reason, command.Actor, Action);
+        return await steps.RunAsync(
+            request,
+            () => steps.Edits.UnderEmployeeLockAsync(command.Company, owner.Employee, token => AddAsync(change, request, token), cancellationToken));
+    }
 
-                steps.Edits.Add(shift);
-                return await steps.CommitAsync(
-                    request,
-                    new ShiftChange(ClockCodes.Created, shift, zone, ShiftCorrectionKind.Added, null, reason, command.Actor, Action));
-            },
-            cancellationToken);
-        return await steps.FinishAsync(request, outcome);
+    private async Task<ShiftEditOutcome> AddAsync(ShiftChange change, IdempotencyRequest request, CancellationToken cancellationToken)
+    {
+        if (await steps.AlreadyAnsweredAsync(request, cancellationToken) is { } answered)
+        {
+            return answered;
+        }
+
+        var shift = change.Shift;
+        if (await steps.Edits.OverlapsAsync(shift.TenantId, shift.EmployeeId, shift.Start.Moment, shift.End!.Moment, null, cancellationToken))
+        {
+            return CorrectionSteps.Overlaps();
+        }
+
+        steps.Edits.Add(shift);
+        return await steps.CommitAsync(request, change);
     }
 }

@@ -26,7 +26,7 @@ public sealed class CorrectShiftHandler(CorrectionSteps steps, IShiftScope scope
         }
 
         if (await scope.ShiftOwnerAsync(command.Company, command.Shift, cancellationToken) is not { } owner
-            || !await ShiftScope.AllowsAsync(scope, command.Company, command.Actor, command.ActsAsAdmin, owner, cancellationToken))
+            || !await ShiftScope.MayChangeAsync(scope, command.Company, command.Actor, command.ActsAsAdmin, owner, cancellationToken))
         {
             return CorrectionSteps.NotFound();
         }
@@ -47,22 +47,33 @@ public sealed class CorrectShiftHandler(CorrectionSteps steps, IShiftScope scope
         var request = CorrectionSteps.Request(
             command.Actor,
             command.IdempotencyKey,
-            $"shift.correct|{command.Shift.Value:N}|{CorrectionSteps.Canonical(command.Start)}|{CorrectionSteps.Canonical(command.End)}|{reason}|{command.ExpectedVersion}");
+            "shift.correct",
+            CorrectionSteps.Id(command.Shift.Value),
+            CorrectionSteps.Canonical(command.Start),
+            CorrectionSteps.Canonical(command.End),
+            command.ExpectedVersion,
+            reason);
         if (await steps.ClaimAsync(request) is { } settled)
         {
             return settled;
         }
 
-        var outcome = await steps.Edits.UnderEmployeeLockAsync(
-            command.Company,
-            owner.Employee,
-            token => ApplyAsync(command, new ShiftTimes(start, end, zone, reason), request, token),
-            cancellationToken);
-        return await steps.FinishAsync(request, outcome);
+        return await steps.RunAsync(
+            request,
+            () => steps.Edits.UnderEmployeeLockAsync(
+                command.Company,
+                owner.Employee,
+                token => ApplyAsync(command, new ShiftTimes(start, end, zone, reason), request, token),
+                cancellationToken));
     }
 
     private async Task<ShiftEditOutcome> ApplyAsync(CorrectShiftCommand command, ShiftTimes wanted, IdempotencyRequest request, CancellationToken cancellationToken)
     {
+        if (await steps.AlreadyAnsweredAsync(request, cancellationToken) is { } answered)
+        {
+            return answered;
+        }
+
         if (await steps.Edits.ShiftAsync(command.Company, command.Shift, cancellationToken) is not { } shift)
         {
             return CorrectionSteps.NotFound();
@@ -80,7 +91,7 @@ public sealed class CorrectShiftHandler(CorrectionSteps steps, IShiftScope scope
             return CorrectionSteps.Refusal(corrected, wanted.End is null ? "start" : "end");
         }
 
-        if (await steps.Edits.OverlapsAsync(command.Company, shift.EmployeeId, shift.Start.Moment, shift.End?.Moment, shift.Id, cancellationToken))
+        if (await steps.Edits.OverlapsAsync(command.Company, shift.EmployeeId, shift.Start.Moment, CorrectionSteps.ExtentEnd(shift), shift.Id, cancellationToken))
         {
             return CorrectionSteps.Overlaps();
         }
