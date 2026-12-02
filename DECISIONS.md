@@ -85,7 +85,7 @@ Each decision was put to the owner as a prompt with a recommended default. When 
 | Corrections | One transaction under an application lock per employee: version, overlap, change, `ShiftCorrections` row, audit and stored answer | The unique index alone | Overlaps span rows, so only a lock serialises them; Phase 6 takes the month lock first |
 | A manager's reach | Outside a manager's teams and own shifts, 404 `not-found`; their own shifts only while they manage a team | 403 | Answers as for any id the caller cannot see; a role left over without team links reaches nothing |
 | Void | A reason, an `Idempotency-Key` and `If-Match`, like a correction | No `If-Match` | A void from a stale copy would discard a colleague's correction for good, since a voided shift cannot change again |
-| Flagged shifts in the overlap check | A flagged shift counts only at its start until its end is known | Reaching to infinity, like an open shift | Every forgotten clock-out has a later shift (FR-12), so an infinite flagged shift would block every later fix for that person |
+| Flagged shifts in the overlap check | A flagged shift counts only at its start until its end is known | Reaching to infinity, like an open shift | A shift flagged at the next clock-in (FR-12) always has a later shift, so an open-ended flagged shift would block every later fix for that person. The cost: a shift added inside the flagged hours blocks setting the flagged end later, until one of them is voided |
 | 5d split | 5d-1 corrections and history, 5d-2 presence and team shifts | One pull request | Smaller reviews |
 | Code style | No comments; analyzers (Meziantou and .NET) as errors; warnings as errors | Comments and warnings | Names carry the intent, and quality gates are enforced by the build |
 
@@ -126,7 +126,7 @@ Each decision was put to the owner as a prompt with a recommended default. When 
 | A manual shift submitted twice | The second answer replays the first; another body with the same key gets 422 | Unit and end-to-end |
 | A correction from a stale copy | 412 `stale-version`; without `If-Match`, 428 | Unit and end-to-end |
 | A manual shift overlapping another shift | 409 `shift-overlaps`; an open shift reaches to infinity, a flagged shift counts only at its start, and touching ends do not overlap | Unit and end-to-end |
-| A commit whose acknowledgement is lost | The execution strategy's retry finds the answer already completed under its claim and replays it, instead of refusing its own change | Unit |
+| A commit whose acknowledgement is lost | The execution strategy's retry finds the answer already completed under its claim and replays it, instead of refusing its own change | Unit (a retried attempt) and end-to-end (the store answers only the claim that completed) |
 | A manual time in the skipped or repeated hour | 400 `time-skipped`, or `offset-required` listing both offsets | Unit; end to end for 2026 and for the 2027 refusals, while the accepted 2027 cases are still in the future |
 | An open shift voided by mistake | Voided, so the employee can clock in again; the history keeps the punch | Unit and end-to-end |
 | The answer to an import is lost | The added employees stay pending; importing again reports them `Unchanged`, and the admin issues their codes with the password reset | Documented |
@@ -161,7 +161,7 @@ Each decision was put to the owner as a prompt with a recommended default. When 
 | time.foo allows 120 calls a minute per address, so the shift-change peak of 200 clock actions a second needs shared readings | Phase 8 |
 | Role and MFA changes and a company suspension reach an open session within 1 minute (the security-stamp interval). A deactivation or a reset deletes sessions at once; only a sign-in racing it lasts until that check | By design; documented in the threat model |
 | A clock-in racing a deactivation can open a shift after it | Flagged by the Phase 5e sweep |
-| Clock-in does not check overlaps with manual shifts | A manual shift may end up to 2 minutes ahead (the clock tolerance); a clock-in inside that window overlaps it |
+| Clock-in does not check overlaps with manual shifts | A manual shift or a corrected end may lie up to 2 minutes ahead (the clock tolerance); a clock-in inside that window overlaps it |
 | A post-commit audit can still be lost if the process crashes right after the commit | Accepted; documented |
 | An employee's version changes on some sign-ins (failed attempts, TOTP steps), which can cause an occasional 412 for an admin editing at that moment | Accepted; the admin re-reads |
 | After an authenticator reset, whoever knows the person's password can enrol a new authenticator | The admin checks who is asking, and resets the password first when in doubt; documented in the threat model |

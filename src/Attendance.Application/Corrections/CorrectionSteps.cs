@@ -158,9 +158,17 @@ public sealed class CorrectionSteps(
         {
             outcome = await run();
         }
-        catch
+        catch (Exception failure)
         {
-            await idempotency.ReleaseAsync(request, CancellationToken.None);
+            try
+            {
+                await idempotency.ReleaseAsync(request, CancellationToken.None);
+            }
+            catch (Exception releaseFailure)
+            {
+                throw new AggregateException(failure, releaseFailure);
+            }
+
             throw;
         }
 

@@ -54,6 +54,14 @@ internal static class ManualShifts
             idempotencyKey: Guid.NewGuid());
     }
 
+    public static async Task<string?> CodeOf(Task<HttpResponseMessage> sending, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(sending);
+
+        using var response = await sending;
+        return await BrowserClient.ProblemCodeAsync(response, cancellationToken);
+    }
+
     public static async Task<HttpStatusCode> StatusOf(Task<HttpResponseMessage> sending)
     {
         ArgumentNullException.ThrowIfNull(sending);

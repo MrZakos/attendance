@@ -285,14 +285,30 @@ public sealed class ShiftCorrectionTests
     }
 
     [Fact]
-    public async Task AnAnswerCommittedEarlierIsReturnedOnARetry()
+    public async Task ARetryAfterALostAcknowledgementReplaysTheAddInsteadOfRefusingIt()
     {
-        await AddAsync(Manager, WorkerEmployee, Local("2026-11-30T08:00:00"), Local("2026-11-30T12:00:00"));
-        _idempotency.CompletedAnswer = new IdempotencyResponse(201, "first");
+        _edits.LoseFirstAcknowledgement = true;
 
-        (await AddAsync(Manager, WorkerEmployee, Local("2026-11-30T08:00:00"), Local("2026-11-30T12:00:00"))).ShouldBeOfType<ShiftEditAnswered>()
-            .Answer.Body.ShouldBe("first");
-        _edits.Shifts.Count.ShouldBe(1);
+        var answer = (await AddAsync(Manager, WorkerEmployee, Local("2026-11-30T08:00:00"), Local("2026-11-30T12:00:00"))).ShouldBeOfType<ShiftEditAnswered>().Answer;
+
+        answer.StatusCode.ShouldBe(201);
+        answer.ShouldBe(_idempotency.Staged);
+        _edits.Shifts.ShouldHaveSingleItem();
+        _edits.Corrections.ShouldHaveSingleItem();
+        _idempotency.Released.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task ARetryAfterALostAcknowledgementReplaysTheCorrectionInsteadOfCallingItStale()
+    {
+        var shift = Register(Flagged("2026-11-30T08:00:00+01:00"));
+        _edits.LoseFirstAcknowledgement = true;
+
+        (await CorrectAsync(Manager, shift, null, Local("2026-11-30T17:00:00"), version: "1")).ShouldBeOfType<ShiftEditAnswered>()
+            .Answer.StatusCode.ShouldBe(200);
+
+        shift.Revision.ShouldBe(2);
+        _edits.Corrections.ShouldHaveSingleItem();
     }
 
     [Fact]

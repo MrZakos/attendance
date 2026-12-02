@@ -17,6 +17,8 @@ internal sealed class FakeShiftEdits : IShiftEdits
 
     public Exception? Failure { get; set; }
 
+    public bool LoseFirstAcknowledgement { get; set; }
+
     public async Task<TResult> UnderEmployeeLockAsync<TResult>(
         TenantId company,
         EmployeeId employee,
@@ -27,6 +29,12 @@ internal sealed class FakeShiftEdits : IShiftEdits
         if (Failure is { } failure)
         {
             throw failure;
+        }
+
+        if (LoseFirstAcknowledgement)
+        {
+            LoseFirstAcknowledgement = false;
+            await work(cancellationToken);
         }
 
         return await work(cancellationToken);

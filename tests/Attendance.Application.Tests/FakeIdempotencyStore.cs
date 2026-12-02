@@ -14,10 +14,10 @@ internal sealed class FakeIdempotencyStore : IIdempotencyStore
 
     public int Claims { get; private set; }
 
-    public IdempotencyResponse? CompletedAnswer { get; set; }
+    public Guid? StagedClaim { get; private set; }
 
     public Task<IdempotencyResponse?> CompletedAnswerAsync(IdempotencyRequest request, CancellationToken cancellationToken) =>
-        Task.FromResult(CompletedAnswer);
+        Task.FromResult(StagedClaim == request.ClaimToken ? Staged : null);
 
     public Task<IdempotencyClaimResult> ClaimAsync(IdempotencyRequest request, CancellationToken cancellationToken)
     {
@@ -25,7 +25,11 @@ internal sealed class FakeIdempotencyStore : IIdempotencyStore
         return Task.FromResult(Claim);
     }
 
-    public void StageCompletion(IdempotencyRequest request, IdempotencyResponse response) => Staged = response;
+    public void StageCompletion(IdempotencyRequest request, IdempotencyResponse response)
+    {
+        Staged = response;
+        StagedClaim = request.ClaimToken;
+    }
 
     public bool ClaimStillHeld { get; set; } = true;
 

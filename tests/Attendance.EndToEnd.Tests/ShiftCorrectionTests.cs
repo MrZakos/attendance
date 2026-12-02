@@ -89,6 +89,13 @@ public sealed class ShiftCorrectionTests(AppHostFixture fixture)
         using var stale = await ManualShifts.CorrectAsync(company.Admin, shift, "0", new { end = "2026-11-30T14:00", reason = "Again" }, cancellationToken);
         stale.StatusCode.ShouldBe(HttpStatusCode.PreconditionFailed);
         (await BrowserClient.ProblemCodeAsync(stale, cancellationToken)).ShouldBe("stale-version");
+        var unversionedVoid = company.Admin.SendAsync(
+            HttpMethod.Post,
+            $"{ManualShifts.Path}/{shift}/void",
+            new { reason = "Duplicate" },
+            cancellationToken,
+            idempotencyKey: Guid.NewGuid());
+        (await ManualShifts.StatusOf(unversionedVoid)).ShouldBe(HttpStatusCode.PreconditionRequired);
     }
 
     [Fact]
@@ -127,23 +134,29 @@ public sealed class ShiftCorrectionTests(AppHostFixture fixture)
         var company = await People.CompanyWithAdminAsync(fixture, cancellationToken);
         var clockedIn = (await HireAsync(company, "ines", null, cancellationToken)).EmployeeId;
         var forgot = (await HireAsync(company, "fred", null, cancellationToken)).EmployeeId;
+        var start = ClockTime.External(DateTimeOffset.Parse("2026-11-20T08:00:00+01:00", CultureInfo.InvariantCulture), "time.now");
+        var flagged = Shift.Open(new ShiftId(Guid.NewGuid()), company.Id, new EmployeeId(forgot), start);
+        flagged.FlagMissingClockOut();
         await using (var writer = fixture.For(company.Id))
         {
-            var start = ClockTime.External(DateTimeOffset.Parse("2026-11-20T08:00:00+01:00", CultureInfo.InvariantCulture), "time.now");
-            var flagged = Shift.Open(new ShiftId(Guid.NewGuid()), company.Id, new EmployeeId(forgot), start);
-            flagged.FlagMissingClockOut();
             writer.AddRange(Shift.Open(new ShiftId(Guid.NewGuid()), company.Id, new EmployeeId(clockedIn), start), flagged);
             await writer.SaveChangesAsync(cancellationToken);
         }
 
-        (await ManualShifts.StatusOf(ManualShifts.AddAsync(company.Admin, clockedIn, "2026-11-21T08:00", "2026-11-21T12:00", cancellationToken)))
-            .ShouldBe(HttpStatusCode.Conflict);
+        (await ManualShifts.CodeOf(ManualShifts.AddAsync(company.Admin, clockedIn, "2026-11-21T08:00", "2026-11-21T12:00", cancellationToken), cancellationToken))
+            .ShouldBe("shift-overlaps");
         (await ManualShifts.StatusOf(ManualShifts.AddAsync(company.Admin, clockedIn, "2026-11-19T08:00", "2026-11-19T12:00", cancellationToken)))
             .ShouldBe(HttpStatusCode.Created);
         (await ManualShifts.StatusOf(ManualShifts.AddAsync(company.Admin, forgot, "2026-11-20T13:00", "2026-11-20T14:00", cancellationToken)))
             .ShouldBe(HttpStatusCode.Created);
-        (await ManualShifts.StatusOf(ManualShifts.AddAsync(company.Admin, forgot, "2026-11-20T07:00", "2026-11-20T09:00", cancellationToken)))
-            .ShouldBe(HttpStatusCode.Conflict);
+        (await ManualShifts.CodeOf(ManualShifts.AddAsync(company.Admin, forgot, "2026-11-20T07:00", "2026-11-20T09:00", cancellationToken), cancellationToken))
+            .ShouldBe("shift-overlaps");
+
+        var earlier = new { start = "2026-11-20T07:30", reason = "Came in early" };
+        (await ManualShifts.StatusOf(ManualShifts.CorrectAsync(company.Admin, flagged.Id.Value, "1", earlier, cancellationToken))).ShouldBe(HttpStatusCode.OK);
+        var intoTheLaterShift = new { end = "2026-11-20T13:30", reason = "Left after the delivery" };
+        (await ManualShifts.CodeOf(ManualShifts.CorrectAsync(company.Admin, flagged.Id.Value, "2", intoTheLaterShift, cancellationToken), cancellationToken))
+            .ShouldBe("shift-overlaps");
     }
 
     [Fact]
