@@ -78,7 +78,7 @@ The system is presented as a demo proof of concept, so `aspire run` and every de
 The operator creates companies and invites each company's first admin.
 
 The company admin manages employees and teams:
-- `POST /api/v1/employees` adds an employee, who gets a one-time activation code to hand over.
+- `POST /api/v1/employees` adds an employee, who gets a one-time activation code to hand over. Personnel numbers use only A-Z, a-z, 0-9 and `- _ . /`.
 - `POST /api/v1/employees/import` adds many at once from a `text/csv` file of at most 500 rows and 1 MB. The columns are personnel number, display name, sign-in name before the `@`, and an optional team name, separated by `,` or `;`, under the required header row `personnelNumber,displayName,localName,team`. The whole file is checked first: any problem, such as an unknown team, rejects it with every problem listed. Importing the same file again changes nothing. The gateway allows this route 3 minutes instead of 30 seconds.
 - `GET /api/v1/employees` lists employees page by page, and `PUT /api/v1/employees/{id}` changes a name or team.
 - `POST /api/v1/employees/{id}/deactivate` ends a person's access at once, and `/reactivate` restores it.
