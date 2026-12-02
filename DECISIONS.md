@@ -54,6 +54,7 @@ Each decision was put to the owner as a prompt with a recommended default. When 
 | 2026-12-01 | An admin signs in again with two steps before resetting someone's password or authenticator, when their last sign-in is over 10 minutes old | The rule for removing your own passkey; a left-open admin session cannot take over an employee's account (Phase 5c-3) |
 | 2026-12-02 | Personnel numbers use only A-Z, a-z, 0-9 and - _ . /, with at least one letter or digit | Letters from other alphabets, long dashes, spaces and invisible characters cannot make two numbers look alike in lists or exports; a form or CSV line with any other character is refused and listed |
 | 2026-12-02 | No real payroll: Phase 6's month lock, reopen and CSV/XLSX export become dummy endpoints with fixed sample answers; nothing is stored, no month is locked, and corrections are never blocked | Changes D9; the screens can still be built against the endpoints |
+| 2026-12-02 | The Phase 5 docs and the gate report come before the local walkthrough | The walkthrough runs when the machine has memory free, and then also checks the finished README |
 
 ## 3. Technical decisions made while building
 
@@ -110,7 +111,7 @@ Each decision was put to the owner as a prompt with a recommended default. When 
 | Redis down or slow | Each job run is skipped as `lock-unavailable`, logged and counted; clocking does not notice | `JobTests`, `ClockingWorksWhileRedisIsStopped` |
 | Audit days near the calendar's ends | 400 for days before 2000-01-01 or after 2999-12-31, which cannot all become instants in every zone | Unit and end-to-end |
 | Double submit or parallel clock-ins | Idempotency key with replay; a unique index allows one open shift per employee | End-to-end retries and parallel keys |
-| Forgotten clock-out | Flagged at the next clock-in, when a clock-out comes past the limit, or by the worker's sweep within 5 minutes after the limit plus 2 minutes; never closed with an invented time | End-to-end missing clock-out limit and `JobTests` |
+| Forgotten clock-out | Flagged at the next clock-in, when a clock-out comes past the limit, or by the worker's sweep, which runs every 5 minutes and flags shifts past the limit plus 2 minutes; never closed with an invented time | End-to-end missing clock-out limit and `JobTests` |
 | Another company's ids in a path, query or body | 404, indistinguishable from a missing id | `CrossCompanyTests` over every id in the contract |
 | A client forging `X-Forwarded-For` | Forwarded headers accepted only from configured networks | Gateway tests (`TrustedForwardingTests`, `GatewayTests`) |
 | An office behind one address at shift change | Per-address token bucket of 600, refilling 10 a second, configurable; tuned by the Phase 8 load test | Gateway tests |
@@ -187,6 +188,6 @@ Each decision was put to the owner as a prompt with a recommended default. When 
 | While `demo-accounts` is on, anyone with the README can sign in, also as a platform operator who can create companies and invite admins; switching off suspends the companies it created, but not admins it invited elsewhere | Owner decision for the demo; real customers start on a fresh database with the demo off |
 | SqlClient lost-connection errors are matched by their English text | Builds ship English resources only; to recheck on SqlClient upgrades |
 | Prometheus and Grafana are local only; Azure Monitor and alerts are not set up | Phases 8 and 9 |
-| Since partway through Phase 5b, end-to-end tests run in CI only; the full local `aspire run` walkthrough is pending | After Phase 5e, when the machine has memory free |
+| Since partway through Phase 5b, end-to-end tests run in CI only; the full local `aspire run` walkthrough is pending | After Phase 5, when the machine has memory free; the docs came first (owner, 2026-12-02) |
 | Breaks of 30 min or more are not recorded (D7) | The customer documents them another way (open with the owner) |
 | No user interface yet (API only) | Phase 7 |
