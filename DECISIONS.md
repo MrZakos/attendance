@@ -55,6 +55,9 @@ Each decision was put to the owner as a prompt with a recommended default. When 
 | 2026-12-02 | Personnel numbers use only A-Z, a-z, 0-9 and - _ . /, with at least one letter or digit | Letters from other alphabets, long dashes, spaces and invisible characters cannot make two numbers look alike in lists or exports; a form or CSV line with any other character is refused and listed |
 | 2026-12-02 | No real payroll: Phase 6's month lock, reopen and CSV/XLSX export become dummy endpoints with fixed sample answers; nothing is stored, no month is locked, and corrections are never blocked | Changes D9; the screens can still be built against the endpoints |
 | 2026-12-02 | The Phase 5 docs and the gate report come before the local walkthrough | The walkthrough runs when the machine has memory free, and then also checks the finished README |
+| 2026-12-02 | No retention purge: FR-19 is dropped, so the focus stays on the core features | Nothing deletes clock events, corrections or audit entries; the company's `RetentionYears` setting is stored but has no effect; the worker keeps its two jobs |
+| 2026-12-02 | No export or deletion of a company's data at contract end | If a customer leaves, its data is removed by hand in the database |
+| 2026-12-02 | One person's data export (FR-20) is a single JSON file | Phase 6b; an admin downloads it when an employee asks for their data |
 
 ## 3. Technical decisions made while building
 
@@ -99,6 +102,7 @@ Each decision was put to the owner as a prompt with a recommended default. When 
 | Sweep grace | The company limit plus the 2-minute clock tolerance, measured on the database's clock | The limit alone; the worker's clock; the trusted clock's skew bound | A flagged shift refuses every clock-out, so the sweep waits until a clock-out stamped within the limit has long committed; the database's clock is one synced clock for every replica, and two agreeing providers may override the server clock, so no skew bound holds |
 | Companies in a job run | One at a time; each run starts where the worker process's last run stopped; a failing company is logged and the others go on | Stopping at the first failure; starting at the first company every time; keeping the position in Redis | A slow or failing company, or a budget cut, cannot keep later companies from being swept; after a restart a worker starts from the first company |
 | Job metrics | Counters start at 0 for every job, outcome and reason; only the sweep's flags are counted | Counting every flag source | Dashboards show 0, not "no data"; counting clock-in and deactivation flags exactly would need hooks in their retry paths |
+| Payroll samples | `/api/v1/months` endpoints in the API layer with no handler, no table and no audit row. Every month reads `Open`; a lock answers `Locked` and stores nothing; a reopen checks its reason like a correction; the export is a fixed table of two made-up people on the first three weekdays of the month, as CSV (UTF-8 with a byte-order mark, CRLF, RFC 4180 quoting) or XLSX (Open XML SDK 3.5.1) | Handlers and a `MonthLocks` table, as planned before 2026-12-02; static sample files | Nothing happens, so there is nothing to handle, store or audit; the front end still gets the real paths and answer shapes; the SDK is the specification's choice, and its validator checks every generated workbook in the unit tests |
 | Code style | No comments; analyzers (Meziantou and .NET) as errors; warnings as errors | Comments and warnings | Names carry the intent, and quality gates are enforced by the build |
 
 ## 4. Edge cases and how they are handled
@@ -165,6 +169,9 @@ Each decision was put to the owner as a prompt with a recommended default. When 
 - **A database per company (D3).**
 - **Third-party mediator libraries (D11).**
 - **Production monitoring stack for now:** Prometheus and Grafana run locally only; production monitoring is decided in Phase 9.
+- **A real month lock and payroll export (2026-12-02):** the endpoints answer with samples instead.
+- **The retention purge (2026-12-02).**
+- **Exporting and deleting a company's data at contract end (2026-12-02).**
 
 ## 6. Known limitations
 
@@ -191,3 +198,6 @@ Each decision was put to the owner as a prompt with a recommended default. When 
 | Since partway through Phase 5b, end-to-end tests run in CI only; the full local `aspire run` walkthrough is pending | After Phase 5, when the machine has memory free; the docs came first (owner, 2026-12-02) |
 | Breaks of 30 min or more are not recorded (D7) | The customer documents them another way (open with the owner) |
 | No user interface yet (API only) | Phase 7 |
+| Records are never purged: clock events, corrections and audit entries stay past the retention period, and `RetentionYears` has no effect | Owner decision 2026-12-02; the records stay at least the five years Swiss law asks for |
+| A departing company's data is removed only by hand in the database | Owner decision 2026-12-02 |
+| The payroll endpoints answer with samples: a lock is not kept, and the export holds no real data | Owner decision 2026-12-02; the front end can still be built against them |
