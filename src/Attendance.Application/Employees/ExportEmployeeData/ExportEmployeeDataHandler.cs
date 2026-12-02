@@ -61,8 +61,8 @@ public sealed class ExportEmployeeDataHandler(
             .ThenBy(shift => shift.Id);
         var punches = (await reads.PunchesAsync(company, employee.Id, cancellationToken)).ToLookup(punch => punch.Shift, punch => punch.Punch);
         var corrections = await reads.CorrectionsAsync(company, employee.Id, cancellationToken);
-        var named = await CorrectorNames.NamedAsync(accounts, company, [.. corrections.Select(correction => correction.Correction)], cancellationToken);
-        var changes = corrections.Zip(named, (correction, view) => (correction.Shift, View: view)).ToLookup(change => change.Shift, change => change.View);
+        var names = await CorrectorNames.NamesAsync(accounts, company, corrections.Select(correction => correction.Correction), cancellationToken);
+        var changes = corrections.ToLookup(correction => correction.Shift, correction => CorrectorNames.Named(correction.Correction, names));
         return [.. shifts.Select(shift => new ShiftHistoryView(shift, zone, [.. punches[shift.Id]], [.. changes[shift.Id]]))];
     }
 

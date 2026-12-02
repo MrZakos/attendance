@@ -13,7 +13,22 @@ public static class CorrectorNames
     {
         ArgumentNullException.ThrowIfNull(corrections);
 
-        var names = await AccountNames.OfAsync(accounts, company, corrections.Select(correction => correction.Actor), cancellationToken);
-        return [.. corrections.Select(correction => correction with { ActorName = names.TryGetValue(correction.Actor, out var name) ? name : null })];
+        var names = await NamesAsync(accounts, company, corrections, cancellationToken);
+        return [.. corrections.Select(correction => Named(correction, names))];
+    }
+
+    public static Task<IReadOnlyDictionary<UserId, string>> NamesAsync(
+        IAccountDirectory accounts,
+        TenantId company,
+        IEnumerable<CorrectionView> corrections,
+        CancellationToken cancellationToken) =>
+        AccountNames.OfAsync(accounts, company, corrections.Select(correction => correction.Actor), cancellationToken);
+
+    public static CorrectionView Named(CorrectionView correction, IReadOnlyDictionary<UserId, string> names)
+    {
+        ArgumentNullException.ThrowIfNull(correction);
+        ArgumentNullException.ThrowIfNull(names);
+
+        return correction with { ActorName = names.TryGetValue(correction.Actor, out var name) ? name : null };
     }
 }
