@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using Asp.Versioning;
 using Attendance.Api;
+using Attendance.Api.Audit;
 using Attendance.Api.Auth;
 using Attendance.Api.Clocking;
 using Attendance.Api.Company;
@@ -83,6 +84,7 @@ api.MapEmployeeEndpoints();
 api.MapTeamEndpoints();
 api.MapClockingEndpoints();
 api.MapShiftEndpoints();
+api.MapAuditEndpoints();
 app.MapDefaultEndpoints();
 
 await app.RunAsync();

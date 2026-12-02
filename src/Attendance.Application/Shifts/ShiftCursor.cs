@@ -1,5 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
-using System.Globalization;
+using Attendance.Application.Paging;
 using Attendance.Domain.Identity;
 
 namespace Attendance.Application.Shifts;
@@ -15,21 +15,9 @@ public sealed record ShiftCursor(DateTimeOffset Start, ShiftId Shift)
 
     public static bool TryDecode(string text, [NotNullWhen(true)] out ShiftCursor? cursor)
     {
-        ArgumentNullException.ThrowIfNull(text);
-
-        cursor = null;
-        var parts = text.Split('_');
-        if (parts.Length != 2
-            || !long.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out var ticks)
-            || ticks > DateTimeOffset.MaxValue.UtcTicks
-            || !Guid.TryParseExact(parts[1], "N", out var id))
-        {
-            return false;
-        }
-
-        cursor = new ShiftCursor(new DateTimeOffset(ticks, TimeSpan.Zero), new ShiftId(id));
-        return true;
+        cursor = TimeCursor.TryDecode(text, out var start, out var id) ? new ShiftCursor(start, new ShiftId(id)) : null;
+        return cursor is not null;
     }
 
-    public string Encode() => string.Create(CultureInfo.InvariantCulture, $"{Start.UtcTicks}_{Shift.Value:N}");
+    public string Encode() => TimeCursor.Encode(Start, Shift.Value);
 }

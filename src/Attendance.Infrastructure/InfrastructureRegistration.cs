@@ -1,4 +1,5 @@
 using Attendance.Application.Audit;
+using Attendance.Application.Audit.ListAuditEvents;
 using Attendance.Application.Clocking;
 using Attendance.Application.Corrections;
 using Attendance.Application.Corrections.GetShiftHistory;
@@ -37,6 +38,7 @@ public static class InfrastructureRegistration
         services.AddScoped<IShiftEdits, EfShiftEdits>();
         services.AddScoped<IShiftHistoryReads, EfShiftHistoryReads>();
         services.AddScoped<IShiftViews, EfShiftViews>();
+        services.AddScoped<IAuditReads, EfAuditReads>();
         return services.AddAccounts(connectionString);
     }
 }
