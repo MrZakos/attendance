@@ -53,6 +53,7 @@ Each decision was put to the owner as a prompt with a recommended default. When 
 | 2026-12-01 | One ready-made demo account per role, locally and in deployments, with fixed passwords and authenticator keys in the README | The system is presented as a demo proof of concept; real customers start on a fresh database with `demo-accounts=false` |
 | 2026-12-01 | An admin signs in again with two steps before resetting someone's password or authenticator, when their last sign-in is over 10 minutes old | The rule for removing your own passkey; a left-open admin session cannot take over an employee's account (Phase 5c-3) |
 | 2026-12-02 | Personnel numbers use only A-Z, a-z, 0-9 and - _ . /, with at least one letter or digit | Letters from other alphabets, long dashes, spaces and invisible characters cannot make two numbers look alike in lists or the payroll export; a form or CSV line with any other character is refused and listed |
+| 2026-12-02 | No real payroll: Phase 6's month lock, reopen and CSV/XLSX export become dummy endpoints with fixed sample answers; nothing is stored, no month is locked, and corrections are never blocked | Changes D9; the screens can still be built against the endpoints |
 
 ## 3. Technical decisions made while building
 
@@ -82,11 +83,14 @@ Each decision was put to the owner as a prompt with a recommended default. When 
 | Audit | Company audit events commit with their change. Audits written after a commit that cannot share its transaction use no cancellation token | Writing audits on a best-effort basis | A disconnecting client cannot skip an audit |
 | Shift versions | `Shift.Revision`, raised by every change in the domain, is the version in answers, ETags and `If-Match` | The row version, as for teams and employees | A correction's answer is stored before the commit, so its version must be known then; a replay carries the right one |
 | Manual and corrected shifts | Shorter than 24 hours; no time later than the server clock plus the 2-minute tolerance | No upper bound; asking the trusted time sources for "now" | A day-long typo would inflate payroll silently; the future check is a sanity bound, not an attendance time, and a time-source call would add a failure path to every correction |
-| Corrections | One transaction under an application lock per employee: version, overlap, change, `ShiftCorrections` row, audit and stored answer | The unique index alone | Overlaps span rows, so only a lock serialises them; Phase 6 takes the month lock first |
+| Corrections | One transaction under an application lock per employee: version, overlap, change, `ShiftCorrections` row, audit and stored answer | The unique index alone | Overlaps span rows, so only a lock serialises them; no month lock is planned, since the Phase 6 lock is a dummy |
 | A manager's reach | Outside a manager's teams and own shifts, 404 `not-found`; their own shifts only while they manage a team | 403 | Answers as for any id the caller cannot see; a role left over without team links reaches nothing |
 | Void | A reason, an `Idempotency-Key` and `If-Match`, like a correction | No `If-Match` | A void from a stale copy would discard a colleague's correction for good, since a voided shift cannot change again |
 | Flagged shifts in the overlap check | A flagged shift counts only at its start until its end is known | Reaching to infinity, like an open shift | A shift flagged at the next clock-in (FR-12) always has a later shift, so an open-ended flagged shift would block every later fix for that person. The cost: a shift added inside the flagged hours blocks setting the flagged end later, until one of them is voided |
 | 5d split | 5d-1 corrections and history, 5d-2 presence and team shifts | One pull request | Smaller reviews |
+| Shift lists | Keyset paging on (start, id) with an opaque cursor; at most 31 days and 100 rows a page | Offset paging | Stable while shifts are added; manual shifts often share a start |
+| Presence | Open shifts only, oldest first | Including flagged shifts | A flagged shift means the person forgot to clock out, not that they are in |
+| Team filter | The employee's current team | The team at the time of the shift | Teams keep no history yet |
 | Code style | No comments; analyzers (Meziantou and .NET) as errors; warnings as errors | Comments and warnings | Names carry the intent, and quality gates are enforced by the build |
 
 ## 4. Edge cases and how they are handled
@@ -129,6 +133,7 @@ Each decision was put to the owner as a prompt with a recommended default. When 
 | A commit whose acknowledgement is lost | The execution strategy's retry finds the answer already completed under its claim and replays it, instead of refusing its own change | Unit (a retried attempt) and end-to-end (the store answers only the claim that completed) |
 | A manual time in the skipped or repeated hour | 400 `time-skipped`, or `offset-required` listing both offsets | Unit; end to end for 2026 and for the 2027 refusals, while the accepted 2027 cases are still in the future |
 | An open shift voided by mistake | Voided, so the employee can clock in again; the history keeps the punch | Unit and end-to-end |
+| Many shifts starting at the same instant | Paging orders by start and id, so a page boundary never skips or repeats one | End-to-end |
 | The answer to an import is lost | The added employees stay pending; importing again reports them `Unchanged`, and the admin issues their codes with the password reset | Documented |
 | Concurrent edits by two admins | `If-Match` with versions; 412 for a real conflict | End-to-end |
 
@@ -162,6 +167,8 @@ Each decision was put to the owner as a prompt with a recommended default. When 
 | Role and MFA changes and a company suspension reach an open session within 1 minute (the security-stamp interval). A deactivation or a reset deletes sessions at once; only a sign-in racing it lasts until that check | By design; documented in the threat model |
 | A clock-in racing a deactivation can open a shift after it | Flagged by the Phase 5e sweep |
 | Clock-in does not check overlaps with manual shifts | A manual shift or a corrected end may lie up to 2 minutes ahead (the clock tolerance); a clock-in inside that window overlaps it |
+| A team's shift list and presence follow today's membership | Teams keep no history |
+| The shift list has no index on (company, start) | Phase 8 load test |
 | A post-commit audit can still be lost if the process crashes right after the commit | Accepted; documented |
 | An employee's version changes on some sign-ins (failed attempts, TOTP steps), which can cause an occasional 412 for an admin editing at that moment | Accepted; the admin re-reads |
 | After an authenticator reset, whoever knows the person's password can enrol a new authenticator | The admin checks who is asking, and resets the password first when in doubt; documented in the threat model |

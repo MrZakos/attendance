@@ -1,0 +1,55 @@
+using System.Net;
+using System.Text.Json;
+
+namespace Attendance.EndToEnd.Tests;
+
+internal static class Crew
+{
+    public static async Task<Hired> HireAsync(People.Company company, string localName, Guid? teamId, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(company);
+
+        using var response = await company.Admin.PostAsync(
+            "/api/v1/employees",
+            new { personnelNumber = $"C-{Guid.NewGuid():N}"[..14], displayName = $"Person {localName}", localName, teamId },
+            cancellationToken);
+        response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync(cancellationToken));
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken);
+        return new Hired(body.GetProperty("employeeId").GetGuid(), body.GetProperty("signInName").GetString()!, body.GetProperty("activationCode").GetString()!);
+    }
+
+    public static async Task<BrowserClient> SignedInAsync(AppHostFixture fixture, Hired hired, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(fixture);
+        ArgumentNullException.ThrowIfNull(hired);
+
+        var browser = fixture.NewBrowser();
+        await browser.ActivateAsync(hired.SignInName, hired.Code, People.Password, cancellationToken);
+        (await browser.SignInAsync(hired.SignInName, People.Password, cancellationToken)).ShouldBe(BrowserClient.SignedIn);
+        return browser;
+    }
+
+    public static async Task<(BrowserClient Browser, Guid EmployeeId)> ManagerAsync(
+        AppHostFixture fixture,
+        People.Company company,
+        Guid team,
+        string version,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(fixture);
+
+        var hired = await HireAsync(company, "mona", null, cancellationToken);
+        using (var assigned = await Teams.SetManagersAsync(company, team, version, [hired.EmployeeId], cancellationToken))
+        {
+            assigned.StatusCode.ShouldBe(HttpStatusCode.OK, await assigned.Content.ReadAsStringAsync(cancellationToken));
+        }
+
+        var browser = fixture.NewBrowser();
+        await browser.ActivateAsync(hired.SignInName, hired.Code, People.Password, cancellationToken);
+        (await browser.SignInAsync(hired.SignInName, People.Password, cancellationToken)).ShouldBe(BrowserClient.EnrolMfa);
+        await browser.EnrolAuthenticatorAsync(cancellationToken);
+        return (browser, hired.EmployeeId);
+    }
+
+    internal sealed record Hired(Guid EmployeeId, string SignInName, string Code);
+}

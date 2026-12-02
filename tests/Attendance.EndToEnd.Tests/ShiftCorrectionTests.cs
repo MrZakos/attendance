@@ -14,8 +14,8 @@ public sealed class ShiftCorrectionTests(AppHostFixture fixture)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         var company = await People.CompanyWithAdminAsync(fixture, cancellationToken);
-        var spring = (await HireAsync(company, "sven", null, cancellationToken)).EmployeeId;
-        var autumn = (await HireAsync(company, "anja", null, cancellationToken)).EmployeeId;
+        var spring = (await Crew.HireAsync(company, "sven", null, cancellationToken)).EmployeeId;
+        var autumn = (await Crew.HireAsync(company, "anja", null, cancellationToken)).EmployeeId;
 
         (await SecondsAsync(company, spring, "2026-03-28T22:00", "2026-03-29T06:00", cancellationToken)).ShouldBe(7 * 3600);
         (await SecondsAsync(company, autumn, "2026-10-24T22:00", "2026-10-25T06:00", cancellationToken)).ShouldBe(9 * 3600);
@@ -48,7 +48,7 @@ public sealed class ShiftCorrectionTests(AppHostFixture fixture)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         var company = await People.CompanyWithAdminAsync(fixture, cancellationToken);
-        var worker = (await HireAsync(company, "dora", null, cancellationToken)).EmployeeId;
+        var worker = (await Crew.HireAsync(company, "dora", null, cancellationToken)).EmployeeId;
         var key = Guid.NewGuid();
 
         using var first = await ManualShifts.AddAsync(company.Admin, worker, "2026-11-30T08:00", "2026-11-30T12:00", cancellationToken, key);
@@ -67,7 +67,7 @@ public sealed class ShiftCorrectionTests(AppHostFixture fixture)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         var company = await People.CompanyWithAdminAsync(fixture, cancellationToken);
-        var worker = (await HireAsync(company, "ivan", null, cancellationToken)).EmployeeId;
+        var worker = (await Crew.HireAsync(company, "ivan", null, cancellationToken)).EmployeeId;
         var shift = (await ManualShifts.AddedAsync(company.Admin, worker, "2026-11-30T08:00", "2026-11-30T12:00", cancellationToken)).GetProperty("shiftId").GetGuid();
         var later = new { end = "2026-11-30T13:00", reason = "Stayed for the delivery" };
 
@@ -104,9 +104,9 @@ public sealed class ShiftCorrectionTests(AppHostFixture fixture)
         var cancellationToken = TestContext.Current.CancellationToken;
         var company = await People.CompanyWithAdminAsync(fixture, cancellationToken);
         var (kitchen, version) = await Teams.CreateAsync(company, "Kitchen", cancellationToken);
-        var worker = (await HireAsync(company, "walt", kitchen, cancellationToken)).EmployeeId;
-        var outsider = (await HireAsync(company, "otto", null, cancellationToken)).EmployeeId;
-        var (manager, managerId) = await ManagerAsync(company, kitchen, version, cancellationToken);
+        var worker = (await Crew.HireAsync(company, "walt", kitchen, cancellationToken)).EmployeeId;
+        var outsider = (await Crew.HireAsync(company, "otto", null, cancellationToken)).EmployeeId;
+        var (manager, managerId) = await Crew.ManagerAsync(fixture, company, kitchen, version, cancellationToken);
         var employee = await People.ClockingEmployeeAsync(fixture, company, "eva", cancellationToken);
 
         (await ManualShifts.AddedAsync(manager, managerId, "2026-11-30T08:00", "2026-11-30T12:00", cancellationToken)).GetProperty("manual").GetBoolean().ShouldBeTrue();
@@ -132,8 +132,8 @@ public sealed class ShiftCorrectionTests(AppHostFixture fixture)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         var company = await People.CompanyWithAdminAsync(fixture, cancellationToken);
-        var clockedIn = (await HireAsync(company, "ines", null, cancellationToken)).EmployeeId;
-        var forgot = (await HireAsync(company, "fred", null, cancellationToken)).EmployeeId;
+        var clockedIn = (await Crew.HireAsync(company, "ines", null, cancellationToken)).EmployeeId;
+        var forgot = (await Crew.HireAsync(company, "fred", null, cancellationToken)).EmployeeId;
         var start = ClockTime.External(DateTimeOffset.Parse("2026-11-20T08:00:00+01:00", CultureInfo.InvariantCulture), "time.now");
         var flagged = Shift.Open(new ShiftId(Guid.NewGuid()), company.Id, new EmployeeId(forgot), start);
         flagged.FlagMissingClockOut();
@@ -164,7 +164,7 @@ public sealed class ShiftCorrectionTests(AppHostFixture fixture)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         var company = await People.CompanyWithAdminAsync(fixture, cancellationToken);
-        var worker = (await HireAsync(company, "olaf", null, cancellationToken)).EmployeeId;
+        var worker = (await Crew.HireAsync(company, "olaf", null, cancellationToken)).EmployeeId;
         await ManualShifts.AddedAsync(company.Admin, worker, "2026-11-30T08:00", "2026-11-30T12:00", cancellationToken);
         await ManualShifts.AddedAsync(company.Admin, worker, "2026-11-30T12:00", "2026-11-30T13:00", cancellationToken);
 
@@ -177,7 +177,7 @@ public sealed class ShiftCorrectionTests(AppHostFixture fixture)
     private async Task<JsonElement> RefusedStartAsync(string start, CancellationToken cancellationToken)
     {
         var company = await People.CompanyWithAdminAsync(fixture, cancellationToken);
-        var worker = (await HireAsync(company, "kim", null, cancellationToken)).EmployeeId;
+        var worker = (await Crew.HireAsync(company, "kim", null, cancellationToken)).EmployeeId;
 
         using var response = await ManualShifts.AddAsync(company.Admin, worker, start, "2026-11-30T08:00", cancellationToken);
 
@@ -189,32 +189,4 @@ public sealed class ShiftCorrectionTests(AppHostFixture fixture)
 
     private static async Task<long> SecondsAsync(People.Company company, Guid employee, string start, string end, CancellationToken cancellationToken) =>
         (await ManualShifts.AddedAsync(company.Admin, employee, start, end, cancellationToken)).GetProperty("durationSeconds").GetInt64();
-
-    private static async Task<Hired> HireAsync(People.Company company, string localName, Guid? teamId, CancellationToken cancellationToken)
-    {
-        using var response = await company.Admin.PostAsync(
-            "/api/v1/employees",
-            new { personnelNumber = $"C-{Guid.NewGuid():N}"[..14], displayName = $"Person {localName}", localName, teamId },
-            cancellationToken);
-        response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync(cancellationToken));
-        var body = await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken);
-        return new Hired(body.GetProperty("employeeId").GetGuid(), body.GetProperty("signInName").GetString()!, body.GetProperty("activationCode").GetString()!);
-    }
-
-    private async Task<(BrowserClient Browser, Guid EmployeeId)> ManagerAsync(People.Company company, Guid team, string version, CancellationToken cancellationToken)
-    {
-        var hired = await HireAsync(company, "mona", null, cancellationToken);
-        using (var assigned = await Teams.SetManagersAsync(company, team, version, [hired.EmployeeId], cancellationToken))
-        {
-            assigned.StatusCode.ShouldBe(HttpStatusCode.OK, await assigned.Content.ReadAsStringAsync(cancellationToken));
-        }
-
-        var browser = fixture.NewBrowser();
-        await browser.ActivateAsync(hired.SignInName, hired.Code, People.Password, cancellationToken);
-        (await browser.SignInAsync(hired.SignInName, People.Password, cancellationToken)).ShouldBe(BrowserClient.EnrolMfa);
-        await browser.EnrolAuthenticatorAsync(cancellationToken);
-        return (browser, hired.EmployeeId);
-    }
-
-    private sealed record Hired(Guid EmployeeId, string SignInName, string Code);
 }

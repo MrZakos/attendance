@@ -94,6 +94,7 @@ An activated employee clocks:
 A manager fixes the shifts of their teams and their own; an admin, anyone's:
 - `POST /api/v1/attendance/shifts` adds a manual shift: `employeeId`, a local `start` and `end` such as `2026-11-30T08:00`, and a `reason`. A time in the repeated autumn hour needs its offset (`2026-10-25T02:30+02:00`), and a time in the skipped spring hour is refused.
 - `PATCH /api/v1/attendance/shifts/{id}` corrects the start, the end or both, and `POST /api/v1/attendance/shifts/{id}/void` voids it; both send the shift's `version` in `If-Match`. Each write needs a reason and an `Idempotency-Key`.
+- `GET /api/v1/attendance/shifts?from=2026-11-01&to=2026-11-30` lists the shifts a manager or admin can see, page by page, with filters for an employee, a team and a mark (`missing-clock-out`, `manual`, `corrected`, `voided`), and `GET /api/v1/attendance/presence` shows who is clocked in now.
 - `GET /api/v1/attendance/shifts/{id}/history` shows the original punches and every correction, with who made it and why. The employee can read it for their own shifts, and their timesheet lists a voided shift without counting it.
 
 Every time comes from time.now, or from time.foo when time.now fails.
@@ -116,7 +117,7 @@ The system is **not ready for paying customers yet**. The core protections are b
 - **Observability:** health checks, OpenTelemetry to the Aspire dashboard, and a local Prometheus and Grafana dashboard.
 - **CI on every pull request:**
   - a build with analyzers and warnings as errors;
-  - about 620 tests, 162 of them end to end against real SQL Server and Redis;
+  - about 635 tests, 164 of them end to end against real SQL Server and Redis;
   - a secret scan.
 
   The live time-source contract tests are a separate workflow, scheduled nightly and runnable on demand.
@@ -128,7 +129,7 @@ The system is **not ready for paying customers yet**. The core protections are b
 | --- | --- | --- |
 | Demo accounts | Start real customers on a fresh database with `demo-accounts` set to `false`. While the demo runs its credentials are public, also for a platform operator, and switching it off cannot reach admins that operator invited into other companies | Before real customers |
 | Features | Manual shifts, corrections and manager views (5d); the missing clock-out sweep, idempotency cleanup, worker login and audit query (5e) | 5 |
-| Payroll hand-off | Month lock and reopen, CSV and XLSX export, retention purge, one-person data export | 6 |
+| Payroll hand-off | Dummy month-lock, reopen and export endpoints with sample answers (owner decision 2026-12-02), retention purge, one-person data export | 6 |
 | User interface | React app in German and English, installable on phones | 7 |
 | Security headers | HSTS, a self-only Content Security Policy, `X-Content-Type-Options`, `frame-ancestors 'none'` (specification section 5) | 7 (proposed; the specification sets no phase) |
 | Hardening | Load test of the shift-change peak (shared time readings), security review and penetration test, outage drills, alerts, restore drill, runbooks | 8 |
@@ -147,8 +148,8 @@ The specification's go-live test cases (section 8):
 | A provider offset against the IANA rules, or more than 2 min off the server clock, is rejected | Passes; the alert comes in Phase 8 |
 | Another company's ids answer 404 on every endpoint; raw SQL under another company returns no rows | Passes in CI |
 | Clocking works with Redis stopped | Passes; skipping the next job run comes with the jobs in 5e |
-| A month lock racing a correction: exactly one wins | Phase 6 |
-| Export totals equal the sum of instant differences | Phase 6 |
+| A month lock racing a correction: exactly one wins | Dropped: the month lock is a dummy (owner decision 2026-12-02) |
+| Export totals equal the sum of instant differences | Dropped: the export is a dummy (owner decision 2026-12-02); the timesheet totals are tested |
 | The missing clock-out sweep flags a shift once | Phase 5e |
 
 ## Test
@@ -167,6 +168,7 @@ dotnet test -c Release
   - `TrustedClock`: validation, failover, provider health, server-clock skew, metrics;
   - the platform, company-settings, employee, team and clocking handlers, with fakes: stored and released answers, refusals before the key is claimed, flagging and timesheet totals, and the Manager role following the team links.
   - the correction handlers, with fakes: who may change which shift, reasons, the clock-change hours of 2026 and 2027, times later than now, overlaps, versions and replays, and the shift history;
+  - the manager views, with fakes: pages with names and cursors, the checks on limits, ranges and cursors, and reach for employees and teams;
 - `tests/Attendance.Infrastructure.Tests`:
   - the time.now and time.foo adapters against recorded bodies, timeouts, cancellation and the no-retry registration;
   - the SQL Server id order and the company carried by a pooled context;
@@ -188,6 +190,7 @@ dotnet test -c Release
   - another company's ids answering 404 for every id in the contract;
   - the OpenAPI document against `docs/openapi/v1.json`;
   - corrections: the 2026 clock-change hours and the refusals of both years, a double submit, versions, overlaps, a manager's reach, and the employee's history and timesheet after a correction and a void;
+  - manager views: a team's shifts with marks and pages, two shifts sharing a start, filters outside reach, and who is clocked in now;
   - clocking against fake time providers: client times ignored, retries and parallel keys, a slow or wrong provider, both providers down, the 2026 and 2027 clock changes, status and timesheets, the missing clock-out limit, the per-user limit, and clocking with Redis stopped.
 
 ## Documentation
@@ -227,7 +230,8 @@ Phase 5, management, is in progress. Merged so far:
 - 5c-4: the CSV import;
 - personnel numbers limited to A-Z, a-z, 0-9 and `- _ . /`;
 - 5d-1: manual shifts, corrections and the shift history;
+- 5d-2: presence and team shifts for managers;
 - the demo accounts;
 - a fix for a killed pooled connection.
 
-Next come 5d-2 (presence and team shifts for managers) and 5e (jobs and the audit query). The last step of Phase 5 turns this README into a welcome page with architecture diagrams. The phases and their gates are in section 7 of the specification.
+Next comes 5e (jobs and the audit query). The last step of Phase 5 turns this README into a welcome page with architecture diagrams. The phases and their gates are in section 7 of the specification.
