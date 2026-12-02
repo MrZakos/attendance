@@ -50,6 +50,12 @@
             "name": "zod",
             "message": "Import z from src/app/validation, which turns off Zod's eval probe for the CSP."
           }
+        ],
+        "patterns": [
+          {
+            "group": ["zod/*"],
+            "message": "Import z from src/app/validation, which turns off Zod's eval probe for the CSP."
+          }
         ]
       }
     ],

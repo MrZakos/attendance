@@ -8,6 +8,7 @@ import {
   testOrigin,
 } from "../test/fakeServer";
 import { createApi } from "./client";
+import { FailureError } from "./problems";
 
 const header = "X-XSRF-TOKEN";
 
@@ -127,7 +128,7 @@ describe("the antiforgery token", () => {
     });
     const { api } = createApi({ baseUrl: testOrigin, send: server.send });
 
-    await expect(api.POST("/auth/sign-out")).rejects.toThrow(/antiforgery/);
+    await expect(api.POST("/auth/sign-out")).rejects.toBeInstanceOf(FailureError);
     await api.POST("/auth/sign-out");
 
     expect(tokensSent(server.requests)).toEqual(["token-1"]);

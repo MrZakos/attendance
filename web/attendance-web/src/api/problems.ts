@@ -21,6 +21,24 @@ export type Failure =
       retryAfterSeconds: number | undefined;
     };
 
+export class FailureError extends Error {
+  readonly failure: Failure;
+
+  constructor(failure: Failure) {
+    super(
+      failure.kind === "network"
+        ? "The server could not be reached."
+        : `The server answered ${failure.status}.`,
+    );
+    this.name = "FailureError";
+    this.failure = failure;
+  }
+}
+
+export function failureFromError(error: unknown): Failure {
+  return error instanceof FailureError ? error.failure : { kind: "network" };
+}
+
 export function readProblem(body: unknown): Problem | undefined {
   const parsed = problemSchema.safeParse(body);
   return parsed.success ? parsed.data : undefined;

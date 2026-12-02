@@ -5,11 +5,12 @@ import CardContent from "@mui/material/CardContent";
 import Container from "@mui/material/Container";
 import Typography from "@mui/material/Typography";
 import { useTranslation } from "react-i18next";
+import { SignOutFailure } from "./SignOutFailure";
 import { useSignOut } from "./useSignOut";
 
 export function SecondStepNotice() {
   const { t } = useTranslation();
-  const { signOut, signingOut } = useSignOut();
+  const { signOut, signingOut, failure, dismissFailure } = useSignOut();
 
   return (
     <Container maxWidth="sm" sx={{ py: 3 }}>
@@ -26,6 +27,7 @@ export function SecondStepNotice() {
           </Button>
         </CardActions>
       </Card>
+      <SignOutFailure failure={failure} onClose={dismissFailure} />
     </Container>
   );
 }

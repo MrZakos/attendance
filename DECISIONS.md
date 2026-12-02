@@ -165,10 +165,12 @@ Each decision was put to the owner as a prompt with a recommended default. When 
 | A clock-in while an export runs | The export may miss it. Clock events of a shift it did not read are left out, so nothing points at a missing shift | Unit |
 | A deactivated employee asks for their data | Exported like an active one | End-to-end |
 | Thousands of shifts in one export | The entities travel as one JSON parameter, so the query keeps one shape | End-to-end (2,500 shifts); the SQL shape is pinned in a unit test |
-| A sign-in link whose return path points elsewhere | Only a path on the app's own origin is kept, and never the sign-in page; anything else returns to the start page | Vitest |
+| A sign-in link whose return path points elsewhere | Only a path on the app's own origin is kept, checked after dot segments are resolved (`/.//elsewhere` included), and never the sign-in page; anything else returns to the start page | Vitest |
 | The antiforgery token after a change of identity | It belongs to the signed-in person, so it is dropped after a sign-in step, sign-out and any 401, and fetched again; a write refused as `antiforgery-invalid` is retried once with a new token | Vitest |
 | A library that needs `eval` or inline styles | Zod runs `jitless`, Emotion's styles carry the page's nonce, and assets are files | Browser tests record every CSP violation |
-| An office behind one public address loads the app | `/assets/` does not count against the gateway's per-address limits; API calls still do | Gateway tests |
+| An office behind one public address loads the app | Reading `/assets/` (GET, HEAD) does not spend the gateway's per-address token bucket; API calls do, and every request, assets included, counts against the requests in flight per address. A missing asset is answered before authentication, so it costs no session lookup | Gateway tests, API tests |
+| The page template asked for by another spelling (`//index.html`) | Static files serve no HTML, so the page only comes from the shell, with its policy and a fresh nonce | API tests, browser tests |
+| Signing out fails (no connection, 503) | The person is told and stays on the page; only a completed sign-out reloads to the sign-in page | Vitest |
 
 ## 5. Deliberately excluded
 

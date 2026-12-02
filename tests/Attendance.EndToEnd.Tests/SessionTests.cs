@@ -68,6 +68,37 @@ public sealed class SessionTests(AppHostFixture fixture)
     }
 
     [Fact]
+    public async Task TheSessionDescribesThePersonTheirCompanyAndTheirSecondFactor()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var company = await People.CompanyWithAdminAsync(fixture, "Session AG", cancellationToken);
+        var employee = await People.EmployeeAsync(fixture, company, "describes", cancellationToken);
+        using var anonymous = fixture.NewBrowser();
+        using var browser = fixture.NewBrowser();
+        await browser.ActivateAsync(employee.SignInName, employee.Code, People.Password, cancellationToken);
+        var before = DateTimeOffset.UtcNow.AddSeconds(-5);
+
+        (await browser.SignInAsync(employee.SignInName, People.Password, cancellationToken)).ShouldBe(BrowserClient.SignedIn);
+        var signedIn = await browser.SessionAsync(cancellationToken);
+        await browser.EnrolAuthenticatorAsync(cancellationToken);
+        var enrolled = await browser.SessionAsync(cancellationToken);
+        var nobody = await anonymous.SessionAsync(cancellationToken);
+
+        signedIn.GetProperty("companyName").GetString().ShouldBe("Session AG");
+        signedIn.GetProperty("timeZone").GetString().ShouldBe("Europe/Zurich");
+        signedIn.GetProperty("signedInAt").GetDateTimeOffset().ShouldBeInRange(before, DateTimeOffset.UtcNow.AddSeconds(5));
+        signedIn.GetProperty("authenticatorEnabled").GetBoolean().ShouldBeFalse();
+        signedIn.GetProperty("recoveryCodesLeft").GetInt32().ShouldBe(0);
+        enrolled.GetProperty("authenticatorEnabled").GetBoolean().ShouldBeTrue();
+        enrolled.GetProperty("recoveryCodesLeft").GetInt32().ShouldBe(browser.RecoveryCodes.Count);
+        browser.RecoveryCodes.Count.ShouldBeGreaterThan(0);
+        nobody.GetProperty("signedIn").GetBoolean().ShouldBeFalse();
+        nobody.GetProperty("companyName").ValueKind.ShouldBe(System.Text.Json.JsonValueKind.Null);
+        nobody.GetProperty("signedInAt").ValueKind.ShouldBe(System.Text.Json.JsonValueKind.Null);
+        nobody.GetProperty("recoveryCodesLeft").GetInt32().ShouldBe(0);
+    }
+
+    [Fact]
     public async Task StateChangingCallsNeedTheAntiforgeryHeader()
     {
         var cancellationToken = TestContext.Current.CancellationToken;

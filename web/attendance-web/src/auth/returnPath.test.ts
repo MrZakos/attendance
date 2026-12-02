@@ -18,6 +18,10 @@ describe("the return path after sign-in", () => {
     ["//evil.example/"],
     ["/\\evil.example/"],
     ["/\t/evil.example/"],
+    ["/.//evil.example"],
+    ["/%2e//evil.example"],
+    ["/x/..//evil.example"],
+    ["/./\\evil.example"],
     ["/sign-in"],
     ["/sign-in?returnTo=/about"],
   ])("refuses %j and returns to the start page", (value) => {

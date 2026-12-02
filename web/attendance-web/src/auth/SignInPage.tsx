@@ -17,7 +17,7 @@ import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { Navigate, Link as RouterLink, useNavigate, useSearchParams } from "react-router";
 import { z } from "../app/validation";
-import { failureOf, type Failure } from "../api/problems";
+import { failureFromError, failureOf, type Failure } from "../api/problems";
 import { useServices } from "../app/services";
 import { ProblemAlert } from "./ProblemAlert";
 import { safeReturnPath } from "./returnPath";
@@ -43,6 +43,7 @@ export function SignInPage() {
   const [showPassword, setShowPassword] = useState(false);
   const {
     register,
+    resetField,
     handleSubmit,
     formState: { errors, isSubmitting },
   } = useForm<SignInForm>({
@@ -77,9 +78,10 @@ export function SignInPage() {
         return;
       }
 
+      resetField("password");
       setSecondStep(true);
-    } catch {
-      setFailure({ kind: "network" });
+    } catch (error) {
+      setFailure(failureFromError(error));
     }
   });
 

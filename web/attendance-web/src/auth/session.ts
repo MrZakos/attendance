@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useCallback } from "react";
+import { FailureError, failureOf } from "../api/problems";
 import type { components } from "../api/schema";
 import { sessionQueryKey, useServices } from "../app/services";
 
@@ -16,9 +17,9 @@ export function useSession() {
   return useQuery({
     queryKey: sessionQueryKey,
     queryFn: async (): Promise<Session> => {
-      const { data, response } = await api.GET("/auth/session");
+      const { data, error, response } = await api.GET("/auth/session");
       if (data === undefined) {
-        throw new Error(`The session could not be read (HTTP ${response.status}).`);
+        throw new FailureError(failureOf(response, error));
       }
 
       return data;

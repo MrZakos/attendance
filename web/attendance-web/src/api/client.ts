@@ -1,5 +1,5 @@
 import createClient, { type Client } from "openapi-fetch";
-import { readProblem } from "./problems";
+import { FailureError, failureOf, readProblem } from "./problems";
 import type { paths } from "./schema";
 
 export type ApiClient = Client<paths>;
@@ -33,9 +33,9 @@ export function createApi({
 } {
   const plain = createClient<paths>({ baseUrl, fetch: send });
   const antiforgery = sharedToken(async () => {
-    const { data, response } = await plain.GET("/auth/antiforgery");
+    const { data, error, response } = await plain.GET("/auth/antiforgery");
     if (data === undefined) {
-      throw new Error(`The antiforgery token could not be read (HTTP ${response.status}).`);
+      throw new FailureError(failureOf(response, error));
     }
 
     return data;

@@ -1,15 +1,20 @@
 import { Navigate, Outlet, useLocation } from "react-router";
+import { failureFromError } from "../api/problems";
 import { LoadFailure, Loading } from "../layout/LoadState";
 import { signInLocation } from "./returnPath";
 import { SecondStepNotice } from "./SecondStepNotice";
 import { needsSecondStep, useSession } from "./session";
 
 export function RequireSession() {
-  const { data, isError, refetch } = useSession();
+  const { data, error, refetch } = useSession();
   const location = useLocation();
 
   if (data === undefined) {
-    return isError ? <LoadFailure onRetry={() => void refetch()} /> : <Loading />;
+    return error === null ? (
+      <Loading />
+    ) : (
+      <LoadFailure failure={failureFromError(error)} onRetry={() => void refetch()} />
+    );
   }
 
   if (!data.signedIn) {

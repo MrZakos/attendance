@@ -20,6 +20,7 @@ public static class TeamEndpoints
         var teams = api.MapGroup("/teams").RequireAuthorization(Policies.CompanyAdmin).WithTags("Teams");
         teams.MapGet("/", ListAsync).Produces<TeamResponse[]>();
         teams.MapPost("/", CreateAsync)
+            .AddOpenApiOperationTransformer(EntityTags.DocumentAnswer)
             .Produces<TeamResponse>(StatusCodes.Status201Created)
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status409Conflict);

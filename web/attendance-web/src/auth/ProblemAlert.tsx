@@ -1,8 +1,17 @@
 import Alert from "@mui/material/Alert";
+import type { Ref } from "react";
 import { useTranslation } from "react-i18next";
 import type { Failure } from "../api/problems";
 
-export function ProblemAlert({ failure }: { failure: Failure }) {
+export function ProblemAlert({
+  failure,
+  onClose,
+  ref,
+}: {
+  failure: Failure;
+  onClose?: () => void;
+  ref?: Ref<HTMLDivElement>;
+}) {
   const { t } = useTranslation("problems");
   const message =
     failure.kind === "network"
@@ -15,5 +24,9 @@ export function ProblemAlert({ failure }: { failure: Failure }) {
       ? t("retryAfter", { count: failure.retryAfterSeconds })
       : undefined;
 
-  return <Alert severity="error">{wait === undefined ? message : `${message} ${wait}`}</Alert>;
+  return (
+    <Alert ref={ref} severity="error" onClose={onClose}>
+      {wait === undefined ? message : `${message} ${wait}`}
+    </Alert>
+  );
 }

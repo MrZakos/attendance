@@ -711,6 +711,8 @@ export interface paths {
                 /** @description OK */
                 200: {
                     headers: {
+                        /** @description The version to send back in If-Match. */
+                        ETag?: string;
                         [name: string]: unknown;
                     };
                     content: {
@@ -757,6 +759,8 @@ export interface paths {
                 /** @description OK */
                 200: {
                     headers: {
+                        /** @description The version to send back in If-Match. */
+                        ETag?: string;
                         [name: string]: unknown;
                     };
                     content: {
@@ -867,6 +871,8 @@ export interface paths {
                 /** @description OK */
                 200: {
                     headers: {
+                        /** @description The version to send back in If-Match. */
+                        ETag?: string;
                         [name: string]: unknown;
                     };
                     content: {
@@ -952,6 +958,8 @@ export interface paths {
                 /** @description Created */
                 201: {
                     headers: {
+                        /** @description The version to send back in If-Match. */
+                        ETag?: string;
                         [name: string]: unknown;
                     };
                     content: {
@@ -1577,6 +1585,8 @@ export interface paths {
                 /** @description Created */
                 201: {
                     headers: {
+                        /** @description The version to send back in If-Match. */
+                        ETag?: string;
                         [name: string]: unknown;
                     };
                     content: {
@@ -3358,7 +3368,8 @@ export interface components {
             password: null | string;
         };
         SignInView: {
-            next: string;
+            /** @enum {string} */
+            next: "signed-in" | "enrol-mfa" | "authenticator" | "passkey";
         };
         StatusResponse: {
             state: string;

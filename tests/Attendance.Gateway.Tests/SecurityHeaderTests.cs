@@ -67,4 +67,43 @@ public sealed class SecurityHeaderTests
         allowed.StatusCode.ShouldBe(HttpStatusCode.OK);
         refused.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
     }
+
+    [Fact]
+    public async Task OnlyReadingAssetsIsLeftOutOfTheAllowance()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var gateway = await GatewayHost.StartAsync(new GatewayLimits { TokensPerAddress = 1, TokensPerPeriod = 1, TokenPeriod = NoRefill }, cancellationToken);
+        using var client = gateway.ClientFrom(Client);
+
+        using var first = await client.PostAsync(new Uri($"{GatewayRegistration.AssetsPath}/app.js", UriKind.Relative), new StringContent("{}"), cancellationToken);
+        using var second = await client.PostAsync(new Uri($"{GatewayRegistration.AssetsPath}/app.js", UriKind.Relative), new StringContent("{}"), cancellationToken);
+
+        first.StatusCode.ShouldBe(HttpStatusCode.OK);
+        second.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+    }
+
+    [Fact]
+    public async Task AssetsStillCountAgainstTheRequestsInFlightPerAddress()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var gateway = await GatewayHost.StartAsync(new GatewayLimits { ConcurrentRequests = 10, ConcurrentRequestsPerAddress = 2 }, cancellationToken);
+        using var client = gateway.ClientFrom(Client);
+        var held = Enumerable.Range(0, 2)
+            .Select(index => client.GetAsync(new Uri($"{GatewayRegistration.AssetsPath}/slow/{index}.js", UriKind.Relative), cancellationToken))
+            .ToArray();
+        while (gateway.Api.Paths.Count < held.Length)
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(20), cancellationToken);
+        }
+
+        using var refused = await client.GetAsync(new Uri($"{GatewayRegistration.AssetsPath}/app.js", UriKind.Relative), cancellationToken);
+        gateway.Api.Gate.SetResult();
+        foreach (var response in await Task.WhenAll(held))
+        {
+            response.StatusCode.ShouldBe(HttpStatusCode.OK);
+            response.Dispose();
+        }
+
+        refused.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+    }
 }

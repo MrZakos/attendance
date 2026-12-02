@@ -182,11 +182,13 @@ public static class GatewayRegistration
         return next(context);
     }
 
-    private static bool IsAsset(HttpContext context) => context.Request.Path.StartsWithSegments(AssetsPath, StringComparison.OrdinalIgnoreCase);
+    private static bool ReadsAnAsset(HttpContext context) =>
+        (HttpMethods.IsGet(context.Request.Method) || HttpMethods.IsHead(context.Request.Method))
+        && context.Request.Path.StartsWithSegments(AssetsPath, StringComparison.OrdinalIgnoreCase);
 
     private static RateLimitPartition<string> TokensPerAddress(HttpContext context)
     {
-        if (IsAsset(context))
+        if (ReadsAnAsset(context))
         {
             return RateLimitPartition.GetNoLimiter(AssetsPartition);
         }
@@ -206,11 +208,6 @@ public static class GatewayRegistration
 
     private static RateLimitPartition<string> InFlightPerAddress(HttpContext context)
     {
-        if (IsAsset(context))
-        {
-            return RateLimitPartition.GetNoLimiter(AssetsPartition);
-        }
-
         var limits = Limits(context);
         return RateLimitPartition.GetConcurrencyLimiter(
             ClientAddress.PartitionKey(context.Connection.RemoteIpAddress),

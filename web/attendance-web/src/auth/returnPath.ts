@@ -7,8 +7,12 @@ export function safeReturnPath(value: string | null, origin: string): string {
 
   try {
     const url = new URL(value, origin);
-    const isSignIn = url.pathname === signInPath || url.pathname.startsWith(`${signInPath}/`);
-    return url.origin === origin && !isSignIn ? `${url.pathname}${url.search}${url.hash}` : "/";
+    const path = url.pathname;
+    const leavesTheApp = path.startsWith("//") || path.startsWith("/\\");
+    const isSignIn = path === signInPath || path.startsWith(`${signInPath}/`);
+    return url.origin === origin && !leavesTheApp && !isSignIn
+      ? `${path}${url.search}${url.hash}`
+      : "/";
   } catch {
     return "/";
   }

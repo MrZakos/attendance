@@ -20,6 +20,8 @@ public static class AuthEndpoints
     private const string JsonContent = "application/json";
     private const long LargestBody = 64 * 1024;
 
+    internal static IReadOnlyList<string> SignInSteps { get; } = [NextSignedIn, NextEnrolMfa, NextAuthenticator, NextPasskey];
+
     public static IEndpointRouteBuilder MapAuthEndpoints(this IEndpointRouteBuilder app)
     {
         var auth = app.MapGroup("/auth").AddEndpointFilter<AntiforgeryFilter>().WithTags("Auth").WithMetadata(new BodySizeLimit(LargestBody));

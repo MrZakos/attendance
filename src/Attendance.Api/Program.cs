@@ -65,6 +65,7 @@ builder.Services.Configure<OpenApiOptions>(VersionOneDocument, options =>
         return Task.CompletedTask;
     });
     options.AddSchemaTransformer(ProblemDocument.Schema);
+    options.AddSchemaTransformer(AuthDocument.Schema);
     options.AddDocumentTransformer(ProblemDocument.RetryAfterHeaders);
 });
 

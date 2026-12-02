@@ -65,14 +65,21 @@ public static class EmployeeEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status412PreconditionFailed)
             .ProducesProblem(StatusCodes.Status428PreconditionRequired);
-        employees.MapPost("/{id:guid}/deactivate", DeactivateAsync).Produces<EmployeeResponse>().ProducesProblem(StatusCodes.Status404NotFound);
-        employees.MapPost("/{id:guid}/reactivate", ReactivateAsync).Produces<EmployeeResponse>().ProducesProblem(StatusCodes.Status404NotFound);
+        employees.MapPost("/{id:guid}/deactivate", DeactivateAsync)
+            .AddOpenApiOperationTransformer(EntityTags.DocumentAnswer)
+            .Produces<EmployeeResponse>()
+            .ProducesProblem(StatusCodes.Status404NotFound);
+        employees.MapPost("/{id:guid}/reactivate", ReactivateAsync)
+            .AddOpenApiOperationTransformer(EntityTags.DocumentAnswer)
+            .Produces<EmployeeResponse>()
+            .ProducesProblem(StatusCodes.Status404NotFound);
         employees.MapPost("/{id:guid}/activation-code", ResetPasswordAsync)
             .Produces<ActivationCodeResponse>()
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);
         employees.MapPost("/{id:guid}/second-factor/reset", ResetSecondFactorAsync)
+            .AddOpenApiOperationTransformer(EntityTags.DocumentAnswer)
             .Produces<EmployeeResponse>()
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)

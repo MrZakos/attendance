@@ -1,18 +1,44 @@
 import { useState } from "react";
+import { failureFromError, failureOf, type Failure } from "../api/problems";
 import { useServices } from "../app/services";
 import { signInPath } from "./returnPath";
 
-export function useSignOut(): { signOut: () => void; signingOut: boolean } {
+export type SignOut = {
+  signOut: () => void;
+  signingOut: boolean;
+  failure: Failure | undefined;
+  dismissFailure: () => void;
+};
+
+export function useSignOut(): SignOut {
   const { api } = useServices();
   const [signingOut, setSigningOut] = useState(false);
+  const [failure, setFailure] = useState<Failure>();
+
+  const fail = (reason: Failure) => {
+    setFailure(reason);
+    setSigningOut(false);
+  };
+
+  const leave = async () => {
+    try {
+      const { response, error } = await api.POST("/auth/sign-out");
+      if (response.ok || response.status === 401) {
+        window.location.assign(signInPath);
+        return;
+      }
+
+      fail(failureOf(response, error));
+    } catch (reason) {
+      fail(failureFromError(reason));
+    }
+  };
 
   const signOut = () => {
     setSigningOut(true);
-    void api
-      .POST("/auth/sign-out")
-      .catch(() => undefined)
-      .then(() => window.location.assign(signInPath));
+    setFailure(undefined);
+    void leave();
   };
 
-  return { signOut, signingOut };
+  return { signOut, signingOut, failure, dismissFailure: () => setFailure(undefined) };
 }

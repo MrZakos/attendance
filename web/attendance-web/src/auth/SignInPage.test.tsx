@@ -103,6 +103,20 @@ describe("the sign-in page", () => {
     await fillIn("admin@demo", "Company-Tour-2026");
 
     expect(await screen.findByText("Two-step sign-in comes next")).toBeInTheDocument();
+    expect(screen.getByLabelText(/^password/i)).toHaveValue("");
+  });
+
+  it("reports a server error while reading the security token as a server error", async () => {
+    const server = signInServer(() => json(200, { next: "signed-in" }));
+    server.routes["GET /auth/antiforgery"] = () => problem(500, "server-error");
+    renderApp("/sign-in", server);
+
+    await fillIn("employee@demo", "Staff-Tour-2026");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The server ran into an error. Please try again later.",
+    );
+    expect(server.requests.some((request) => request.url.endsWith("/auth/sign-in"))).toBe(false);
   });
 
   it("leads signed-out visitors to About, where the time services are credited", async () => {

@@ -8,6 +8,8 @@ namespace Attendance.EndToEnd.Tests.Browser;
 [Collection(SerialBrowser.Name)]
 public sealed class WebAppTests(AppHostFixture fixture, BrowserFixture browser)
 {
+    private const string NoncePlaceholder = "CSP_NONCE";
+
     [Fact]
     public async Task TheAppLoadsUnderItsPolicyWithoutAViolation()
     {
@@ -45,6 +47,7 @@ public sealed class WebAppTests(AppHostFixture fixture, BrowserFixture browser)
     [InlineData("/api/v1/nothing-here")]
     [InlineData("/auth/nothing-here")]
     [InlineData("/assets/nothing-here.js")]
+    [InlineData("/assets/nothing-here")]
     public async Task PathsOutsideTheAppNeverAnswerWithThePage(string path)
     {
         using var client = fixture.NewBrowser();
@@ -53,6 +56,24 @@ public sealed class WebAppTests(AppHostFixture fixture, BrowserFixture browser)
 
         ((int)response.StatusCode).ShouldBeOneOf(401, 404);
         string.Equals(response.Content.Headers.ContentType?.MediaType, "text/html", StringComparison.OrdinalIgnoreCase).ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData("//index.html")]
+    [InlineData("///index.html")]
+    public async Task ThePageTemplateIsNeverServedWithoutItsPolicy(string path)
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        using var client = new HttpClient();
+
+        using var response = await client.GetAsync(new Uri($"{fixture.GatewayAddress.GetLeftPart(UriPartial.Authority)}{path}"), cancellationToken);
+        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+
+        body.ShouldNotContain(NoncePlaceholder);
+        if (response.StatusCode == HttpStatusCode.OK)
+        {
+            response.Headers.Contains("Content-Security-Policy").ShouldBeTrue();
+        }
     }
 
     [Theory]

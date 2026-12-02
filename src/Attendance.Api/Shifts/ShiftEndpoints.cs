@@ -34,7 +34,9 @@ public static class ShiftEndpoints
             .Produces<ShiftPageResponse>()
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status404NotFound);
-        Writes(shifts.MapPost("/", AddAsync)).Produces<ShiftResponse>(StatusCodes.Status201Created);
+        Writes(shifts.MapPost("/", AddAsync))
+            .AddOpenApiOperationTransformer(EntityTags.DocumentAnswer)
+            .Produces<ShiftResponse>(StatusCodes.Status201Created);
         Versioned(Writes(shifts.MapPatch("/{id:guid}", CorrectAsync)));
         Versioned(Writes(shifts.MapPost("/{id:guid}/void", VoidAsync)));
         shifts.MapGet("/{id:guid}/history", HistoryAsync)
