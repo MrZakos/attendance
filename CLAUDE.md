@@ -132,7 +132,8 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
   - `PUT /{id}` sets the display name and the team (null means no team);
   - `POST /{id}/deactivate` and `POST /{id}/reactivate`;
   - `POST /{id}/activation-code` (password reset) and `POST /{id}/second-factor/reset`;
-  - `POST /import`, `text/csv`, at most 500 rows (`EmployeeCsv.MostRows`) and 1 MiB (`EmployeeEndpoints.LargestImport`, the same as the gateway's cap).
+  - `POST /import`, `text/csv`, at most 500 rows (`EmployeeCsv.MostRows`) and 1 MiB (`EmployeeEndpoints.LargestImport`, the same as the gateway's cap);
+  - `GET /{id}/data-export`, one person's data as a JSON file (FR-20; the data export, below).
 
   PUT rather than PATCH: both fields are always sent, so "no team" needs no rule for absent against null.
 - An employee's version is `{employee row version}.{account concurrency stamp}` (`EmployeeVersion`), so a change on either side changes it. A sign-in that updates the account row (a failed attempt, a TOTP step) changes it too.
@@ -171,6 +172,19 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
   - Rows are added one by one, without the request's cancellation, so a disconnect does not stop a file half-way. A race between the check and the add is reported as a `Failed` row with its problem code. Two runs of the same file at once can make the later one reissue codes for rows the earlier one has just added.
   - The answer is `no-store`, and the run is audited as `employees.imported` with the counts.
   - The gateway gives the import route its own time limit (`Gateway:RateLimits:ImportRequestTimeout`, 3 minutes) instead of the 30 s of every other request.
+
+- The data export (`ExportEmployeeDataHandler`, `DataExportViews`; owner decision 2026-12-02: one JSON file):
+  - It holds:
+    - the employee, never its version;
+    - the account, through `IAccountDirectory.ExportAsync`, which checks the company first: roles, two-step sign-in, whether an authenticator exists, recovery codes left, lockout, failed sign-ins, passkey names, sessions and activation-code dates;
+    - every shift, in time order, exactly as `ShiftHistoryViews.Response` shows it to the employee, through the shift history's own projections (`HistoryProjections`) and corrector names (`CorrectorNames`);
+    - the audit events about the person: their employee record, account and shifts.
+  - Never in the file: a password hash, a stamp, a token value, a passkey key or credential id, a session key or ticket, a code hash, the time provider's raw reply, or a stored idempotency answer. `DataExportViewsTests` walks the file's types for such fields, and the end-to-end test looks for every stored secret in the body and in its unescaped values (the JSON writer escapes characters such as `"` and `+`).
+  - Actors read as `self`, a display name or the system actor. What the person did to others keeps only the time and the action, with no entity and no data, so colleagues' data stays out.
+  - The file is built in memory and sent whole, `no-store`, as `employee-data-<personnel number with / as _>-<company date>.json`. Thirty years of records come to about 12 to 22 MB.
+  - It is audited as `employee.data-exported`, with the counts as data, after every read and before the answer, so no data leaves unaudited.
+  - `EfEmployeeDataReads` sends the person's entities as one JSON parameter (`EF.Parameter(...).Contains`), so the database sees one query shape whatever the count; `EmployeeDataReadsTests` pins it. By default EF Core 11 sends one parameter per value up to about 2,090 values and switches to JSON only above that. The audit read scans the company's audit rows, since the only index is on time.
+  - Not covered: admins, who have no employee record; past manager assignments, since only current ones are shown; and a consistent snapshot, since a clock-in racing the export may be missing.
 
 ## Demo accounts
 

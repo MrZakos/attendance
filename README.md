@@ -5,7 +5,7 @@
 **A multi-tenant employee attendance system in which no clock time comes from a device.** Employees clock in and out from a browser; the server takes every clock time from an external Europe/Zurich time source and stores it with its UTC offset. Many companies share one deployment, and each company's data is isolated twice: in EF Core and in SQL Server row-level security.
 
 - **Built with** .NET 11, Aspire 17, Minimal APIs, EF Core 11 on SQL Server, a YARP gateway, and Redis for job locks only. A React app follows in Phase 7.
-- **Where it stands:** Phases 0 to 5 are merged and tested, and Phase 6 is under way; about 735 automated tests run on every pull request, 183 of them end to end against real SQL Server and Redis. It is a demo proof of concept, not yet ready for paying customers ([production readiness](#production-readiness)).
+- **Where it stands:** Phases 0 to 6 are merged and tested; about 750 automated tests run on every pull request, 187 of them end to end against real SQL Server and Redis. It is a demo proof of concept, not yet ready for paying customers ([production readiness](#production-readiness)).
 - **Read more:**
   - [Specification and implementation plan](https://claude.ai/artifact/2Bn8VRswC8dcU11gqaxbWB), the source of truth;
   - [one-page summary](https://claude.ai/artifact/CeLc34fqBNeBV499VAE8mo);
@@ -162,7 +162,7 @@ Business endpoints are versioned under `/api/v1`; sign-in lives under `/auth`. T
 | Sign-in and factors | `GET /auth/antiforgery`, `GET /auth/session`, `POST /auth/activate`, `POST /auth/sign-in`, `POST /auth/sign-in/authenticator`, `POST /auth/sign-in/recovery-code`, `POST /auth/passkey/request-options`, `POST /auth/sign-in/passkey`, `POST /auth/sign-out`; `POST /auth/mfa/authenticator`, `POST /auth/mfa/authenticator/enable`, `POST /auth/mfa/recovery-codes`; `POST /auth/passkeys/creation-options`, `POST`, `GET /auth/passkeys`, `DELETE /auth/passkeys/{id}` | Anyone; sign-out and the factor endpoints need a signed-in session |
 | Companies | `POST /api/v1/platform/tenants`, `POST .../tenants/{id}/admins`, `POST .../tenants/{id}/suspend`, `POST .../tenants/{id}/resume` | Platform operator |
 | Company settings | `GET`, `PATCH /api/v1/company/settings` | Company admin |
-| Employees | `GET`, `POST /api/v1/employees`; `POST /api/v1/employees/import`; `GET`, `PUT /api/v1/employees/{id}`; `POST .../{id}/deactivate`, `POST .../{id}/reactivate`; `POST .../{id}/activation-code`, `POST .../{id}/second-factor/reset` | Company admin |
+| Employees | `GET`, `POST /api/v1/employees`; `POST /api/v1/employees/import`; `GET`, `PUT /api/v1/employees/{id}`; `POST .../{id}/deactivate`, `POST .../{id}/reactivate`; `POST .../{id}/activation-code`, `POST .../{id}/second-factor/reset`; `GET .../{id}/data-export` | Company admin |
 | Teams | `GET`, `POST /api/v1/teams`; `PATCH /api/v1/teams/{id}`; `PUT /api/v1/teams/{id}/managers` | Company admin |
 | Clocking | `POST /api/v1/me/clock-in`, `POST /api/v1/me/clock-out`, `GET /api/v1/me/status`, `GET /api/v1/me/timesheet` | Any activated employee |
 | Manager views | `GET /api/v1/attendance/presence`, `GET /api/v1/attendance/shifts` | Manager (own teams and self), company admin |
@@ -181,6 +181,7 @@ The rules worth knowing before the first call:
 - **Teams:** an employee joins a team through `teamId`, and new managers must enrol a second factor.
 - **Corrections:** a manual shift has `employeeId`, a local `start` and `end` such as `2026-11-30T08:00`, and a `reason`. A time in the repeated autumn hour needs its offset (`2026-10-25T02:30+02:00`), and one in the skipped spring hour is refused. `PATCH` and `void` send the shift's `version` in `If-Match`; every correction needs a reason and an `Idempotency-Key`.
 - **Payroll:** the month endpoints answer with samples (owner decision 2026-12-02). Every month reads `Open`, a lock answers `Locked` but keeps nothing, a reopen needs a reason on one line, and the export is a fixed table of two made-up people in CSV or XLSX. Nothing is stored or audited, and corrections are never blocked.
+- **Data export:** `GET /api/v1/employees/{id}/data-export` downloads one person's data as a JSON file, for an employee who asks for it (FR-20). It holds the employee, the account's settings without any password, key or code, every shift as the shift history shows it, and the audit events about them. What they did to colleagues keeps only the time and the action. Each download is audited.
 - **Lists:** the shift list and the audit log both need `from` and `to`: a range of at most 31 days, both ends included. Shifts filter by `employeeId`, `teamId` and `flag` (such as `missing-clock-out`); the audit log, newest first, by `actor` and `action`. Both come page by page: send an answer's `next` back as `after` for the following page.
 
 ## Folder structure
@@ -238,10 +239,11 @@ The system is **not ready for paying customers yet**. The core protections are b
 - **Background jobs:** a worker with its own least-privilege database login flags shifts nobody clocked out of and removes expired idempotency keys; a Redis lock keeps two copies of the worker from running the same job at once.
 - **Audit:** an append-only audit log for clock actions, corrections, company changes, sign-ins and security events, which company admins read page by page.
 - **Payroll samples:** month status, lock, reopen and a CSV or XLSX export at their real paths, so the front end can be built against them; they store nothing (owner decision 2026-12-02).
+- **Data export:** one person's records as a JSON file for an access request: company admins only, audited, never a secret.
 - **Front door:** a YARP gateway as the only public endpoint, with rate limits per client address, limits on requests in flight, body size and time, and trusted forwarded headers.
 - **Demo:** one documented account per role, put back into its documented state by every migrations run, and switched off with one parameter.
 - **Observability:** health checks, OpenTelemetry to the Aspire dashboard, and a local Prometheus and Grafana dashboard.
-- **CI on every pull request:** a build with analyzers and warnings as errors; about 735 tests, 183 of them end to end against real SQL Server and Redis; a secret scan. The live time-source contract tests run nightly and on demand.
+- **CI on every pull request:** a build with analyzers and warnings as errors; about 750 tests, 187 of them end to end against real SQL Server and Redis; a secret scan. The live time-source contract tests run nightly and on demand.
 - **Security documentation:** a [STRIDE threat model](docs/threat-model.md) and a [decision record](DECISIONS.md).
 
 ### Outstanding
@@ -249,7 +251,6 @@ The system is **not ready for paying customers yet**. The core protections are b
 | Area | What is missing | Phase |
 | --- | --- | --- |
 | Demo accounts | Start real customers on a fresh database with `demo-accounts` set to `false`. While the demo runs its credentials are public, also for a platform operator, and switching it off cannot reach admins that operator invited into other companies | Before real customers |
-| Data export | One person's data as a JSON file, for an employee who asks for it (FR-20) | 6 |
 | Payroll | A real month lock and export: the endpoints answer with samples (owner decision 2026-12-02) | Not planned |
 | Retention | No purge: records are kept, and the company's retention setting has no effect (owner decision 2026-12-02) | Not planned |
 | Contract end | No export or deletion of a company's data when a customer leaves; it is done by hand in the database (owner decision 2026-12-02) | Not planned |
@@ -293,14 +294,16 @@ dotnet test -c Release
   - the platform, company-settings, employee, team and clocking handlers, with fakes: stored and released answers, refusals before the key is claimed, flagging and timesheet totals, and the Manager role following the team links;
   - the correction handlers, with fakes: who may change which shift, reasons, the clock-change hours of 2026 and 2027, times later than now, overlaps, versions and replays, and the shift history;
   - the manager views and the audit query, with fakes: pages, names and cursors, the checks on limits, ranges and cursors, and reach for employees and teams;
-  - the job runner: every outcome, the lock's budget, and the metrics starting at 0.
+  - the job runner: every outcome, the lock's budget, and the metrics starting at 0;
+  - the data export, with fakes: an unknown employee or a failed read writes no audit row, a finished export writes exactly one, actors read as self, a name or the system, what the person did to others keeps only the time and the action, clock events and corrections land on their shifts, and shifts come out in time order.
 - `tests/Attendance.Infrastructure.Tests`:
   - the time.now and time.foo adapters against recorded bodies, timeouts, cancellation and the no-retry registration;
   - the SQL Server id order and the company carried by a pooled context;
   - TOTP against the RFC 6238 vectors, activation-code and recovery-code formats, and the password rules;
   - the job's company cursor: a failing company does not stop the rest, and a cut-short run resumes where it stopped.
+  - The data export's audit read keeps one SQL shape, with a single JSON parameter, for 3 or 3,000 shifts.
   - The live contract tests run only with `ATTENDANCE_LIVE_TESTS=1`.
-- `tests/Attendance.Api.Tests`: the production cookie settings, the MFA and passkey rules (the 10-minute rule for sensitive changes included), problem codes, the JSON context and the Idempotency-Key header; the payroll samples: month values, the sample table, the CSV file and the XLSX workbook, checked by the Open XML validator.
+- `tests/Attendance.Api.Tests`: the production cookie settings, the MFA and passkey rules (the 10-minute rule for sensitive changes included), problem codes, the JSON context and the Idempotency-Key header; the payroll samples: month values, the sample table, the CSV file and the XLSX workbook, checked by the Open XML validator; the data export's file name, and a walk over its types that finds no secret field.
 - `tests/Attendance.Gateway.Tests`: the gateway on a real Kestrel against a stub API: the per-address allowance, requests in flight, body size, the time limits (the import route's included), its own health, and the client address it forwards; plus the address grouping and the trusted forwarded headers shared with the API.
 - `tests/Attendance.Architecture.Tests`: the layer rules (Domain, then Application, then Infrastructure; no layer depends on a host).
 - `tests/Attendance.EndToEnd.Tests` needs Docker. It starts the whole AppHost once through Aspire.Hosting.Testing, with real SQL Server and Redis containers, and checks:
@@ -320,6 +323,7 @@ dotnet test -c Release
   - the worker jobs: the sweep flags an overdue shift once and never early, and an inactive employee's open shift; a run is skipped while another holds the lock or Redis is stopped; the lock's expiry and release; the cleanup works in batches; the worker login's exact rights and the flag procedure's rule;
   - the audit log: pages newest first, events sharing a time paged by id, the actor and action filters, another company's events kept out, and admins only;
   - the payroll samples: every month stays open whatever a lock answers, reopen reasons, both export files, admins only, and no audit rows;
+  - the data export: the contents, the headers and one audit row, no stored secret anywhere in the file, a manager's action on a colleague cut to the time and the action, a deactivated employee, admins only, and 2,500 shifts in one answer;
   - clocking against fake time providers: client times ignored, retries and parallel keys, a slow or wrong provider, both providers down, the 2026 and 2027 clock changes, status and timesheets, the missing clock-out limit, the per-user limit, and clocking with Redis stopped.
 
 ## Documentation
@@ -335,7 +339,7 @@ dotnet test -c Release
 
 ## Status
 
-Phases 0 to 5 are merged. Phase 5 meets its gate in CI; one local walkthrough of the whole system follows when the developer machine has memory free. Phase 6 is trimmed to the core (owner decisions 2026-12-02): the payroll endpoints as samples ([#24](https://github.com/MrZakos/attendance/pull/24)), then the one-person data export; there is no retention purge and no contract-end export or deletion. Phase 7, the React front end, follows. The phases and their gates are in section 7 of the specification.
+Phases 0 to 6 are merged. Phase 5 meets its gate in CI; one local walkthrough of the whole system follows when the developer machine has memory free. Phase 6 was trimmed to the core (owner decisions 2026-12-02): the payroll endpoints answer with samples, and admins export one person's data as a JSON file; there is no retention purge and no contract-end export or deletion. Next is Phase 7, the React front end. The phases and their gates are in section 7 of the specification.
 
 | Phase | Delivered | Pull requests |
 | --- | --- | --- |
@@ -345,3 +349,4 @@ Phases 0 to 5 are merged. Phase 5 meets its gate in CI; one local walkthrough of
 | 3 Identity and access | Accounts, sessions, MFA, recovery codes and passkeys, operator flows | [#4](https://github.com/MrZakos/attendance/pull/4), [#5](https://github.com/MrZakos/attendance/pull/5) |
 | 4 Clocking API | Adding employees, clock-in and clock-out, status and timesheets | [#6](https://github.com/MrZakos/attendance/pull/6), [#7](https://github.com/MrZakos/attendance/pull/7) |
 | 5 Management | Gateway and metrics; employees, teams, managers, resets and the CSV import; demo accounts; corrections and manager views; the audit log; the worker's jobs | [#8](https://github.com/MrZakos/attendance/pull/8) to [#21](https://github.com/MrZakos/attendance/pull/21) |
+| 6 Payroll samples and data export | Payroll endpoints that answer with samples; one person's data as a JSON file | [#24](https://github.com/MrZakos/attendance/pull/24), [#25](https://github.com/MrZakos/attendance/pull/25) |

@@ -26,6 +26,8 @@ public interface IAccountDirectory
 
     Task<IReadOnlyDictionary<UserId, AccountFacts>> DescribeAsync(TenantId company, IReadOnlyCollection<UserId> users, CancellationToken cancellationToken);
 
+    Task<AccountExport?> ExportAsync(TenantId company, UserId user, CancellationToken cancellationToken);
+
     Task RenameAsync(TenantId company, UserId user, string displayName, CancellationToken cancellationToken);
 
     Task SetActiveAsync(TenantId company, UserId user, bool active, CancellationToken cancellationToken);

@@ -621,6 +621,46 @@
         }
       }
     },
+    "/api/v1/employees/{id}/data-export": {
+      "get": {
+        "tags": [
+          "Employees"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeDataExportResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/employees/{id}/deactivate": {
       "post": {
         "tags": [
@@ -2841,6 +2881,58 @@
           }
         }
       },
+      "EmployeeDataExportResponse": {
+        "required": [
+          "exportedAt",
+          "timeZone",
+          "employee",
+          "managedTeams",
+          "account",
+          "shifts",
+          "auditEvents"
+        ],
+        "type": "object",
+        "properties": {
+          "exportedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "timeZone": {
+            "type": "string"
+          },
+          "employee": {
+            "$ref": "#/components/schemas/ExportedEmployeeResponse"
+          },
+          "managedTeams": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportedTeamResponse"
+            }
+          },
+          "account": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ExportedAccountResponse"
+              }
+            ]
+          },
+          "shifts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShiftHistoryResponse"
+            }
+          },
+          "auditEvents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportedAuditEventResponse"
+            }
+          }
+        }
+      },
       "EmployeeImportResponse": {
         "required": [
           "rows"
@@ -2983,6 +3075,237 @@
           "Active",
           "Inactive"
         ]
+      },
+      "ExportedAccountResponse": {
+        "required": [
+          "roles",
+          "twoStepSignIn",
+          "authenticator",
+          "recoveryCodesLeft",
+          "lockedOutUntil",
+          "failedSignIns",
+          "passkeys",
+          "sessions",
+          "activationCodes"
+        ],
+        "type": "object",
+        "properties": {
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "twoStepSignIn": {
+            "type": "boolean"
+          },
+          "authenticator": {
+            "type": "boolean"
+          },
+          "recoveryCodesLeft": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lockedOutUntil": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "failedSignIns": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "passkeys": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportedPasskeyResponse"
+            }
+          },
+          "sessions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportedSessionResponse"
+            }
+          },
+          "activationCodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportedActivationCodeResponse"
+            }
+          }
+        }
+      },
+      "ExportedActivationCodeResponse": {
+        "required": [
+          "createdAt",
+          "expiresAt",
+          "usedAt",
+          "revokedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "usedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "revokedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "ExportedAuditEventResponse": {
+        "required": [
+          "at",
+          "action",
+          "actor",
+          "entity",
+          "data"
+        ],
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "action": {
+            "type": "string"
+          },
+          "actor": {
+            "type": "string"
+          },
+          "entity": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "data": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JsonElement"
+              }
+            ]
+          }
+        }
+      },
+      "ExportedEmployeeResponse": {
+        "required": [
+          "id",
+          "personnelNumber",
+          "displayName",
+          "signInName",
+          "status",
+          "activated",
+          "accountActive",
+          "team"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "personnelNumber": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "signInName": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/EmployeeStatus"
+          },
+          "activated": {
+            "type": "boolean"
+          },
+          "accountActive": {
+            "type": "boolean"
+          },
+          "team": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ExportedTeamResponse"
+              }
+            ]
+          }
+        }
+      },
+      "ExportedPasskeyResponse": {
+        "required": [
+          "name",
+          "createdAt"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ExportedSessionResponse": {
+        "required": [
+          "signedInAt",
+          "expiresAt"
+        ],
+        "type": "object",
+        "properties": {
+          "signedInAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ExportedTeamResponse": {
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
       },
       "HttpValidationProblemDetails": {
         "type": "object",

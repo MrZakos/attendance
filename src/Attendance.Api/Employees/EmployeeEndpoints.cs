@@ -5,6 +5,7 @@ using Attendance.Application.Employees;
 using Attendance.Application.Employees.AddEmployee;
 using Attendance.Application.Employees.DeactivateEmployee;
 using Attendance.Application.Employees.EditEmployee;
+using Attendance.Application.Employees.ExportEmployeeData;
 using Attendance.Application.Employees.GetEmployee;
 using Attendance.Application.Employees.ImportEmployees;
 using Attendance.Application.Employees.ListEmployees;
@@ -15,6 +16,7 @@ using Attendance.Application.Messaging;
 using Attendance.Application.Tenancy;
 using Attendance.Domain.Employees;
 using Attendance.Domain.Identity;
+using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.Net.Http.Headers;
 
 namespace Attendance.Api.Employees;
@@ -50,6 +52,9 @@ public static class EmployeeEndpoints
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status404NotFound);
         employees.MapGet("/{id:guid}", GetAsync).Produces<EmployeeResponse>().ProducesProblem(StatusCodes.Status404NotFound);
+        employees.MapGet("/{id:guid}/data-export", ExportDataAsync)
+            .Produces<EmployeeDataExportResponse>(StatusCodes.Status200OK, DataExportViews.MediaType)
+            .ProducesProblem(StatusCodes.Status404NotFound);
         employees.MapPut("/{id:guid}", EditAsync)
             .Produces<EmployeeResponse>()
             .ProducesValidationProblem()
@@ -160,6 +165,25 @@ public static class EmployeeEndpoints
                 ? new EmployeeAnswered(employee)
                 : new EmployeeNotFound(),
             response);
+
+    private static async Task<IResult> ExportDataAsync(
+        Guid id,
+        ClaimsPrincipal principal,
+        ITenantContext tenants,
+        ICommandHandler<ExportEmployeeDataCommand, EmployeeDataExportResult> handler,
+        HttpResponse response,
+        CancellationToken cancellationToken) =>
+        await handler.HandleAsync(new ExportEmployeeDataCommand(tenants.RequiredCompany(), SessionFacts.User(principal), new EmployeeId(id)), cancellationToken) switch
+        {
+            EmployeeDataExported exported => DataExportFile(exported.Export, response),
+            EmployeeDataExportNotFound => Problems.NotFound("No such employee."),
+        };
+
+    private static FileContentHttpResult DataExportFile(EmployeeDataExport export, HttpResponse response)
+    {
+        response.Headers.CacheControl = "no-store";
+        return TypedResults.File(DataExportViews.Json(export), DataExportViews.MediaType, DataExportViews.FileName(export.Employee.PersonnelNumber, export.ExportedOn));
+    }
 
     private static async Task<IResult> EditAsync(
         Guid id,

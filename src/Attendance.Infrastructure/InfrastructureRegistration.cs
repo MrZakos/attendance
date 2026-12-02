@@ -3,6 +3,7 @@ using Attendance.Application.Audit.ListAuditEvents;
 using Attendance.Application.Clocking;
 using Attendance.Application.Corrections;
 using Attendance.Application.Corrections.GetShiftHistory;
+using Attendance.Application.Employees.ExportEmployeeData;
 using Attendance.Application.Shifts;
 using Attendance.Application.Teams;
 using Attendance.Application.Companies;
@@ -37,6 +38,7 @@ public static class InfrastructureRegistration
         services.AddScoped<IShiftScope, EfShiftScope>();
         services.AddScoped<IShiftEdits, EfShiftEdits>();
         services.AddScoped<IShiftHistoryReads, EfShiftHistoryReads>();
+        services.AddScoped<IEmployeeDataReads, EfEmployeeDataReads>();
         services.AddScoped<IShiftViews, EfShiftViews>();
         services.AddScoped<IAuditReads, EfAuditReads>();
         return services.AddAccounts(connectionString);

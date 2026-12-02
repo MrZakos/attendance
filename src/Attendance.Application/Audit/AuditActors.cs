@@ -5,7 +5,18 @@ namespace Attendance.Application.Audit;
 
 public static class AuditActors
 {
-    public static string User(UserId user) => string.Create(CultureInfo.InvariantCulture, $"user:{user.Value:N}");
+    private const string UserPrefix = "user:";
+
+    public static string User(UserId user) => string.Create(CultureInfo.InvariantCulture, $"{UserPrefix}{user.Value:N}");
+
+    public static UserId? UserOf(string actor)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+
+        return actor.StartsWith(UserPrefix, StringComparison.Ordinal) && Guid.TryParseExact(actor.AsSpan(UserPrefix.Length), "N", out var id)
+            ? new UserId(id)
+            : null;
+    }
 
     public static string Operator(UserId user) => string.Create(CultureInfo.InvariantCulture, $"operator:{user.Value:N}");
 
