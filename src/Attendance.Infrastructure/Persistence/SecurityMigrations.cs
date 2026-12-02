@@ -1,3 +1,8 @@
+using Attendance.Application.Audit;
+using Attendance.Application.Clocking;
+using Attendance.Application.Jobs;
+using Attendance.Domain.Employees;
+using Attendance.Domain.Shifts;
 using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace Attendance.Infrastructure.Persistence;
@@ -7,6 +12,8 @@ internal static class SecurityMigrations
     private const string Schema = "security";
     private const string Policy = "[security].[TenantIsolation]";
     private const string Predicate = "[security].[TenantAccessPredicate]";
+    public const string CompaniesForJobs = "[security].[CompaniesForJobs]";
+    public const string FlagMissingClockOut = "[security].[FlagMissingClockOut]";
 
     public static void AddTenantIsolation(this MigrationBuilder migrationBuilder, params string[] tables)
     {
@@ -81,21 +88,84 @@ internal static class SecurityMigrations
     public static void RevokeFromAppRole(this MigrationBuilder migrationBuilder, string table, string permissions) =>
         migrationBuilder.Sql($"REVOKE {permissions} ON [dbo].[{table}] FROM [{DatabasePrincipals.AppRole}];");
 
-    public static void CreateAppRole(this MigrationBuilder migrationBuilder) =>
-        migrationBuilder.Sql($"CREATE ROLE [{DatabasePrincipals.AppRole}];");
+    public static void CreateAppRole(this MigrationBuilder migrationBuilder) => migrationBuilder.CreateRole(DatabasePrincipals.AppRole);
 
     public static void GrantToAppRole(this MigrationBuilder migrationBuilder, string table, string permissions) =>
-        migrationBuilder.Sql($"GRANT {permissions} ON [dbo].[{table}] TO [{DatabasePrincipals.AppRole}];");
+        migrationBuilder.GrantToRole(DatabasePrincipals.AppRole, table, permissions);
 
-    public static void DropAppRole(this MigrationBuilder migrationBuilder) =>
+    public static void DropAppRole(this MigrationBuilder migrationBuilder) => migrationBuilder.DropRole(DatabasePrincipals.AppRole);
+
+    public static void CreateRole(this MigrationBuilder migrationBuilder, string role) =>
+        migrationBuilder.Sql($"CREATE ROLE [{role}];");
+
+    public static void GrantToRole(this MigrationBuilder migrationBuilder, string role, string table, string permissions) =>
+        migrationBuilder.Sql($"GRANT {permissions} ON [dbo].[{table}] TO [{role}];");
+
+    public static void DropRole(this MigrationBuilder migrationBuilder, string role) =>
         migrationBuilder.Sql($"""
             DECLARE @removeMembers nvarchar(max) = N'';
-            SELECT @removeMembers += N'ALTER ROLE [{DatabasePrincipals.AppRole}] DROP MEMBER ' + QUOTENAME(USER_NAME([member_principal_id])) + N';'
+            SELECT @removeMembers += N'ALTER ROLE [{role}] DROP MEMBER ' + QUOTENAME(USER_NAME([member_principal_id])) + N';'
             FROM sys.database_role_members
-            WHERE [role_principal_id] = DATABASE_PRINCIPAL_ID(N'{DatabasePrincipals.AppRole}');
+            WHERE [role_principal_id] = DATABASE_PRINCIPAL_ID(N'{role}');
             EXEC sys.sp_executesql @removeMembers;
-            DROP ROLE [{DatabasePrincipals.AppRole}];
+            DROP ROLE [{role}];
             """);
+
+    public static void AddJobProcedures(this MigrationBuilder migrationBuilder)
+    {
+        migrationBuilder.Sql($"ALTER AUTHORIZATION ON SCHEMA::[{Schema}] TO [dbo];");
+        migrationBuilder.Sql($"""
+            CREATE PROCEDURE {CompaniesForJobs}
+            WITH EXECUTE AS OWNER
+            AS
+            SET NOCOUNT ON;
+            SELECT [Id] FROM [dbo].[{TenantTables.CompaniesTable}] ORDER BY [Id];
+            """);
+        migrationBuilder.Sql($"""
+            CREATE PROCEDURE {FlagMissingClockOut}
+                @Company uniqueidentifier,
+                @Shift uniqueidentifier,
+                @Audit uniqueidentifier,
+                @Reason varchar(20) OUTPUT
+            WITH EXECUTE AS OWNER
+            AS
+            SET NOCOUNT ON;
+            SET XACT_ABORT ON;
+            DECLARE @now datetimeoffset(7) = TODATETIMEOFFSET(SYSUTCDATETIME(), 0);
+            SET @Reason = NULL;
+            BEGIN TRANSACTION;
+            UPDATE [s]
+            SET @Reason = CASE WHEN [e].[Status] = {(byte)EmployeeStatus.Inactive} THEN '{SweepReasons.EmployeeInactive}' ELSE '{SweepReasons.MissingClockOut}' END,
+                [s].[Status] = {(byte)ShiftStatus.MissingClockOut},
+                [s].[Revision] = [s].[Revision] + 1
+            FROM [dbo].[Shifts] AS [s]
+            JOIN [dbo].[Employees] AS [e] ON [e].[TenantId] = [s].[TenantId] AND [e].[Id] = [s].[EmployeeId]
+            JOIN [dbo].[{TenantTables.CompaniesTable}] AS [t] ON [t].[Id] = [s].[TenantId]
+            WHERE [s].[TenantId] = @Company AND [s].[Id] = @Shift AND [s].[Status] = {(byte)ShiftStatus.Open}
+                AND ([e].[Status] = {(byte)EmployeeStatus.Inactive}
+                    OR [s].[StartAt] < DATEADD(second, -([t].[MissingClockOutLimitTicks] / {TimeSpan.TicksPerSecond} + {(int)ClockRules.Tolerance.TotalSeconds}), @now));
+            IF @@ROWCOUNT = 1
+                INSERT INTO [dbo].[AuditEvents] ([Id], [TenantId], [At], [Actor], [Action], [Entity], [Data], [CorrelationId])
+                VALUES (
+                    @Audit,
+                    @Company,
+                    @now,
+                    N'{AuditActors.System(JobNames.MissingClockOutSweep)}',
+                    'shift.flagged',
+                    N'Shift/' + LOWER(REPLACE(CONVERT(nvarchar(36), @Shift), N'-', N'')),
+                    JSON_OBJECT('Reason': @Reason, 'FlaggedAt': @now, 'AttendanceTime': CAST(0 AS bit)),
+                    NULL);
+            COMMIT TRANSACTION;
+            """);
+        migrationBuilder.Sql($"GRANT EXECUTE ON OBJECT::{CompaniesForJobs} TO [{DatabasePrincipals.JobsRole}];");
+        migrationBuilder.Sql($"GRANT EXECUTE ON OBJECT::{FlagMissingClockOut} TO [{DatabasePrincipals.JobsRole}];");
+    }
+
+    public static void DropJobProcedures(this MigrationBuilder migrationBuilder)
+    {
+        migrationBuilder.Sql($"DROP PROCEDURE {FlagMissingClockOut};");
+        migrationBuilder.Sql($"DROP PROCEDURE {CompaniesForJobs};");
+    }
 
     public static void UseSerialPlans(this MigrationBuilder migrationBuilder) =>
         migrationBuilder.Sql("ALTER DATABASE SCOPED CONFIGURATION SET MAXDOP = 1;", suppressTransaction: true);

@@ -1,6 +1,8 @@
 const string DatabaseName = "attendance";
 const string ApiConnectionName = "attendance-api";
 const string ApiLoginName = "attendance_api";
+const string WorkerConnectionName = "attendance-worker";
+const string WorkerLoginName = "attendance_worker";
 const string PrometheusSetting = "Observability__PrometheusOtlpEndpoint";
 
 var builder = DistributedApplication.CreateBuilder(args);
@@ -45,31 +47,37 @@ var gateway = builder.AddDotnetProject("gateway", "../Attendance.Gateway/Attenda
     .WithExternalHttpEndpoints()
     .DisableForwardedHeaders();
 
+var worker = builder.AddDotnetProject("worker", "../Attendance.Worker/Attendance.Worker.csproj")
+    .WithReference(redis)
+    .WaitFor(redis)
+    .WaitForCompletion(migrations);
+
 if (localSqlServer is { Resource: var sqlServer })
 {
-    var apiPassword = builder.AddParameter(
-        "sql-api-password",
-        new GenerateParameterDefault { MinLength = 24, Special = false, MinLower = 1, MinUpper = 1, MinNumeric = 1 },
-        secret: true,
-        persist: true);
+    var loginPassword = new GenerateParameterDefault { MinLength = 24, Special = false, MinLower = 1, MinUpper = 1, MinNumeric = 1 };
+    var apiPassword = builder.AddParameter("sql-api-password", loginPassword, secret: true, persist: true);
+    var workerPassword = builder.AddParameter("sql-worker-password", loginPassword, secret: true, persist: true);
 
     migrations
         .WithEnvironment("Database__ApiLogin__Name", ApiLoginName)
-        .WithEnvironment("Database__ApiLogin__Password", apiPassword);
+        .WithEnvironment("Database__ApiLogin__Password", apiPassword)
+        .WithEnvironment("Database__WorkerLogin__Name", WorkerLoginName)
+        .WithEnvironment("Database__WorkerLogin__Password", workerPassword);
     var sqlEndpoint = sqlServer.PrimaryEndpoint;
     api.WithEnvironment(
         $"ConnectionStrings__{ApiConnectionName}",
         ReferenceExpression.Create(
             $"Server={sqlEndpoint.Property(EndpointProperty.IPV4Host)},{sqlEndpoint.Property(EndpointProperty.Port)};Database={DatabaseName};User ID={ApiLoginName};Password={apiPassword};TrustServerCertificate=true"));
+    worker.WithEnvironment(
+        $"ConnectionStrings__{WorkerConnectionName}",
+        ReferenceExpression.Create(
+            $"Server={sqlEndpoint.Property(EndpointProperty.IPV4Host)},{sqlEndpoint.Property(EndpointProperty.Port)};Database={DatabaseName};User ID={WorkerLoginName};Password={workerPassword};TrustServerCertificate=true"));
 }
 else
 {
     api.WithReference(builder.AddConnectionString(ApiConnectionName));
+    worker.WithReference(builder.AddConnectionString(WorkerConnectionName));
 }
-
-var worker = builder.AddDotnetProject("worker", "../Attendance.Worker/Attendance.Worker.csproj")
-    .WithReference(redis)
-    .WaitFor(redis);
 
 if (!builder.ExecutionContext.IsPublishMode)
 {

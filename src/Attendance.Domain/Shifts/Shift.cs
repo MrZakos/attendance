@@ -130,7 +130,9 @@ public sealed class Shift
         return new ShiftEdited(this);
     }
 
-    public bool FlagIfOpenLongerThan(TimeSpan limit, DateTimeOffset now) => now - Start.Moment > limit && FlagMissingClockOut();
+    public bool IsOpenLongerThan(TimeSpan limit, DateTimeOffset now) => Status == ShiftStatus.Open && now - Start.Moment > limit;
+
+    public bool FlagIfOpenLongerThan(TimeSpan limit, DateTimeOffset now) => IsOpenLongerThan(limit, now) && FlagMissingClockOut();
 
     public bool FlagMissingClockOut()
     {

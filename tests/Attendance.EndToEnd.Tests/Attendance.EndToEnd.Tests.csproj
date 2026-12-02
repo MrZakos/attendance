@@ -6,6 +6,7 @@
 
   <ItemGroup>
     <PackageReference Include="Aspire.Hosting.Testing" />
+    <PackageReference Include="Microsoft.Extensions.Diagnostics.Testing" />
     <PackageReference Include="Shouldly" />
     <PackageReference Include="xunit.v3" />
   </ItemGroup>
@@ -22,5 +23,6 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Attendance.AppHost\Attendance.AppHost.csproj" />
     <ProjectReference Include="..\..\src\Attendance.Infrastructure\Attendance.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\Attendance.Worker\Attendance.Worker.csproj" />
   </ItemGroup>
 </Project>
