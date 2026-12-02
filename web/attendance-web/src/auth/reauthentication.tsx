@@ -7,7 +7,9 @@ import Typography from "@mui/material/Typography";
 import { createContext, useCallback, useContext, useId, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { readProblem } from "../api/problems";
-import { useSession } from "./session";
+import { leavePage } from "../app/leavePage";
+import { sessionQueryKey, useServices } from "../app/services";
+import { useSession, type Session } from "./session";
 import { SignInSteps } from "./SignInSteps";
 
 export type Reauthenticate = () => Promise<boolean>;
@@ -63,8 +65,19 @@ export async function withReauthentication<T extends { error?: unknown; response
 
 function ReauthenticationDialog({ onFinish }: { onFinish: (confirmed: boolean) => void }) {
   const { t } = useTranslation("auth");
+  const { queryClient } = useServices();
   const { data } = useSession();
+  const [person] = useState(data?.userId);
   const titleId = useId();
+
+  const confirm = () => {
+    if (queryClient.getQueryData<Session>(sessionQueryKey)?.userId !== person) {
+      leavePage("/");
+      return;
+    }
+
+    onFinish(true);
+  };
 
   return (
     <Dialog open onClose={() => onFinish(false)} aria-labelledby={titleId} fullWidth maxWidth="xs">
@@ -74,8 +87,8 @@ function ReauthenticationDialog({ onFinish }: { onFinish: (confirmed: boolean) =
         <SignInSteps
           fixedName={data?.signInName ?? undefined}
           keepData
-          onSignedIn={() => onFinish(true)}
-          onEnrolmentNeeded={() => onFinish(true)}
+          onSignedIn={confirm}
+          onEnrolmentNeeded={confirm}
         />
       </DialogContent>
       <DialogActions>

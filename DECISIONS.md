@@ -116,6 +116,11 @@ Each decision was put to the owner as a prompt with a recommended default. When 
 | Bundles | React, MUI and the other libraries in three chunks beside the app's own code | One bundle | Each chunk stays under 500 kB, and the libraries stay cached when only the app changes |
 | Installable app | A web manifest and icons; no service worker | A service worker with offline caching | Offline clocking is excluded, and a cache could show a stale status |
 | Browser tests | Playwright for .NET inside `Attendance.EndToEnd.Tests`, sharing the one AppHost start, its fake time sources and seed helpers | Playwright for Node in a second test runner | One start of the system, one language for the end-to-end tests |
+| Operator's company list | `GET /api/v1/platform/tenants` reads the owner-run procedure `security.CompanyDirectory`, granted to `attendance_app` only | Letting the API login read every row of `Tenants` | Operators have no company; the API login still sees only its own company directly, the same pattern as the worker's `CompaniesForJobs` |
+| Authenticator QR code | Drawn in the browser as SVG from `authenticatorUri` with `uqr` (MIT, no dependencies) | An image from the server or a QR service | The key never leaves the page, and the CSP needs no image source |
+| Re-authentication | One provider: a `reauthentication-required` answer opens a dialog that signs in again with the name fixed (password and second step, or a passkey), then retries the request once; if the sign-in brings back another person, the app reloads | Sending the person to the sign-in page | The change goes through without losing the page; someone else's passkey on a shared device cannot act on the first person's page |
+| Codes shown once | Activation and recovery codes live only in the dialog or page that shows them, never in the query cache or browser storage; copy and print, and print shows only the codes | A file to download | As planned; nothing keeps them after the dialog closes |
+| Second steps in browser tests | Authenticator codes from `BrowserClient.UnusedCodeAsync`, which hands out each 30-second step once per account; passkeys through Chromium's virtual authenticator | Retrying refused codes; the software passkey of the API tests | The server refuses a step it has seen, and tests share the operator; the virtual authenticator runs the browser's own WebAuthn calls |
 
 ## 4. Edge cases and how they are handled
 
@@ -171,6 +176,9 @@ Each decision was put to the owner as a prompt with a recommended default. When 
 | An office behind one public address loads the app | Reading `/assets/` (GET, HEAD) does not spend the gateway's per-address token bucket; API calls do, and every request, assets included, counts against the requests in flight per address. A missing asset is answered before authentication, so it costs no session lookup | Gateway tests, API tests |
 | The page template asked for by another spelling (`//index.html`) | Static files serve no HTML, so the page only comes from the shell, with its policy and a fresh nonce | API tests, browser tests |
 | Signing out fails (no connection, 503) | The person is told and stays on the page; only a completed sign-out reloads to the sign-in page | Vitest |
+| Someone else's passkey in the confirmation dialog (a shared device) | The session now belongs to that person, so the app reloads and nothing is retried | Vitest |
+| A second step refused or past its 5 minutes | The step says the code is wrong or too old and offers to start again; wrong codes count towards the lockout like passwords | Vitest, browser tests |
+| A session that still has to set up a second step | Every page but the set-up page sends it there; the set-up page sends a finished session home | Vitest |
 
 ## 5. Deliberately excluded
 
@@ -218,7 +226,8 @@ Each decision was put to the owner as a prompt with a recommended default. When 
 | Prometheus and Grafana are local only; Azure Monitor and alerts are not set up | Phases 8 and 9 |
 | Since partway through Phase 5b, end-to-end tests run in CI only; the full local `aspire run` walkthrough is pending | After Phase 5, when the machine has memory free; the docs came first (owner, 2026-12-02) |
 | Breaks of 30 min or more are not recorded (D7) | The customer documents them another way (open with the owner) |
-| The web app has password sign-in, the overview and About; two-step sign-in, enrolment and the role screens are still API only | Phases 7b to 7d |
+| The web app covers sign-in with every second step, activation, enrolment, the account page and the operator's companies; the employee, manager and admin screens are still API only | Phases 7c and 7d |
+| The operator's company list has no paging | Enough for tens of companies; paging when the platform grows |
 | The app's scripts are about 260 kB compressed on the first visit | Cached as immutable afterwards; the role screens can load on demand if it grows |
 | Reading `/assets/` is limited per address only by the requests in flight, so one address can download the scripts in a loop | Phase 8 load test: a CDN or a separate, generous per-address allowance |
 | time.now's general terms speak of personal, non-commercial use, while its developer page offers the API for commercial projects, asking for a link back (on the About page) | Open with the owner before go-live |
