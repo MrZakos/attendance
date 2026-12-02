@@ -91,6 +91,7 @@ Each decision was put to the owner as a prompt with a recommended default. When 
 | Shift lists | Keyset paging on (start, id) with an opaque cursor; at most 31 days and 100 rows a page | Offset paging | Stable while shifts are added; manual shifts often share a start |
 | Presence | Open shifts only, oldest first | Including flagged shifts | A flagged shift means the person forgot to clock out, not that they are in |
 | Team filter | The employee's current team | The team at the time of the shift | Teams keep no history yet |
+| Audit query | Company admins only; whole days in the company's zone (at most 31), newest first, keyset on (time, id); exact actor and action filters | Oldest first, like the shift list; prefix or free-text search | Admins look for what happened last; exact filters run on top of the (company, time) index |
 | Code style | No comments; analyzers (Meziantou and .NET) as errors; warnings as errors | Comments and warnings | Names carry the intent, and quality gates are enforced by the build |
 
 ## 4. Edge cases and how they are handled
@@ -170,6 +171,7 @@ Each decision was put to the owner as a prompt with a recommended default. When 
 | A team's shift list and presence follow today's membership | Teams keep no history |
 | The shift list has no index on (company, start) | Phase 8 load test |
 | Presence returns every open shift in reach in one answer | Bounded by the company's size; a page limit if a customer needs one |
+| Platform audit events (operator actions, operators' sign-ins) have no read endpoint | A platform view if operators need one |
 | A post-commit audit can still be lost if the process crashes right after the commit | Accepted; documented |
 | An employee's version changes on some sign-ins (failed attempts, TOTP steps), which can cause an occasional 412 for an admin editing at that moment | Accepted; the admin re-reads |
 | After an authenticator reset, whoever knows the person's password can enrol a new authenticator | The admin checks who is asking, and resets the password first when in doubt; documented in the threat model |

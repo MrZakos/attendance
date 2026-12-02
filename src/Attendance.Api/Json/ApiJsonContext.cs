@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Attendance.Api.Audit;
 using Attendance.Api.Clocking;
 using Attendance.Api.Company;
 using Attendance.Api.Employees;
@@ -39,4 +40,5 @@ namespace Attendance.Api.Json;
 [JsonSerializable(typeof(ShiftHistoryResponse))]
 [JsonSerializable(typeof(ShiftPageResponse))]
 [JsonSerializable(typeof(PresenceResponse))]
+[JsonSerializable(typeof(AuditPageResponse))]
 public sealed partial class ApiJsonContext : JsonSerializerContext;

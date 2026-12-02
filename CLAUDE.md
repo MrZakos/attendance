@@ -261,6 +261,13 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
   - `EfShiftViews` applies the read reach (`ShiftScope.MayReadAsync`) in SQL: an admin sees the company, anyone else the employees of the teams they manage plus their own shifts, so a Manager role left over without team links still lists its own shifts, which the corrections refuse. An employee or team outside reach answers 404. A team filter needs a team the caller manages (any team, for an admin), so a manager who only belongs to a team filters by their own employee id instead. The team filter follows the employee's current team. Presence has no page limit: one row per open shift in reach.
   - `ShiftId` is comparable (`IComparable` and the operators), so EF Core translates the keyset comparison to `[Id] > @after`. Manual shifts often share a start, so the id breaks the tie. `CompareTo` follows SQL Server's uniqueidentifier order (`SqlGuid`), so a comparison in memory pages like the database.
 
+## Audit log
+
+- `GET /api/v1/audit-events?from&to` (FR-18), for the `CompanyAdmin` policy, with optional `actor`, `action`, `after` and `limit`: the company's `AuditEvents`, newest first, keyset-paged on (time, id) with `TimeCursor` (`limit` 1 to 100, default 100; `next` is null on the last page). `from` and `to` are whole days in the company's zone, at most 31.
+  - `actor` and `action` match exactly, as the rows show them (`user:<id without hyphens>`, `system:demo-accounts`, `team.created`), at most 100 characters each. `data` is the stored JSON object.
+  - The log holds clock actions and refusals, corrections, company, team and employee changes, and the sign-ins and factor changes of the company's people. Operator and platform events (`PlatformAuditEvents`) have no read endpoint.
+- `AuditEventId` and `ShiftId` compare through `SqlOrder`, SQL Server's uniqueidentifier order, so EF Core translates the keyset comparison and memory agrees with the database. `TimeCursor` encodes both cursors.
+
 ## Time sources
 
 - The API registers the sources with `AddTimeSources`; the defaults are the real providers.
