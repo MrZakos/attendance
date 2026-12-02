@@ -23,8 +23,6 @@ public sealed class ExportEmployeeDataHandler(
     public const string Action = "employee.data-exported";
     public const string Self = "self";
 
-    private const string UserPrefix = "user:";
-
     public async Task<EmployeeDataExportResult> HandleAsync(ExportEmployeeDataCommand command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
@@ -58,13 +56,13 @@ public sealed class ExportEmployeeDataHandler(
 
     private async Task<IReadOnlyList<ShiftHistoryView>> ShiftsAsync(TenantId company, EmployeeView employee, string zone, CancellationToken cancellationToken)
     {
-        var shifts = await attendance.ShiftsAsync(company, employee.Id, DateOnly.MinValue, DateOnly.MaxValue, cancellationToken);
+        var shifts = (await attendance.ShiftsAsync(company, employee.Id, DateOnly.MinValue, DateOnly.MaxValue, cancellationToken))
+            .OrderBy(shift => shift.Start.Moment)
+            .ThenBy(shift => shift.Id);
         var punches = (await reads.PunchesAsync(company, employee.Id, cancellationToken)).ToLookup(punch => punch.Shift, punch => punch.Punch);
         var corrections = await reads.CorrectionsAsync(company, employee.Id, cancellationToken);
-        var names = await NamesAsync(company, corrections.Select(correction => correction.Correction.Actor), cancellationToken);
-        var changes = corrections.ToLookup(
-            correction => correction.Shift,
-            correction => correction.Correction with { ActorName = names.TryGetValue(correction.Correction.Actor, out var facts) ? facts.DisplayName : null });
+        var named = await CorrectorNames.NamedAsync(accounts, company, [.. corrections.Select(correction => correction.Correction)], cancellationToken);
+        var changes = corrections.Zip(named, (correction, view) => (correction.Shift, View: view)).ToLookup(change => change.Shift, change => change.View);
         return [.. shifts.Select(shift => new ShiftHistoryView(shift, zone, [.. punches[shift.Id]], [.. changes[shift.Id]]))];
     }
 
@@ -78,26 +76,18 @@ public sealed class ExportEmployeeDataHandler(
         var own = new HashSet<string>(StringComparer.Ordinal) { AuditActors.Employee(employee.Id), AuditActors.Account(employee.User) };
         own.UnionWith(shifts.Select(shift => AuditActors.Shift(shift.Shift.Id)));
         var entries = await reads.AuditEventsAsync(company, self, own, cancellationToken);
-        var about = entries.Where(entry => own.Contains(entry.Entity)).ToList();
-        var names = await NamesAsync(company, about.Select(entry => UserOf(entry.Actor)).OfType<UserId>(), cancellationToken);
+        var names = await AccountNames.OfAsync(
+            accounts,
+            company,
+            entries.Where(entry => own.Contains(entry.Entity)).Select(entry => AuditActors.UserOf(entry.Actor)).OfType<UserId>(),
+            cancellationToken);
         return [.. entries.Select(entry => own.Contains(entry.Entity)
             ? new ExportedAuditEvent(entry.At, entry.Action, ActorLabel(entry.Actor, self, names), entry.Entity, entry.Data)
             : new ExportedAuditEvent(entry.At, entry.Action, Self, null, null))];
     }
 
-    private async Task<IReadOnlyDictionary<UserId, AccountFacts>> NamesAsync(TenantId company, IEnumerable<UserId> users, CancellationToken cancellationToken)
-    {
-        var wanted = users.Distinct().ToList();
-        return wanted.Count == 0 ? new Dictionary<UserId, AccountFacts>() : await accounts.DescribeAsync(company, wanted, cancellationToken);
-    }
-
-    private static string ActorLabel(string actor, string self, IReadOnlyDictionary<UserId, AccountFacts> names) =>
+    private static string ActorLabel(string actor, string self, IReadOnlyDictionary<UserId, string> names) =>
         string.Equals(actor, self, StringComparison.Ordinal) ? Self
-        : UserOf(actor) is { } user && names.TryGetValue(user, out var facts) ? facts.DisplayName
+        : AuditActors.UserOf(actor) is { } user && names.TryGetValue(user, out var name) ? name
         : actor;
-
-    private static UserId? UserOf(string actor) =>
-        actor.StartsWith(UserPrefix, StringComparison.Ordinal) && Guid.TryParseExact(actor.AsSpan(UserPrefix.Length), "N", out var id)
-            ? new UserId(id)
-            : null;
 }

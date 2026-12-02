@@ -3188,10 +3188,7 @@
             "type": "string"
           },
           "actor": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": "string"
           },
           "entity": {
             "type": [

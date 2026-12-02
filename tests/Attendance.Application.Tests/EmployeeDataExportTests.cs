@@ -122,10 +122,10 @@ public sealed class EmployeeDataExportTests
         var unread = new ShiftId(Guid.NewGuid());
         var at = DateTimeOffset.Parse("2026-11-30T08:00:00+01:00", CultureInfo.InvariantCulture);
         _reads.Punches.AddRange(
-            new EmployeePunch(first, new PunchView(ClockEventKind.In, at, "time.now")),
-            new EmployeePunch(second, new PunchView(ClockEventKind.In, at.AddDays(1), "time.foo")),
-            new EmployeePunch(unread, new PunchView(ClockEventKind.In, at.AddDays(2), "time.now")));
-        _reads.Corrections.Add(new EmployeeCorrection(second, new CorrectionView(ShiftCorrectionKind.Corrected, "{}", "{}", "Forgot to clock out", mona.User, null, at.AddDays(1))));
+            new PunchOnShift(first, new PunchView(ClockEventKind.In, at, "time.now")),
+            new PunchOnShift(second, new PunchView(ClockEventKind.In, at.AddDays(1), "time.foo")),
+            new PunchOnShift(unread, new PunchView(ClockEventKind.In, at.AddDays(2), "time.now")));
+        _reads.Corrections.Add(new CorrectionOnShift(second, new CorrectionView(ShiftCorrectionKind.Corrected, "{}", "{}", "Forgot to clock out", mona.User, null, at.AddDays(1))));
 
         var shifts = (await ExportAsync(anna.Id)).ShouldBeOfType<EmployeeDataExported>().Export.Shifts;
 
@@ -135,6 +135,18 @@ public sealed class EmployeeDataExportTests
         shifts[1].Punches.ShouldHaveSingleItem().Provider.ShouldBe("time.foo");
         shifts[1].Corrections.ShouldHaveSingleItem().ActorName.ShouldBe("Mona Meier");
         shifts.ShouldAllBe(history => history.TimeZoneId == "Europe/Zurich");
+    }
+
+    [Fact]
+    public async Task ShiftsComeOutInTimeOrderWhateverOrderTheyAreRead()
+    {
+        var anna = await HireAsync("P-1", "anna");
+        var later = AddShift(new DateOnly(2026, 11, 30));
+        var earlier = AddShift(new DateOnly(2026, 1, 5));
+
+        var shifts = (await ExportAsync(anna.Id)).ShouldBeOfType<EmployeeDataExported>().Export.Shifts;
+
+        shifts.Select(history => history.Shift.Id).ShouldBe([earlier, later]);
     }
 
     [Fact]

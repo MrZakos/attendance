@@ -177,13 +177,13 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
   - It holds:
     - the employee, never its version;
     - the account, through `IAccountDirectory.ExportAsync`, which checks the company first: roles, two-step sign-in, whether an authenticator exists, recovery codes left, lockout, failed sign-ins, passkey names, sessions and activation-code dates;
-    - every shift exactly as `ShiftHistoryViews.Response` shows it to the employee;
+    - every shift, in time order, exactly as `ShiftHistoryViews.Response` shows it to the employee, through the shift history's own projections (`HistoryProjections`) and corrector names (`CorrectorNames`);
     - the audit events about the person: their employee record, account and shifts.
-  - Never in the file: a password hash, a stamp, a token value, a passkey key or credential id, a session key or ticket, a code hash, the time provider's raw reply, or a stored idempotency answer. `DataExportViewsTests` walks the file's types for such fields, and the end-to-end test looks for every stored secret in the body.
+  - Never in the file: a password hash, a stamp, a token value, a passkey key or credential id, a session key or ticket, a code hash, the time provider's raw reply, or a stored idempotency answer. `DataExportViewsTests` walks the file's types for such fields, and the end-to-end test looks for every stored secret in the body and in its unescaped values (the JSON writer escapes characters such as `"` and `+`).
   - Actors read as `self`, a display name or the system actor. What the person did to others keeps only the time and the action, with no entity and no data, so colleagues' data stays out.
   - The file is built in memory and sent whole, `no-store`, as `employee-data-<personnel number with / as _>-<company date>.json`. Thirty years of records come to about 12 to 22 MB.
   - It is audited as `employee.data-exported`, with the counts as data, after every read and before the answer, so no data leaves unaudited.
-  - `EfEmployeeDataReads` sends the person's entities as one JSON parameter (`EF.Parameter(...).Contains`). EF Core 10 and later send one parameter per element by default, and SQL Server allows 2,100. The audit read scans the company's audit rows, since the only index is on time.
+  - `EfEmployeeDataReads` sends the person's entities as one JSON parameter (`EF.Parameter(...).Contains`), so the database sees one query shape whatever the count; `EmployeeDataReadsTests` pins it. By default EF Core 11 sends one parameter per value up to about 2,090 values and switches to JSON only above that. The audit read scans the company's audit rows, since the only index is on time.
   - Not covered: admins, who have no employee record; past manager assignments, since only current ones are shown; and a consistent snapshot, since a clock-in racing the export may be missing.
 
 ## Demo accounts

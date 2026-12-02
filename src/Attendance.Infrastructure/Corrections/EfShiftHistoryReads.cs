@@ -14,24 +14,12 @@ internal sealed class EfShiftHistoryReads(AttendanceDbContext db) : IShiftHistor
             : null;
 
     public async Task<IReadOnlyList<PunchView>> PunchesAsync(TenantId company, ShiftId shift, CancellationToken cancellationToken) =>
-        await db.ClockEvents.AsNoTracking()
-            .Where(punch => punch.TenantId == company && punch.ShiftId == shift)
-            .OrderBy(punch => punch.OccurredAt)
-            .Select(punch => new PunchView(punch.Kind, punch.OccurredAt, punch.Provider))
-            .ToListAsync(cancellationToken);
+        [.. (await HistoryProjections.Punches(db.ClockEvents.AsNoTracking().Where(punch => punch.TenantId == company && punch.ShiftId == shift))
+            .ToListAsync(cancellationToken))
+            .Select(punch => punch.Punch)];
 
     public async Task<IReadOnlyList<CorrectionView>> CorrectionsAsync(TenantId company, ShiftId shift, CancellationToken cancellationToken) =>
-        await db.ShiftCorrections.AsNoTracking()
-            .Where(correction => correction.TenantId == company && correction.ShiftId == shift)
-            .OrderBy(correction => correction.CreatedAtUtc)
-            .ThenBy(correction => correction.Id)
-            .Select(correction => new CorrectionView(
-                correction.Kind,
-                correction.Before,
-                correction.After,
-                correction.Reason,
-                correction.ActorUserId,
-                null,
-                correction.CreatedAtUtc))
-            .ToListAsync(cancellationToken);
+        [.. (await HistoryProjections.Corrections(db.ShiftCorrections.AsNoTracking().Where(correction => correction.TenantId == company && correction.ShiftId == shift))
+            .ToListAsync(cancellationToken))
+            .Select(correction => correction.Correction)];
 }

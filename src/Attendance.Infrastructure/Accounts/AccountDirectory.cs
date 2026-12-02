@@ -179,30 +179,19 @@ internal sealed class AccountDirectory(
 
     public async Task<AccountExport?> ExportAsync(TenantId company, UserId user, CancellationToken cancellationToken)
     {
-        var account = await db.Users.AsNoTracking()
-            .Where(candidate => candidate.Id == user.Value && candidate.TenantId == company.Value)
-            .Select(candidate => new { candidate.TwoFactorEnabled, candidate.LockoutEnd, candidate.AccessFailedCount })
-            .SingleOrDefaultAsync(cancellationToken);
-        if (account is null)
+        if (await users.FindByIdAsync(user.Value.ToString()) is not { } account || account.TenantId != company.Value)
         {
             return null;
         }
 
-        var tokens = await db.UserTokens.AsNoTracking()
-            .Where(token => token.UserId == user.Value
-                && token.LoginProvider == AttendanceUserStore.IdentityTokenProvider
-                && (token.Name == AttendanceUserStore.AuthenticatorKeyToken || token.Name == AttendanceUserStore.RecoveryCodesToken))
-            .Select(token => new { token.Name, token.Value })
-            .ToListAsync(cancellationToken);
-        var recoveryCodes = tokens.FirstOrDefault(token => string.Equals(token.Name, AttendanceUserStore.RecoveryCodesToken, StringComparison.Ordinal))?.Value;
         return new AccountExport(
-            await RolesOfAsync(user, cancellationToken),
-            account.TwoFactorEnabled,
-            tokens.Any(token => string.Equals(token.Name, AttendanceUserStore.AuthenticatorKeyToken, StringComparison.Ordinal) && !string.IsNullOrEmpty(token.Value)),
-            recoveryCodes?.Split(';', StringSplitOptions.RemoveEmptyEntries).Length ?? 0,
-            account.LockoutEnd,
-            account.AccessFailedCount,
-            await PasskeysOfAsync(user, cancellationToken),
+            [.. (await users.GetRolesAsync(account)).Order(StringComparer.Ordinal)],
+            await users.GetTwoFactorEnabledAsync(account),
+            !string.IsNullOrEmpty(await users.GetAuthenticatorKeyAsync(account)),
+            await users.CountRecoveryCodesAsync(account),
+            await users.GetLockoutEndDateAsync(account),
+            await users.GetAccessFailedCountAsync(account),
+            [.. (await users.GetPasskeysAsync(account)).Select(passkey => new PasskeyRecord(passkey.Name, passkey.CreatedAt)).OrderBy(passkey => passkey.CreatedAt)],
             await SessionsOfAsync(user, cancellationToken),
             await CodesOfAsync(user, cancellationToken));
     }
@@ -417,18 +406,6 @@ internal sealed class AccountDirectory(
     private static DateTimeOffset Utc(DateTime value) => new(DateTime.SpecifyKind(value, DateTimeKind.Utc));
 
     private static DateTimeOffset? Utc(DateTime? value) => value is { } known ? Utc(known) : null;
-
-    private async Task<IReadOnlyList<string>> RolesOfAsync(UserId user, CancellationToken cancellationToken) =>
-        await db.UserRoles.AsNoTracking()
-            .Where(link => link.UserId == user.Value)
-            .Join(db.Roles, link => link.RoleId, role => role.Id, (_, role) => role.Name ?? string.Empty)
-            .OrderBy(name => name)
-            .ToListAsync(cancellationToken);
-
-    private async Task<IReadOnlyList<PasskeyRecord>> PasskeysOfAsync(UserId user, CancellationToken cancellationToken) =>
-        [.. (await db.UserPasskeys.AsNoTracking().Where(passkey => passkey.UserId == user.Value).ToListAsync(cancellationToken))
-            .Select(passkey => new PasskeyRecord(passkey.Data.Name, passkey.Data.CreatedAt))
-            .OrderBy(passkey => passkey.CreatedAt)];
 
     private async Task<IReadOnlyList<SessionRecord>> SessionsOfAsync(UserId user, CancellationToken cancellationToken) =>
         [.. (await db.AuthSessions.AsNoTracking()

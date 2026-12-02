@@ -295,12 +295,13 @@ dotnet test -c Release
   - the correction handlers, with fakes: who may change which shift, reasons, the clock-change hours of 2026 and 2027, times later than now, overlaps, versions and replays, and the shift history;
   - the manager views and the audit query, with fakes: pages, names and cursors, the checks on limits, ranges and cursors, and reach for employees and teams;
   - the job runner: every outcome, the lock's budget, and the metrics starting at 0;
-  - the data export, with fakes: an unknown employee or a failed read writes no audit row, a finished export writes exactly one, actors read as self, a name or the system, what the person did to others keeps only the time and the action, and clock events and corrections land on their shifts.
+  - the data export, with fakes: an unknown employee or a failed read writes no audit row, a finished export writes exactly one, actors read as self, a name or the system, what the person did to others keeps only the time and the action, clock events and corrections land on their shifts, and shifts come out in time order.
 - `tests/Attendance.Infrastructure.Tests`:
   - the time.now and time.foo adapters against recorded bodies, timeouts, cancellation and the no-retry registration;
   - the SQL Server id order and the company carried by a pooled context;
   - TOTP against the RFC 6238 vectors, activation-code and recovery-code formats, and the password rules;
   - the job's company cursor: a failing company does not stop the rest, and a cut-short run resumes where it stopped.
+  - The data export's audit read keeps one SQL shape, with a single JSON parameter, for 3 or 3,000 shifts.
   - The live contract tests run only with `ATTENDANCE_LIVE_TESTS=1`.
 - `tests/Attendance.Api.Tests`: the production cookie settings, the MFA and passkey rules (the 10-minute rule for sensitive changes included), problem codes, the JSON context and the Idempotency-Key header; the payroll samples: month values, the sample table, the CSV file and the XLSX workbook, checked by the Open XML validator; the data export's file name, and a walk over its types that finds no secret field.
 - `tests/Attendance.Gateway.Tests`: the gateway on a real Kestrel against a stub API: the per-address allowance, requests in flight, body size, the time limits (the import route's included), its own health, and the client address it forwards; plus the address grouping and the trusted forwarded headers shared with the API.

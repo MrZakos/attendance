@@ -26,6 +26,7 @@ public sealed class EmployeeDataExportTests
         await WorkADayAsync(company, anna, passkey, cancellationToken);
 
         var employee = await _fixture.EmployeeIdAsync(anna.SignInName, cancellationToken);
+        var dayBefore = ZurichToday();
         using var response = await company.Admin.GetAsync(PathOf(employee), cancellationToken);
         var body = await response.Content.ReadAsStringAsync(cancellationToken);
 
@@ -33,10 +34,12 @@ public sealed class EmployeeDataExportTests
         response.Content.Headers.ContentType!.MediaType.ShouldBe("application/json");
         response.Headers.CacheControl!.NoStore.ShouldBeTrue();
         using var document = JsonDocument.Parse(body);
-        response.Content.Headers.ContentDisposition!.FileName!.Trim('"').ShouldBe(ExpectedFileName(document.RootElement));
+        new[] { FileNameOn(document.RootElement, dayBefore), FileNameOn(document.RootElement, ZurichToday()) }
+            .Contains(response.Content.Headers.ContentDisposition!.FileName!.Trim('"'), StringComparer.Ordinal)
+            .ShouldBeTrue();
         ShouldHoldAnnasRecords(document.RootElement, anna);
         (await _fixture.AuditAsync(company.Id, "employee.data-exported", cancellationToken)).Count.ShouldBe(1);
-        await ShouldHoldNoSecretAsync(body, anna, passkey, cancellationToken);
+        await ShouldHoldNoSecretAsync(body, document.RootElement, anna, passkey, cancellationToken);
     }
 
     [Fact]
@@ -114,12 +117,22 @@ public sealed class EmployeeDataExportTests
 
     private static string PathOf(Guid employee) => $"{Employees.Path}/{employee}/data-export";
 
-    private static string ExpectedFileName(JsonElement root)
+    private static DateOnly ZurichToday() => DateOnly.FromDateTime(FakeTimeSources.ZurichNow().DateTime);
+
+    private static string FileNameOn(JsonElement root, DateOnly day)
     {
         var personnelNumber = root.GetProperty("employee").GetProperty("personnelNumber").GetString()!;
-        var today = DateOnly.FromDateTime(FakeTimeSources.ZurichNow().DateTime);
-        return string.Create(CultureInfo.InvariantCulture, $"employee-data-{personnelNumber.Replace('/', '_')}-{today:yyyy-MM-dd}.json");
+        return string.Create(CultureInfo.InvariantCulture, $"employee-data-{personnelNumber.Replace('/', '_')}-{day:yyyy-MM-dd}.json");
     }
+
+    private static IEnumerable<string> TextsOf(JsonElement element) =>
+        element.ValueKind switch
+        {
+            JsonValueKind.Object => element.EnumerateObject().SelectMany(property => TextsOf(property.Value).Prepend(property.Name)),
+            JsonValueKind.Array => element.EnumerateArray().SelectMany(TextsOf),
+            JsonValueKind.String => [element.GetString()!],
+            _ => [element.GetRawText()],
+        };
 
     private static void ShouldHoldAnnasRecords(JsonElement root, People.ClockingEmployee anna)
     {
@@ -155,14 +168,16 @@ public sealed class EmployeeDataExportTests
         corrected.StatusCode.ShouldBe(HttpStatusCode.OK, await corrected.Content.ReadAsStringAsync(cancellationToken));
     }
 
-    private async Task ShouldHoldNoSecretAsync(string body, People.ClockingEmployee anna, SoftwarePasskey passkey, CancellationToken cancellationToken)
+    private async Task ShouldHoldNoSecretAsync(string body, JsonElement root, People.ClockingEmployee anna, SoftwarePasskey passkey, CancellationToken cancellationToken)
     {
         var secrets = await SecretsAsync(anna.SignInName, cancellationToken);
         secrets.AddRange([anna.Browser.AuthenticatorKey!, passkey.CredentialId, .. anna.Browser.RecoveryCodes]);
         secrets.Count.ShouldBeGreaterThan(8);
+        var values = string.Join('\n', TextsOf(root));
         foreach (var secret in secrets)
         {
             body.ShouldNotContain(secret, Case.Insensitive);
+            values.ShouldNotContain(secret, Case.Insensitive);
         }
     }
 

@@ -1,4 +1,6 @@
+using System.Linq.Expressions;
 using Attendance.Application.Audit.ListAuditEvents;
+using Attendance.Domain.Audit;
 using Attendance.Domain.Identity;
 using Attendance.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -7,6 +9,9 @@ namespace Attendance.Infrastructure.Audit;
 
 internal sealed class EfAuditReads(AttendanceDbContext db) : IAuditReads
 {
+    public static readonly Expression<Func<AuditEvent, AuditEntryView>> View =
+        entry => new AuditEntryView(entry.Id, entry.At, entry.Actor, entry.Action, entry.Entity, entry.Data, entry.CorrelationId);
+
     public async Task<IReadOnlyList<AuditEntryView>> ListAsync(TenantId company, AuditFilter filter, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(filter);
@@ -32,7 +37,7 @@ internal sealed class EfAuditReads(AttendanceDbContext db) : IAuditReads
             .OrderByDescending(entry => entry.At)
             .ThenByDescending(entry => entry.Id)
             .Take(filter.Take)
-            .Select(entry => new AuditEntryView(entry.Id, entry.At, entry.Actor, entry.Action, entry.Entity, entry.Data, entry.CorrelationId))
+            .Select(View)
             .ToListAsync(cancellationToken);
     }
 }

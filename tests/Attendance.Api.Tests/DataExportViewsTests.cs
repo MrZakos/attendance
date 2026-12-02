@@ -12,7 +12,7 @@ namespace Attendance.Api.Tests;
 public sealed class DataExportViewsTests
 {
     private static readonly string[] SecretNames =
-        ["PasswordHash", "SecurityStamp", "ConcurrencyStamp", "Ticket", "CodeHash", "CredentialId", "PublicKey", "ProviderResponse", "AuthenticatorKey", "RowVersion", "IdempotencyKey"];
+        ["PasswordHash", "SecurityStamp", "ConcurrencyStamp", "Ticket", "CodeHash", "CredentialId", "PublicKey", "ProviderResponse", "AuthenticatorKey", "RowVersion", "IdempotencyKey", "Key", "Value", "Token", "Hash", "Stamp", "Secret", "Password"];
 
     [Theory]
     [InlineData("P-1", "employee-data-P-1-2026-12-03.json")]
