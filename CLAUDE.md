@@ -265,7 +265,7 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
 ## Audit log
 
 - `GET /api/v1/audit-events?from&to` (FR-18), for the `CompanyAdmin` policy, with optional `actor`, `action`, `after` and `limit`: the company's `AuditEvents`, newest first, keyset-paged on (time, id) with `TimeCursor` (`limit` 1 to 100, default 100; `next` is null on the last page). `from` and `to` are whole days in the company's zone, at most 31, between 2000-01-01 and 2999-12-31 (days near the calendar's ends cannot become instants).
-  - `actor` and `action` match whole values as the rows show them (`user:<id without hyphens>`, `system:demo-accounts`, `team.created`), at most 100 characters each; the database's default collation ignores case and trailing spaces. `data` is the stored JSON object.
+  - `actor` and `action` match whole values as the rows show them (`user:<id without hyphens>`, `system:demo-accounts`, `team.created`), at most 100 characters each, ignoring case (the database's default collation) and trailing spaces (SQL Server's `=`). `data` is the stored JSON object.
   - The log holds clock actions and refusals, corrections, company, team and employee changes, and the sign-ins and factor changes of the company's people. Operator and platform events (`PlatformAuditEvents`) have no read endpoint.
 - `AuditEventId` and `ShiftId` compare through `SqlOrder`, SQL Server's uniqueidentifier order, so EF Core translates the keyset comparison and memory agrees with the database. `TimeCursor` encodes both cursors.
 

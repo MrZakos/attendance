@@ -91,7 +91,7 @@ Each decision was put to the owner as a prompt with a recommended default. When 
 | Shift lists | Keyset paging on (start, id) with an opaque cursor; at most 31 days and 100 rows a page | Offset paging | Stable while shifts are added; manual shifts often share a start |
 | Presence | Open shifts only, oldest first | Including flagged shifts | A flagged shift means the person forgot to clock out, not that they are in |
 | Team filter | The employee's current team | The team at the time of the shift | Teams keep no history yet |
-| Audit query | Company admins only; whole days in the company's zone (at most 31), newest first, keyset on (time, id); whole-value actor and action filters | Oldest first, like the shift list; prefix or free-text search | Admins look for what happened last; whole-value filters run on top of the (company, time) index |
+| Audit query | Company admins only; whole days in the company's zone (at most 31), newest first, keyset on (time, id); whole-value actor and action filters, ignoring case (the database's default collation) and trailing spaces (SQL Server's `=`) | Oldest first, like the shift list; prefix or free-text search | Admins look for what happened last; whole-value filters run on top of the (company, time) index |
 | Code style | No comments; analyzers (Meziantou and .NET) as errors; warnings as errors | Comments and warnings | Names carry the intent, and quality gates are enforced by the build |
 
 ## 4. Edge cases and how they are handled
