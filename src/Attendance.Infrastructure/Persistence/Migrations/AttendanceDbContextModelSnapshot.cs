@@ -17,7 +17,7 @@ partial class AttendanceDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261201133506_TeamsAndManagers";
+    public override string LastMigrationId => "20261202070757_PersonnelNumberCharacters";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -122,6 +122,8 @@ partial class AttendanceDbContextModelSnapshot : ModelSnapshot
 
                 b.ToTable("Employees", t =>
                     {
+                        t.HasCheckConstraint("CK_Employees_PersonnelNumber", "[PersonnelNumber] COLLATE Latin1_General_BIN2 NOT LIKE '%[^._/A-Za-z0-9-]%' AND [PersonnelNumber] COLLATE Latin1_General_BIN2 LIKE '%[A-Za-z0-9]%'");
+
                         t.HasCheckConstraint("CK_Employees_TenantId", "[TenantId] <> '00000000-0000-0000-0000-000000000000'");
                     });
             });

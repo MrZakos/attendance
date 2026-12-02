@@ -19,14 +19,14 @@ public sealed class AddEmployeeHandler(
     ITeamDirectory teams)
     : ICommandHandler<AddEmployeeCommand, AddEmployeeResult>
 {
-    public const int LongestPersonnelNumber = 50;
+    public const int LongestPersonnelNumber = PersonnelNumbers.Longest;
     public const int LongestDisplayName = EmployeeNames.LongestDisplayName;
 
     public async Task<AddEmployeeResult> HandleAsync(AddEmployeeCommand command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
 
-        if (PlainText.CleanIdentifier(command.PersonnelNumber, LongestPersonnelNumber) is not { } personnelNumber)
+        if (PersonnelNumbers.Clean(command.PersonnelNumber) is not { } personnelNumber)
         {
             return new EmployeeRejected("personnelNumber");
         }

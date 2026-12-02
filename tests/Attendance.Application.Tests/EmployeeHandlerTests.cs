@@ -79,6 +79,7 @@ public sealed class EmployeeHandlerTests
     [InlineData("P-1001", " ", "anna.meier", "displayName")]
     [InlineData("P-\n1001", "Anna Meier", "anna.meier", "personnelNumber")]
     [InlineData("P-1001\u200B", "Anna Meier", "anna.meier", "personnelNumber")]
+    [InlineData("P 1001", "Anna Meier", "anna.meier", "personnelNumber")]
     [InlineData("P-1001", "Anna\tMeier", "anna.meier", "displayName")]
     [InlineData("P-1001", "Anna Meier", "anna meier", "localName")]
     public async Task IncompleteRequestsAreRejectedByField(string personnelNumber, string displayName, string localName, string field) =>

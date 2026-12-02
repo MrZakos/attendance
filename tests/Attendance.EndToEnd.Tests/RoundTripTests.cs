@@ -4,6 +4,7 @@ using Attendance.Domain.Identity;
 using Attendance.Domain.Shifts;
 using Attendance.Domain.Tenants;
 using Attendance.Domain.Time;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using static Attendance.EndToEnd.Tests.Companies;
 
@@ -11,6 +12,34 @@ namespace Attendance.EndToEnd.Tests;
 
 public sealed class RoundTripTests(AppHostFixture fixture)
 {
+    [Theory]
+    [InlineData("P 0042")]
+    [InlineData("--")]
+    public async Task TheDatabaseRefusesAPersonnelNumberOutsideTheRule(string personnelNumber)
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var company = await CreateAsync(fixture, cancellationToken);
+        var employee = new Employee(new EmployeeId(Guid.NewGuid()), company, await AccountAsync(fixture, company, cancellationToken), personnelNumber);
+        await using var writer = fixture.For(company);
+        writer.Add(employee);
+
+        var refused = await Should.ThrowAsync<DbUpdateException>(() => writer.SaveChangesAsync(cancellationToken));
+
+        refused.InnerException.ShouldBeOfType<SqlException>().Message.ShouldContain("CK_Employees_PersonnelNumber");
+    }
+
+    [Fact]
+    public async Task TheDatabaseAcceptsEveryAllowedPersonnelNumberCharacter()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var company = await CreateAsync(fixture, cancellationToken);
+        var employee = new Employee(new EmployeeId(Guid.NewGuid()), company, await AccountAsync(fixture, company, cancellationToken), "Az09-_./");
+        await using var writer = fixture.For(company);
+        writer.Add(employee);
+
+        await writer.SaveChangesAsync(cancellationToken);
+    }
+
     [Fact]
     public async Task EveryEntityReadsBackAsItWasSaved()
     {
