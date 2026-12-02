@@ -15,6 +15,7 @@ using Attendance.Application.Company;
 using Attendance.Application.Employees;
 using Attendance.Application.Employees.DeactivateEmployee;
 using Attendance.Application.Employees.EditEmployee;
+using Attendance.Application.Employees.ExportEmployeeData;
 using Attendance.Application.Employees.GetEmployee;
 using Attendance.Application.Employees.ImportEmployees;
 using Attendance.Application.Employees.ListEmployees;
@@ -48,6 +49,7 @@ public static class ApplicationRegistration
         services.AddQueryHandler<GetCompanySettingsQuery, CompanySettingsView?, GetCompanySettingsHandler>();
         services.AddCommandHandler<UpdateCompanySettingsCommand, UpdateSettingsResult, UpdateCompanySettingsHandler>();
         services.AddCommandHandler<AddEmployeeCommand, AddEmployeeResult, AddEmployeeHandler>();
+        services.AddCommandHandler<ExportEmployeeDataCommand, EmployeeDataExportResult, ExportEmployeeDataHandler>();
         services.AddCommandHandler<ImportEmployeesCommand, EmployeeImportResult, ImportEmployeesHandler>();
         services.AddScoped<EmployeeReader>();
         services.AddQueryHandler<ListEmployeesQuery, ListEmployeesResult, ListEmployeesHandler>();

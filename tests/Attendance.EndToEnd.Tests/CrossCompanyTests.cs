@@ -112,6 +112,19 @@ public sealed class CrossCompanyTests(AppHostFixture fixture)
                 () => mine.Admin.PostAsync("/api/v1/employees", new { personnelNumber = "P-9001", displayName = "Ida", localName = "ida", teamId = myTeam }, cancellationToken),
                 () => mine.Admin.PostAsync("/api/v1/employees", new { personnelNumber = "P-9002", displayName = "Ivo", localName = "ivo", teamId = theirTeam }, cancellationToken)),
             .. ShiftAttempts(setting, cancellationToken),
+            .. DataExportAttempts(setting, cancellationToken),
+        ];
+    }
+
+    private static Attempt[] DataExportAttempts(Setting setting, CancellationToken cancellationToken)
+    {
+        var (mine, _, _, _, _, _, theirEmployee, myPerson, _) = setting;
+        return
+        [
+            new(
+                "GET /api/v1/employees/{id}/data-export path:id",
+                () => mine.Admin.GetAsync($"{Employees.Path}/{myPerson}/data-export", cancellationToken),
+                () => mine.Admin.GetAsync($"{Employees.Path}/{theirEmployee}/data-export", cancellationToken)),
         ];
     }
 
