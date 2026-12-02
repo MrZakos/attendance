@@ -22,7 +22,10 @@ public static class ClockViews
             shift.WorkDate,
             Time(shift.Start, timeZone),
             shift.End is { } end ? Time(end, timeZone) : null,
-            shift.Status == ShiftStatus.Closed ? shift.CountedSeconds : null);
+            shift.Status == ShiftStatus.Closed ? shift.CountedSeconds : null,
+            shift.IsManual,
+            shift.IsCorrected,
+            shift.Version);
     }
 
     public static ClockTimeResponse Time(ClockTime time, string timeZone)

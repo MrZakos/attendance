@@ -4,6 +4,7 @@ using Attendance.Api.Clocking;
 using Attendance.Api.Company;
 using Attendance.Api.Employees;
 using Attendance.Api.Platform;
+using Attendance.Api.Shifts;
 using Attendance.Api.Teams;
 
 namespace Attendance.Api.Json;
@@ -32,4 +33,8 @@ namespace Attendance.Api.Json;
 [JsonSerializable(typeof(CreateTeamRequest))]
 [JsonSerializable(typeof(RenameTeamRequest))]
 [JsonSerializable(typeof(TeamManagersRequest))]
+[JsonSerializable(typeof(ManualShiftRequest))]
+[JsonSerializable(typeof(ShiftCorrectionRequest))]
+[JsonSerializable(typeof(ShiftVoidRequest))]
+[JsonSerializable(typeof(ShiftHistoryResponse))]
 public sealed partial class ApiJsonContext : JsonSerializerContext;

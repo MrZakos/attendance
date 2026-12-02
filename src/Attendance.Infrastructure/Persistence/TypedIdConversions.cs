@@ -13,6 +13,7 @@ internal static class TypedIdConversions
             .Convert<EmployeeId, EmployeeIdConverter>()
             .Convert<ShiftId, ShiftIdConverter>()
             .Convert<ClockEventId, ClockEventIdConverter>()
+            .Convert<ShiftCorrectionId, ShiftCorrectionIdConverter>()
             .Convert<AuditEventId, AuditEventIdConverter>()
             .Convert<UserId, UserIdConverter>()
             .Convert<TeamId, TeamIdConverter>();
@@ -33,6 +34,8 @@ internal static class TypedIdConversions
     private sealed class ShiftIdConverter() : ValueConverter<ShiftId, Guid>(id => id.Value, value => new ShiftId(value));
 
     private sealed class ClockEventIdConverter() : ValueConverter<ClockEventId, Guid>(id => id.Value, value => new ClockEventId(value));
+
+    private sealed class ShiftCorrectionIdConverter() : ValueConverter<ShiftCorrectionId, Guid>(id => id.Value, value => new ShiftCorrectionId(value));
 
     private sealed class AuditEventIdConverter() : ValueConverter<AuditEventId, Guid>(id => id.Value, value => new AuditEventId(value));
 

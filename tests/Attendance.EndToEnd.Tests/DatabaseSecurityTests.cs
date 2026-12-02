@@ -46,6 +46,7 @@ public sealed class DatabaseSecurityTests(AppHostFixture fixture)
         ["Employees"] = ["INSERT", "SELECT", "UPDATE"],
         ["Shifts"] = ["INSERT", "SELECT", "UPDATE"],
         ["ClockEvents"] = ["INSERT", "SELECT"],
+        ["ShiftCorrections"] = ["INSERT", "SELECT"],
         ["AuditEvents"] = ["INSERT", "SELECT"],
         ["IdempotencyKeys"] = ["DELETE", "INSERT", "SELECT", "UPDATE"],
         ["Teams"] = ["INSERT", "SELECT", "UPDATE"],

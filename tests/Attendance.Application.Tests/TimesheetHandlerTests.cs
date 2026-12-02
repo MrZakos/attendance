@@ -52,7 +52,7 @@ public sealed class TimesheetHandlerTests
     {
         var started = ClockTime.External(At(start), "time.now");
         var ended = end is null ? null : ClockTime.External(At(end), "time.now");
-        return new ShiftView(new ShiftId(Guid.NewGuid()), status, DateOnly.FromDateTime(started.Moment.DateTime), started, ended, ended is null ? null : ended.Moment - started.Moment);
+        return new ShiftView(new ShiftId(Guid.NewGuid()), status, DateOnly.FromDateTime(started.Moment.DateTime), started, ended, ended is null ? null : ended.Moment - started.Moment, false, false, 0);
     }
 
     private Task<TimesheetResult> Read(string from, string to) =>

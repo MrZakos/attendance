@@ -135,6 +135,14 @@ The Phase 5 gate is met after 5e.
   - `GET /attendance/shifts?employeeId&teamId&from&to&flag&after&limit`: keyset paging, flags `missing-clock-out`, `manual`, `corrected`, `voided`.
   - Shift answers gain `manual` and `corrected`. The employee's timesheet now lists voided shifts, without counting them, so the history stays reachable.
 
+- **As built (5d-1):** the pull request splits 5d into 5d-1 (corrections and history) and 5d-2 (presence and team shifts). Changes against this plan:
+  - the version is `Shift.Revision`, raised by every change, because a correction's answer is stored before the commit;
+  - manual and corrected shifts are shorter than 24 hours;
+  - "later than now" uses the server clock plus the 2-minute tolerance, so the accepted 2027 clock-change cases are unit-tested until 2027 has passed;
+  - a void needs `If-Match` too, so a stale copy cannot discard a colleague's correction;
+  - a manager outside their reach gets 404, and changing their own shifts needs a current team link;
+  - a flagged shift counts only at its start in the overlap check.
+
 ## 5e: Worker jobs, worker login, Redis locks, audit query
 
 - **Listing companies under row-level security:**
@@ -145,7 +153,7 @@ The Phase 5 gate is met after 5e.
 - **Worker login:**
   - Login `attendance_worker` in role `attendance_jobs`, with:
     - SELECT on Tenants and Employees;
-    - SELECT on Shifts and UPDATE on `Shifts([Status])` only, so SQL enforces "never sets an end time";
+    - SELECT on Shifts and UPDATE on `Shifts([Status], [Revision])` only, so SQL enforces "never sets an end time" (a flag raises the revision since 5d-1);
     - INSERT on AuditEvents;
     - SELECT and DELETE on IdempotencyKeys;
     - EXECUTE on the procedure.
