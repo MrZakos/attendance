@@ -17,7 +17,8 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
 - Correctness lives in SQL Server: constraints, row versions, row-level security. Redis holds only scheduled-job locks and is never on the clocking path (`ClockingWorksWhileRedisIsStopped`).
 - Secrets live only in user secrets locally and in deployment secrets in production: never in the repository, the specification, logs or commits. The production Redis connection string is one of them.
 - Package versions live in `Directory.Packages.props`. Check a version on NuGet before adding it. No packages with commercial licences (MediatR 13 and later, FluentAssertions 8 and later).
-- Verify before claiming: `dotnet build -c Release` with 0 warnings, then `dotnet test -c Release`.
+- npm packages in `web/attendance-web` are exact versions: the newest release at least 14 days old on the day it is added, checked on the registry; `package-lock.json` is committed and CI installs with `npm ci`.
+- Verify before claiming: `dotnet build -c Release` with 0 warnings, then `dotnet test -c Release`. For the web app, in `web/attendance-web` with the Node of `.nvmrc`: `npm run format:check`, `npm run lint`, `npm run typecheck`, `npm test`, `npm run contract:check` and `npm run build`.
 
 ## Known constraints
 
@@ -120,7 +121,7 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
   3. The employee row is written last.
 
   A retry finishes a half-done add. The endpoint takes no Idempotency-Key, so no plaintext code is ever stored; the answer is `no-store`, as is every answer that carries an activation code.
-- Every business endpoint declares its answers (`Produces`, `ProducesProblem`), so the document can generate the Phase 7 client; the `/auth` answers are not declared yet.
+- Every endpoint declares its answers (`Produces`, `ProducesProblem`), the `/auth` ones included, because the web app's client is generated from the document. `ProblemDocument` adds the required `code` to the problem schemas (and `offsets` and `unknownTeams` to validation problems) and `Retry-After` to every 429 and 503; `EntityTags.Document` declares `If-Match` on the versioned writes and `ETag` on their answers, `EntityTags.DocumentAnswer` the `ETag` on the reads. `OpenApiTests` in `tests/Attendance.Api.Tests` compares the in-process document with `docs/openapi/v1.json`; `ATTENDANCE_WRITE_OPENAPI=1 dotnet test tests/Attendance.Api.Tests` rewrites the file, with no database or Docker needed.
 - Versioned resources (company settings, teams, employees) answer with an `ETag` holding their version, and a change needs it in `If-Match`: 428 `precondition-required` without it (`*` counts as missing), 412 `stale-version` when it is old, also for a change that would change nothing. The exceptions are a team's managers change that already matches, and an employee edit, which checks each half on its own (below). `EntityTags` reads and writes the header for every such endpoint.
 - An id of another company answers 404 `not-found`, like a missing one, wherever it sits: path, query or body. `CrossCompanyTests` reads `docs/openapi/v1.json` and fails when a uuid in the contract (a parameter, or a property of the JSON body or its items) has no cross-company attempt. Each attempt is first made with the company's own ids and must succeed, so a wrong path cannot pass as a 404. Only the operator's platform paths and the client-chosen `Idempotency-Key` are exempt.
 
@@ -317,6 +318,19 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
 - Provider health replaces circuit breakers: 3 failures in a row rest a provider for 30 s, a 429 rests it for its Retry-After, and resting providers are still asked last.
 - Live contract tests run with `ATTENDANCE_LIVE_TESTS=1` (`.github/workflows/live-time-sources.yml`, nightly); the time.now attribution link belongs on the app's About screen.
 
+## Web app
+
+- `web/attendance-web`: React 19, Vite 8, TypeScript 7, MUI 9 in deep blue #1F4E79, React Router 8, TanStack Query, react-i18next, React Hook Form and Zod 4. Node 24.22.3 (`.nvmrc`); `.npmrc` sets `engine-strict`, `save-exact` and `ignore-scripts`.
+- TypeScript 7 has no compiler API, so oxlint (with `oxlint-tsgolint` for the type-aware rules) lints instead of ESLint, and openapi-typescript runs in the `contract/` workspace with its own TypeScript 5.9. `src/api/schema.d.ts` is generated from `docs/openapi/v1.json` by `npm run contract` and never edited; `npm run contract:check` fails on drift.
+- No comments: the local oxlint plugin `lint/no-comments.js` reports every comment.
+- The Vite build writes `src/Attendance.Api/wwwroot` (gitignored), so .NET builds never need Node. The API serves it: `UseWebAppFiles` runs before authentication and caches `/assets` as immutable; `MapWebApp` answers every other GET or HEAD outside the API with `index.html` through `WebAppShell`; `ClientRoute` keeps `api`, `auth`, `openapi`, `scalar`, `health` and `alive` for the API, and a test checks every mapped route starts with one of them.
+- Content Security Policy, only on the app's page: `default-src 'self'; style-src 'self' 'nonce-…'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`. `WebAppShell` puts a fresh nonce in place of `CSP_NONCE`, which Vite's `html.cspNonce` writes and the Emotion cache reads. So: no inline scripts, no `<style>` in components, no `dangerouslySetInnerHTML`, no `data:` assets (`assetsInlineLimit: 0`), and Zod only through `src/app/validation.ts`, which sets `jitless` before any schema exists (Zod's `new Function` probe is a CSP violation; oxlint refuses `import ... from "zod"` elsewhere). The browser tests fail on any violation.
+- The gateway adds `X-Content-Type-Options: nosniff` to every answer, HSTS (one year) outside Development, and exempts `/assets/` from its per-address limits.
+- Every API call goes through `createApi` (`src/api/client.ts`): one shared antiforgery token, sent on POST, PUT, PATCH and DELETE, dropped after a 401, a completed sign-in and sign-out (with the query cache), and one retry after `antiforgery-invalid`. Problem `code`s map to messages in the `problems` texts.
+- Texts live in `src/i18n/de-CH` and `src/i18n/en`, one file per area; a test checks both have the same keys and placeholders and that German uses no sharp s. The first language follows the browser (German or English); other languages get German. The choice is kept in `localStorage`. Times are shown in the company's zone through `Intl`.
+- `aspire run` starts the Vite dev server (`web`, http://localhost:5173, after `npm ci`) with the Node on PATH; it forwards `/api` and `/auth` to the gateway, so development is one origin too. `Web:DevServer=false` (for example the environment variable `Web__DevServer=false`) leaves it out; the end-to-end fixture does.
+- Browser tests: Playwright for .NET in `tests/Attendance.EndToEnd.Tests/Browser`, one serial collection sharing Chromium. Each page records CSP violations and page errors, and must end with none. Screenshots (phone 390x844, desktop 1280x800, German and English) land in `artifacts/screenshots`; CI uploads them. A UI pull request merges only after the owner approves its screenshots.
+
 ## Layout
 
 - `src/Attendance.AppHost`: Aspire orchestration.
@@ -326,5 +340,6 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
 - `src/Attendance.Gateway`: YARP gateway, the only published endpoint.
 - `src/Attendance.Worker`: scheduled jobs.
 - `src/Attendance.MigrationService`: applies migrations and prepares the API's and the worker's logins, then exits; the API and the worker wait for it.
-- `tests/`: unit, architecture and end-to-end tests; the end-to-end suite starts the AppHost once and runs against real SQL Server.
+- `web/attendance-web`: the React app; Vitest tests sit next to the code.
+- `tests/`: unit, architecture and end-to-end tests; the end-to-end suite starts the AppHost once and runs against real SQL Server, and drives the app in Chromium.
 - `docs/threat-model.md`: STRIDE threat model.

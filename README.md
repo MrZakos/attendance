@@ -4,8 +4,8 @@
 
 **A multi-tenant employee attendance system in which no clock time comes from a device.** Employees clock in and out from a browser; the server takes every clock time from an external Europe/Zurich time source and stores it with its UTC offset. Many companies share one deployment, and each company's data is isolated twice: in EF Core and in SQL Server row-level security.
 
-- **Built with** .NET 11, Aspire 17, Minimal APIs, EF Core 11 on SQL Server, a YARP gateway, and Redis for job locks only. A React app follows in Phase 7.
-- **Where it stands:** Phases 0 to 6 are merged and tested; about 750 automated tests run on every pull request, 187 of them end to end against real SQL Server and Redis. It is a demo proof of concept, not yet ready for paying customers ([production readiness](#production-readiness)).
+- **Built with** .NET 11, Aspire 17, Minimal APIs, EF Core 11 on SQL Server, a YARP gateway, and Redis for job locks only. The browser app is React 19 with Vite, TypeScript 7 and MUI, served by the API from the same origin.
+- **Where it stands:** Phases 0 to 6 are merged and tested, and Phase 7, the browser app, is under way. About 790 .NET tests and 55 web app tests run on every pull request; 203 of the .NET tests run end to end against real SQL Server and Redis, 16 of those in Chromium. It is a demo proof of concept, not yet ready for paying customers ([production readiness](#production-readiness)).
 - **Read more:**
   - [Specification and implementation plan](https://claude.ai/artifact/2Bn8VRswC8dcU11gqaxbWB), the source of truth;
   - [one-page summary](https://claude.ai/artifact/CeLc34fqBNeBV499VAE8mo);
@@ -14,12 +14,12 @@
 
 ## Architecture
 
-The gateway is the only public endpoint. The API is internal and writes the attendance data; the worker runs the scheduled jobs; Redis holds only the locks that keep each job to one run at a time.
+The gateway is the only public endpoint. The API is internal, serves the browser app and writes the attendance data; the worker runs the scheduled jobs; Redis holds only the locks that keep each job to one run at a time.
 
 ```mermaid
 flowchart LR
-    client["Browser or API client"] --> gateway["Gateway (YARP)<br/>rate limits, size and time limits"]
-    gateway --> api["API<br/>/auth and /api/v1"]
+    client["Browser or API client"] --> gateway["Gateway (YARP)<br/>rate limits, size and time limits,<br/>security headers"]
+    gateway --> api["API<br/>/auth, /api/v1 and the web app"]
     api -->|attendance_api| sql[("SQL Server<br/>row-level security")]
     api --> timenow["time.now"]
     api -. fallback .-> timefoo["time.foo"]
@@ -127,7 +127,7 @@ The system is presented as a demo proof of concept, so `aspire run` and every de
    | .NET SDK | 11.0.100, pinned in `global.json` | `dotnet --version` |
    | Aspire CLI | 17.0.0: `dotnet tool install -g Aspire.Cli --version 17.0.0`. The AppHost build takes the Aspire dashboard and DCP from it | `aspire --version` |
    | Docker | Running. Aspire starts SQL Server 2022, Redis, Prometheus and Grafana as containers. SQL Server needs at least 2 GB of memory | `docker version` |
-   | Node | 24 (`nvm use 24.14.0`), only from Phase 7 for the React app | `node --version` |
+   | Node | 24.22.3, pinned in `web/attendance-web/.nvmrc` (with nvm: `nvm install 24.22.3`, then `nvm use 24.22.3`). `aspire run` installs the app's packages with `npm ci` and starts its dev server with the Node on PATH | `node --version` |
 
 2. **Clone and start**:
 
@@ -139,14 +139,15 @@ The system is presented as a demo proof of concept, so `aspire run` and every de
 
    The first start pulls the container images and takes a few minutes. The terminal prints the link to the Aspire dashboard.
 
-3. **What starts**: the dashboard shows `sql`, `redis`, `migrations`, `api`, `gateway`, `worker`, `prometheus` and `grafana`.
+3. **What starts**: the dashboard shows `sql`, `redis`, `migrations`, `api`, `gateway`, `worker`, `web`, `prometheus` and `grafana`.
+   - The app opens at http://localhost:5173: `web` is the Vite dev server, and it forwards `/api` and `/auth` to the gateway. The gateway serves the built app too once `npm run build` has run in `web/attendance-web`; until then it answers `/` with 404 `web-app-not-built`. To start without the dev server, set the environment variable `Web__DevServer=false` first.
    - `migrations` applies the schema, prepares the API's and the worker's database logins and the [demo accounts](#demo-accounts), then finishes. The API and the worker start after it, and the gateway after the API.
    - Browsers and clients use the gateway, http://localhost:5080; the API itself is internal.
    - The API's health check, which includes the database, is at http://localhost:5180/health; the gateway's own `/health` on port 5080 checks only the gateway.
    - The Scalar page at http://localhost:5080/scalar lists the endpoints, and the published contract is [`docs/openapi/v1.json`](docs/openapi/v1.json).
    - Grafana opens from its link on the dashboard, with the "Attendance core metrics" dashboard: requests, response times, rate-limit refusals, clock actions by outcome, time-source health, job runs and the shifts the sweep flagged.
 4. **Secrets**: the AppHost generates the SQL passwords, the operator's activation code (`operator-activation-code`) and Grafana's admin password (`grafana-admin-password`) as parameters. The dashboard shows them. Aspire keeps them in `%USERPROFILE%\.aspire\secrets\<UserSecretsId>\Development.json`, not in `dotnet user-secrets`.
-5. **Sign in**: the [demo accounts](#demo-accounts) work at once. The real first operator is created by `migrations` too:
+5. **Sign in**: the [demo accounts](#demo-accounts) work at once. In the app, the employee signs in with the password; the second step for the other roles comes with Phase 7b, until then through the API. The real first operator is created by `migrations` too:
    1. Activate `operator@platform` with `POST /auth/activate` and the `operator-activation-code`.
    2. Sign in with `POST /auth/sign-in`, then enrol an authenticator app through `/auth/mfa/authenticator`, or a passkey through `/auth/passkeys`.
 
@@ -195,6 +196,7 @@ attendance/
     Attendance.Api/                Minimal API host: /auth and /api/v1 (internal)
     Attendance.Worker/             Job scheduler and the Redis job lock
     Attendance.MigrationService/   Migrations, database logins and demo accounts, then exits
+  web/attendance-web/             React app (Vite, TypeScript 7, MUI); builds into the API's wwwroot
     Attendance.Application/        Handlers, ports and rules (in-house CQRS)
     Attendance.Domain/             Shifts, employees, companies, teams and time rules
     Attendance.Infrastructure/     EF Core and SQL Server security, Identity, time sources, jobs
@@ -209,9 +211,9 @@ The layers run Domain, then Application, then Infrastructure, and no layer depen
 
 | Workflow | When | What |
 | --- | --- | --- |
-| [CI](.github/workflows/ci.yml) | Every pull request, and pushes to `main` | Restore and build with analyzers and warnings as errors, then every test: the unit suites and the end-to-end suite against real SQL Server and Redis containers through Aspire. A gitleaks secret scan of every commit in the branch |
+| [CI](.github/workflows/ci.yml) | Every pull request, and pushes to `main` | The web app first: `npm ci`, Prettier, oxlint, the type check, Vitest, the check that the generated client matches the contract, and the build into the API. Then restore and build with analyzers and warnings as errors, and every test: the unit suites and the end-to-end suite against real SQL Server and Redis containers through Aspire, with the browser tests in Chromium; the screenshots are uploaded as an artifact. A gitleaks secret scan of every commit in the branch |
 | [Live time sources](.github/workflows/live-time-sources.yml) | Nightly at 03:17 UTC, and on demand | The contract tests against the real time.now and time.foo |
-| Dependabot | Weekly | NuGet and GitHub Actions updates |
+| Dependabot | Weekly | NuGet, npm (each release at least 14 days old) and GitHub Actions updates |
 
 Pull requests are squash-merged once CI is green and an independent review finds nothing above minor.
 
@@ -241,6 +243,8 @@ The system is **not ready for paying customers yet**. The core protections are b
 - **Payroll samples:** month status, lock, reopen and a CSV or XLSX export at their real paths, so the front end can be built against them; they store nothing (owner decision 2026-12-02).
 - **Data export:** one person's records as a JSON file for an access request: company admins only, audited, never a secret.
 - **Front door:** a YARP gateway as the only public endpoint, with rate limits per client address, limits on requests in flight, body size and time, and trusted forwarded headers.
+- **Security headers:** a self-only Content Security Policy with a fresh nonce on every page and `frame-ancestors 'none'`, `X-Content-Type-Options: nosniff` on every answer, and HSTS outside Development.
+- **Web app (Phase 7a):** password sign-in and sign-out, the overview and About in German and English, installable from the browser, with a client generated from the API contract.
 - **Demo:** one documented account per role, put back into its documented state by every migrations run, and switched off with one parameter.
 - **Observability:** health checks, OpenTelemetry to the Aspire dashboard, and a local Prometheus and Grafana dashboard.
 - **CI on every pull request:** a build with analyzers and warnings as errors; about 750 tests, 187 of them end to end against real SQL Server and Redis; a secret scan. The live time-source contract tests run nightly and on demand.
@@ -254,8 +258,7 @@ The system is **not ready for paying customers yet**. The core protections are b
 | Payroll | A real month lock and export: the endpoints answer with samples (owner decision 2026-12-02) | Not planned |
 | Retention | No purge: records are kept, and the company's retention setting has no effect (owner decision 2026-12-02) | Not planned |
 | Contract end | No export or deletion of a company's data when a customer leaves; it is done by hand in the database (owner decision 2026-12-02) | Not planned |
-| User interface | React app in German and English, installable on phones | 7 |
-| Security headers | HSTS, a self-only Content Security Policy, `X-Content-Type-Options`, `frame-ancestors 'none'` (specification section 5) | 7 (proposed; the specification sets no phase) |
+| User interface | Two-step sign-in, enrolment and the account page; the operator, employee, manager and admin screens | 7b to 7d |
 | Hardening | Load test of the shift-change peak (shared time readings), security review and penetration test, outage drills, alerts, restore drill, runbooks | 8 |
 | Supply chain | Dependency, licence and container scanning and an OWASP ZAP baseline in CI. gitleaks and Dependabot already run; CodeQL needs paid GitHub Advanced Security on a private repository | 8 (proposed; the specification sets no phase) |
 | Hosting | Azure Switzerland North: Container Apps, Azure SQL Database, Key Vault; staging and production; migrations as a job; trusted networks for forwarded headers; the production passkey domain and a non-default operator sign-in name; production monitoring; the worker's database identity in `attendance_jobs`, like the API's in `attendance_app` | 9 |
@@ -282,6 +285,14 @@ The specification's go-live test cases (section 8):
 dotnet test -c Release
 ```
 
+The web app's tests run with Node 24.22.3:
+
+```
+cd web/attendance-web
+npm ci
+npm test
+```
+
 - `tests/Attendance.Domain.Tests`:
   - shift rules and the missing clock-out limit; manual shifts, corrections and voids, with their revisions and the 24-hour limit;
   - DST cases for 2026 and 2027, with manual times in the skipped and repeated hours;
@@ -303,8 +314,9 @@ dotnet test -c Release
   - the job's company cursor: a failing company does not stop the rest, and a cut-short run resumes where it stopped.
   - The data export's audit read keeps one SQL shape, with a single JSON parameter, for 3 or 3,000 shifts.
   - The live contract tests run only with `ATTENDANCE_LIVE_TESTS=1`.
-- `tests/Attendance.Api.Tests`: the production cookie settings, the MFA and passkey rules (the 10-minute rule for sensitive changes included), problem codes, the JSON context and the Idempotency-Key header; the payroll samples: month values, the sample table, the CSV file and the XLSX workbook, checked by the Open XML validator; the data export's file name, and a walk over its types that finds no secret field.
-- `tests/Attendance.Gateway.Tests`: the gateway on a real Kestrel against a stub API: the per-address allowance, requests in flight, body size, the time limits (the import route's included), its own health, and the client address it forwards; plus the address grouping and the trusted forwarded headers shared with the API.
+- `web/attendance-web` (Vitest): the antiforgery token (shared, sent on writes only, dropped after a 401 and retried once after a refusal), problem messages, the return path after sign-in, the first language and both languages' texts, times in the company's zone, the sign-in page and the app's pages.
+- `tests/Attendance.Api.Tests`: the OpenAPI document against `docs/openapi/v1.json`, in process; the web app's hosting: a fresh nonce on every page, the paths kept for the API, and a missing build; the production cookie settings, the MFA and passkey rules (the 10-minute rule for sensitive changes included), problem codes, the JSON context and the Idempotency-Key header; the payroll samples: month values, the sample table, the CSV file and the XLSX workbook, checked by the Open XML validator; the data export's file name, and a walk over its types that finds no secret field.
+- `tests/Attendance.Gateway.Tests`: the gateway on a real Kestrel against a stub API: the per-address allowance, requests in flight, body size, the time limits (the import route's included), its own health, the client address it forwards, the security headers, and assets outside the allowance; plus the address grouping and the trusted forwarded headers shared with the API.
 - `tests/Attendance.Architecture.Tests`: the layer rules (Domain, then Application, then Infrastructure; no layer depends on a host).
 - `tests/Attendance.EndToEnd.Tests` needs Docker. It starts the whole AppHost once through Aspire.Hosting.Testing, with real SQL Server and Redis containers, and checks:
   - company isolation: the query filter and row-level security;
@@ -317,7 +329,8 @@ dotnet test -c Release
   - password and authenticator resets: sessions, the old password, a lockout, a half-done two-step sign-in, passkeys, re-enrolment, and resets or factor changes from a session with an old security stamp;
   - teams and managers: a new manager having to enrol a second factor, a manager of two teams keeping the role, and a stray role removed at the next change;
   - another company's ids answering 404 for every id in the contract;
-  - the OpenAPI document against `docs/openapi/v1.json`;
+  - the AppHost model: the web dev server's folder and port, and the switch that leaves it out;
+  - the web app in Chromium: the page loads under its policy with no violation, deep links, paths outside the app, the first language and the switch, the manifest and icons, sign-in, a wrong password and sign-out, with screenshots in German and English on a phone and a desktop;
   - corrections: the 2026 clock-change hours and the refusals of both years, a double submit, versions, overlaps, a manager's reach, and the employee's history and timesheet after a correction and a void;
   - manager views: a team's shifts with marks and pages, two shifts sharing a start, filters outside reach, and who is clocked in now;
   - the worker jobs: the sweep flags an overdue shift once and never early, and an inactive employee's open shift; a run is skipped while another holds the lock or Redis is stopped; the lock's expiry and release; the cleanup works in batches; the worker login's exact rights and the flag procedure's rule;
@@ -339,7 +352,7 @@ dotnet test -c Release
 
 ## Status
 
-Phases 0 to 6 are merged. Phase 5 meets its gate in CI; one local walkthrough of the whole system follows when the developer machine has memory free. Phase 6 was trimmed to the core (owner decisions 2026-12-02): the payroll endpoints answer with samples, and admins export one person's data as a JSON file; there is no retention purge and no contract-end export or deletion. Next is Phase 7, the React front end. The phases and their gates are in section 7 of the specification.
+Phases 0 to 6 are merged. Phase 5 meets its gate in CI; one local walkthrough of the whole system follows when the developer machine has memory free. Phase 6 was trimmed to the core (owner decisions 2026-12-02): the payroll endpoints answer with samples, and admins export one person's data as a JSON file; there is no retention purge and no contract-end export or deletion. Phase 7, the React front end for all four roles, is under way in four pull requests: 7a the foundation and password sign-in, 7b the second steps and the operator, 7c the employee and manager screens, 7d administration and the gate report. The phases and their gates are in section 7 of the specification.
 
 | Phase | Delivered | Pull requests |
 | --- | --- | --- |
@@ -350,3 +363,4 @@ Phases 0 to 6 are merged. Phase 5 meets its gate in CI; one local walkthrough of
 | 4 Clocking API | Adding employees, clock-in and clock-out, status and timesheets | [#6](https://github.com/MrZakos/attendance/pull/6), [#7](https://github.com/MrZakos/attendance/pull/7) |
 | 5 Management | Gateway and metrics; employees, teams, managers, resets and the CSV import; demo accounts; corrections and manager views; the audit log; the worker's jobs | [#8](https://github.com/MrZakos/attendance/pull/8) to [#21](https://github.com/MrZakos/attendance/pull/21) |
 | 6 Payroll samples and data export | Payroll endpoints that answer with samples; one person's data as a JSON file | [#24](https://github.com/MrZakos/attendance/pull/24), [#25](https://github.com/MrZakos/attendance/pull/25) |
+| 7 Web app (under way) | 7a: the app served by the API under a strict CSP, the client generated from the contract, password sign-in, the overview and About in German and English | [#26](https://github.com/MrZakos/attendance/pull/26) |

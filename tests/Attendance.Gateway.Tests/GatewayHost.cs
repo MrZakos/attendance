@@ -26,12 +26,16 @@ public sealed class GatewayHost : IAsyncDisposable
 
     public IServiceProvider Services => _app.Services;
 
-    public static async Task<GatewayHost> StartAsync(GatewayLimits limits, CancellationToken cancellationToken, string trustedNetwork = NobodyTrusted)
+    public static async Task<GatewayHost> StartAsync(
+        GatewayLimits limits,
+        CancellationToken cancellationToken,
+        string trustedNetwork = NobodyTrusted,
+        string environment = "Production")
     {
         ArgumentNullException.ThrowIfNull(limits);
 
         var api = await StubApi.StartAsync(cancellationToken);
-        var builder = WebApplication.CreateBuilder();
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = environment });
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         builder.Logging.ClearProviders();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>(StringComparer.Ordinal)

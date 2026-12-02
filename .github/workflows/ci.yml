@@ -20,6 +20,41 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: web/attendance-web/.nvmrc
+          cache: npm
+          cache-dependency-path: web/attendance-web/package-lock.json
+
+      - name: Install web packages
+        working-directory: web/attendance-web
+        run: npm ci
+
+      - name: Check web formatting
+        working-directory: web/attendance-web
+        run: npm run format:check
+
+      - name: Lint web app
+        working-directory: web/attendance-web
+        run: npm run lint
+
+      - name: Type-check web app
+        working-directory: web/attendance-web
+        run: npm run typecheck
+
+      - name: Test web app
+        working-directory: web/attendance-web
+        run: npm test
+
+      - name: Check the client against the API contract
+        working-directory: web/attendance-web
+        run: npm run contract:check
+
+      - name: Build web app into the API
+        working-directory: web/attendance-web
+        run: npm run build
+
       - name: Set up .NET
         uses: actions/setup-dotnet@v6
         with:
@@ -34,8 +69,20 @@ jobs:
       - name: Build
         run: dotnet build Attendance.slnx --no-restore --configuration Release
 
+      - name: Install Chromium for the browser tests
+        run: pwsh tests/Attendance.EndToEnd.Tests/bin/Release/net11.0/playwright.ps1 install --with-deps chromium
+
       - name: Test
         run: dotnet test --solution Attendance.slnx --no-build --configuration Release
+
+      - name: Upload screenshots
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: screenshots
+          path: artifacts/screenshots/
+          if-no-files-found: ignore
+          retention-days: 14
 
   secret-scan:
     name: Secret scan

@@ -11,6 +11,9 @@ namespace Attendance.Gateway;
 
 public static class GatewayRegistration
 {
+    public const string AssetsPath = "/assets";
+    private const string AssetsPartition = "assets";
+    private static readonly TimeSpan HstsMaxAge = TimeSpan.FromDays(365);
     public const string ApiAddressKey = "Gateway:ApiAddress";
     public const string TrustedNetworksKey = "Ingress:TrustedNetworks";
     public const string BodyTooLargeCode = "request-too-large";
@@ -50,6 +53,7 @@ public static class GatewayRegistration
             options.AddPolicy(ImportTimeoutPolicy, TimeoutAfter(limits.ImportRequestTimeout));
         });
         builder.Services.AddTrustedForwarding(builder.Configuration, TrustedNetworksKey, builder.Environment.IsDevelopment());
+        builder.Services.AddHsts(options => options.MaxAge = HstsMaxAge);
         builder.Services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -75,7 +79,13 @@ public static class GatewayRegistration
     {
         ArgumentNullException.ThrowIfNull(app);
 
+        app.Use(NoSniff);
         app.UseForwardedHeaders();
+        if (!app.Environment.IsDevelopment())
+        {
+            app.UseHsts();
+        }
+
         app.UseRateLimiter();
         app.Use(CheckBodies);
         app.UseRequestTimeouts();
@@ -162,8 +172,25 @@ public static class GatewayRegistration
         TypedResults.Problem(statusCode: status, title: title, extensions: new Dictionary<string, object?>(StringComparer.Ordinal) { ["code"] = code })
             .ExecuteAsync(context);
 
+    private static Task NoSniff(HttpContext context, RequestDelegate next)
+    {
+        context.Response.OnStarting(() =>
+        {
+            context.Response.Headers.XContentTypeOptions = "nosniff";
+            return Task.CompletedTask;
+        });
+        return next(context);
+    }
+
+    private static bool IsAsset(HttpContext context) => context.Request.Path.StartsWithSegments(AssetsPath, StringComparison.OrdinalIgnoreCase);
+
     private static RateLimitPartition<string> TokensPerAddress(HttpContext context)
     {
+        if (IsAsset(context))
+        {
+            return RateLimitPartition.GetNoLimiter(AssetsPartition);
+        }
+
         var limits = Limits(context);
         return RateLimitPartition.GetTokenBucketLimiter(
             ClientAddress.PartitionKey(context.Connection.RemoteIpAddress),
@@ -179,6 +206,11 @@ public static class GatewayRegistration
 
     private static RateLimitPartition<string> InFlightPerAddress(HttpContext context)
     {
+        if (IsAsset(context))
+        {
+            return RateLimitPartition.GetNoLimiter(AssetsPartition);
+        }
+
         var limits = Limits(context);
         return RateLimitPartition.GetConcurrencyLimiter(
             ClientAddress.PartitionKey(context.Connection.RemoteIpAddress),

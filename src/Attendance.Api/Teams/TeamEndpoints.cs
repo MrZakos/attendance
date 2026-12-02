@@ -30,6 +30,7 @@ public static class TeamEndpoints
 
     private static void Versioned(RouteHandlerBuilder endpoint) =>
         endpoint
+            .AddOpenApiOperationTransformer(EntityTags.Document)
             .Produces<TeamResponse>()
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status404NotFound)
