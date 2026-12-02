@@ -6,14 +6,16 @@
   "nav": {
     "label": "Main navigation",
     "home": "Overview",
-    "about": "About"
+    "about": "About",
+    "companies": "Companies"
   },
   "language": {
     "choose": "Language {{short}} ({{language}}). Choose another language"
   },
   "account": {
     "menu": "Account of {{name}}",
-    "signOut": "Sign out"
+    "signOut": "Sign out",
+    "open": "Your account"
   },
   "roles": {
     "Employee": "Employee",
@@ -35,10 +37,6 @@
     "credits": "Time services",
     "timeNowCredit": "World Time API by Time.Now",
     "timeFooCredit": "time.foo"
-  },
-  "secondStep": {
-    "title": "Two-step sign-in comes next",
-    "body": "Your account needs a second sign-in step. The app supports it from the next update; until then, sign out and ask your administration for help."
   },
   "notFound": {
     "title": "Page not found",

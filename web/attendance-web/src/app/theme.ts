@@ -11,6 +11,11 @@ export const theme = createTheme({
   components: {
     MuiCssBaseline: {
       styleOverrides: {
+        "@media print": {
+          "body *": { visibility: "hidden" },
+          "[data-print], [data-print] *": { visibility: "visible" },
+          "[data-print]": { position: "absolute", top: 0, left: 0, right: 0 },
+        },
         "@media (prefers-reduced-motion: reduce)": {
           "*, *::before, *::after": {
             animationDuration: "0.01ms !important",

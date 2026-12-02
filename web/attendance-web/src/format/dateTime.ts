@@ -5,3 +5,9 @@ export function formatDateTime(instant: string, timeZone: string, language: stri
     timeZone,
   }).format(new Date(instant));
 }
+
+export function formatDate(instant: string, timeZone: string, language: string): string {
+  return new Intl.DateTimeFormat(language, { dateStyle: "medium", timeZone }).format(
+    new Date(instant),
+  );
+}

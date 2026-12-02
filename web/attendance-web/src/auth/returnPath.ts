@@ -1,5 +1,7 @@
 export const signInPath = "/sign-in";
 
+export const enrolPath = "/enrol";
+
 export function safeReturnPath(value: string | null, origin: string): string {
   if (value === null || !value.startsWith("/")) {
     return "/";

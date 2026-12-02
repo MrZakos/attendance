@@ -6,14 +6,16 @@
   "nav": {
     "label": "Hauptnavigation",
     "home": "Übersicht",
-    "about": "Über die App"
+    "about": "Über die App",
+    "companies": "Firmen"
   },
   "language": {
     "choose": "Sprache {{short}} ({{language}}). Andere Sprache wählen"
   },
   "account": {
     "menu": "Konto von {{name}}",
-    "signOut": "Abmelden"
+    "signOut": "Abmelden",
+    "open": "Ihr Konto"
   },
   "roles": {
     "Employee": "Mitarbeitende",
@@ -35,10 +37,6 @@
     "credits": "Zeitdienste",
     "timeNowCredit": "World Time API by Time.Now",
     "timeFooCredit": "time.foo"
-  },
-  "secondStep": {
-    "title": "Die Anmeldung in zwei Schritten folgt",
-    "body": "Ihr Konto braucht einen zweiten Anmeldeschritt. Die App unterstützt ihn ab dem nächsten Update; bis dahin melden Sie sich bitte ab und wenden sich an Ihre Administration."
   },
   "notFound": {
     "title": "Seite nicht gefunden",

@@ -35,6 +35,14 @@ export function useResetIdentity(): () => Promise<void> {
   }, [antiforgery, queryClient]);
 }
 
+export function useRefreshIdentity(): () => Promise<void> {
+  const { antiforgery, queryClient } = useServices();
+  return useCallback(async () => {
+    antiforgery.forget();
+    await queryClient.invalidateQueries();
+  }, [antiforgery, queryClient]);
+}
+
 export function knownRoles(session: Session): Role[] {
   return roles.filter((role) => session.roles.includes(role));
 }

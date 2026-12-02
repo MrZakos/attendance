@@ -32,6 +32,11 @@ export function problem(
   });
 }
 
+export async function readBody(request: Request): Promise<Record<string, unknown>> {
+  const body: unknown = await request.json();
+  return typeof body === "object" && body !== null ? Object.fromEntries(Object.entries(body)) : {};
+}
+
 export function noContent(): Response {
   return new Response(null, { status: 204 });
 }
@@ -83,4 +88,28 @@ export const employeeSession = {
   timeZone: "Europe/Zurich",
   signedInAt: "2026-07-01T06:30:00Z",
   mfaSatisfied: true,
+};
+
+export const operatorSession = {
+  ...anonymousSession,
+  signedIn: true,
+  userId: "6f1c2c6e-2a4b-4f5e-9a51-0e7d3b9b1a98",
+  signInName: "demo@platform",
+  displayName: "Demo operator",
+  roles: ["Operator"],
+  signedInAt: "2026-07-01T06:30:00Z",
+  mfaRequired: true,
+  mfaEnrolled: true,
+  mfaSatisfied: true,
+  authenticatorEnabled: true,
+  recoveryCodesLeft: 10,
+};
+
+export const enrolmentSession = {
+  ...employeeSession,
+  signInName: "admin@demo",
+  displayName: "Demo admin",
+  roles: ["CompanyAdmin"],
+  mfaRequired: true,
+  mfaSatisfied: false,
 };
