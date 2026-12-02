@@ -6,6 +6,26 @@
   },
   "paths": {
     "/api/v1/platform/tenants": {
+      "get": {
+        "tags": [
+          "Platform"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CompanyListItemResponse"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
       "post": {
         "tags": [
           "Platform"
@@ -3353,6 +3373,34 @@
           }
         }
       },
+      "CompanyListItemResponse": {
+        "required": [
+          "id",
+          "code",
+          "name",
+          "status",
+          "timeZoneId"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/TenantStatus"
+          },
+          "timeZoneId": {
+            "type": "string"
+          }
+        }
+      },
       "CompanySettingsResponse": {
         "required": [
           "missingClockOutLimitHours",
@@ -4641,6 +4689,12 @@
             "type": "string"
           }
         }
+      },
+      "TenantStatus": {
+        "enum": [
+          "Active",
+          "Suspended"
+        ]
       },
       "TimesheetDayResponse": {
         "required": [

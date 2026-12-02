@@ -116,6 +116,42 @@ public sealed class PlatformTests(AppHostFixture fixture)
     }
 
     [Fact]
+    public async Task OperatorListsEveryCompanyWithItsStatusAndZone()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var platform = await fixture.OperatorAsync(cancellationToken);
+        var (active, activeCode) = await People.NewCompanyAsync(platform, "Listed Active AG", cancellationToken);
+        var (suspended, suspendedCode) = await People.NewCompanyAsync(platform, "Listed Suspended AG", cancellationToken);
+        using (var suspend = await platform.PostAsync($"/api/v1/platform/tenants/{suspended}/suspend", null, cancellationToken))
+        {
+            suspend.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        }
+
+        using var response = await platform.GetAsync("/api/v1/platform/tenants", cancellationToken);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var listed = (await response.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>(cancellationToken)).EnumerateArray()
+            .ToDictionary(company => company.GetProperty("id").GetGuid(), company => company);
+
+        listed[active].GetProperty("code").GetString().ShouldBe(activeCode);
+        listed[active].GetProperty("name").GetString().ShouldBe("Listed Active AG");
+        listed[active].GetProperty("status").GetString().ShouldBe("Active");
+        listed[active].GetProperty("timeZoneId").GetString().ShouldBe("Europe/Zurich");
+        listed[suspended].GetProperty("code").GetString().ShouldBe(suspendedCode);
+        listed[suspended].GetProperty("status").GetString().ShouldBe("Suspended");
+    }
+
+    [Fact]
+    public async Task OnlyTheOperatorListsCompanies()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var company = await People.CompanyWithAdminAsync(fixture, cancellationToken);
+        using var anonymous = fixture.NewBrowser();
+
+        (await company.Admin.GetAsync("/api/v1/platform/tenants", cancellationToken)).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await anonymous.GetAsync("/api/v1/platform/tenants", cancellationToken)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
     public async Task CreatingACompanyIsAuditedOnBothSides()
     {
         var cancellationToken = TestContext.Current.CancellationToken;

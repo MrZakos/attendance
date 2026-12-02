@@ -11,7 +11,26 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CompanyListItemResponse"][];
+                    };
+                };
+            };
+        };
         put?: never;
         post: {
             parameters: {
@@ -3087,6 +3106,14 @@ export interface components {
             /** Format: uuid */
             id: string;
         };
+        CompanyListItemResponse: {
+            /** Format: uuid */
+            id: string;
+            code: string;
+            name: string;
+            status: components["schemas"]["TenantStatus"];
+            timeZoneId: string;
+        };
         CompanySettingsResponse: {
             /** Format: double */
             missingClockOutLimitHours: number;
@@ -3391,6 +3418,8 @@ export interface components {
             managers: string[];
             version: string;
         };
+        /** @enum {unknown} */
+        TenantStatus: "Active" | "Suspended";
         TimesheetDayResponse: {
             /** Format: date */
             date: string;
