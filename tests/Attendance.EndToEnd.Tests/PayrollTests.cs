@@ -12,7 +12,7 @@ public sealed class PayrollTests(AppHostFixture fixture)
     private const string XlsxType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
     [Fact]
-    public async Task EveryMonthStaysOpenWhateverTheSampleLockAnswers()
+    public async Task EveryMonthStaysOpenWhateverTheSamplesAnswerAndNothingIsAudited()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         var company = await People.CompanyWithAdminAsync(fixture, cancellationToken);
@@ -20,6 +20,9 @@ public sealed class PayrollTests(AppHostFixture fixture)
 
         var listed = await JsonAsync(company.Admin.GetAsync($"{Months}?year=2026", cancellationToken), HttpStatusCode.OK, cancellationToken);
         var locked = await JsonAsync(company.Admin.PostAsync($"{Months}/2026-11/lock", null, cancellationToken), HttpStatusCode.OK, cancellationToken);
+        await JsonAsync(company.Admin.PostAsync($"{Months}/2026-11/reopen", new { reason = "A late correction" }, cancellationToken), HttpStatusCode.OK, cancellationToken);
+        (await ManualShifts.StatusOf(company.Admin.GetAsync($"{Months}/2026-11/export?format=csv", cancellationToken))).ShouldBe(HttpStatusCode.OK);
+        (await ManualShifts.StatusOf(company.Admin.GetAsync($"{Months}/2026-11/export?format=xlsx", cancellationToken))).ShouldBe(HttpStatusCode.OK);
         var listedAgain = await JsonAsync(company.Admin.GetAsync($"{Months}?year=2026", cancellationToken), HttpStatusCode.OK, cancellationToken);
 
         listed.EnumerateArray().Select(month => month.GetProperty("month").GetString())
@@ -43,10 +46,7 @@ public sealed class PayrollTests(AppHostFixture fixture)
 
         foreach (var reason in new[] { null, " ", "late\nfix", new string('a', 501) })
         {
-            using var refused = await company.Admin.PostAsync(Reopen, new { reason }, cancellationToken);
-
-            refused.StatusCode.ShouldBe(HttpStatusCode.BadRequest, reason);
-            (await BrowserClient.ProblemCodeAsync(refused, cancellationToken)).ShouldBe("invalid-request");
+            await RefusedAsync(company.Admin.PostAsync(Reopen, new { reason }, cancellationToken), "reason", cancellationToken);
         }
 
         var reopened = await JsonAsync(company.Admin.PostAsync(Reopen, new { reason = "A late correction" }, cancellationToken), HttpStatusCode.OK, cancellationToken);
@@ -90,6 +90,7 @@ public sealed class PayrollTests(AppHostFixture fixture)
         {
             (await ManualShifts.StatusOf(browser.GetAsync($"{Months}?year=2026", cancellationToken))).ShouldBe(HttpStatusCode.Forbidden);
             (await ManualShifts.StatusOf(browser.PostAsync($"{Months}/2026-11/lock", null, cancellationToken))).ShouldBe(HttpStatusCode.Forbidden);
+            (await ManualShifts.StatusOf(browser.PostAsync($"{Months}/2026-11/reopen", new { reason = "fix" }, cancellationToken))).ShouldBe(HttpStatusCode.Forbidden);
             (await ManualShifts.StatusOf(browser.GetAsync($"{Months}/2026-11/export?format=csv", cancellationToken))).ShouldBe(HttpStatusCode.Forbidden);
         }
 

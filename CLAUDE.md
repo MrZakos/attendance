@@ -279,8 +279,9 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
 - The endpoints live in `src/Attendance.Api/Payroll` with no handler, no table and no audit row, and every OpenAPI description says they are samples. A month must be exactly `yyyy-MM` (`PayrollMonths`), checked in the handler rather than by a route constraint, so a bad month answers 400, not 404.
 - The sample (`PayrollSample`) holds two made-up people, SAMPLE-001 Anna Muster and SAMPLE-002 Beat Beispiel, on the first three weekdays of the month: a `shift` row per shift and a `day` row per person and day.
   - CSV: UTF-8 with a byte-order mark, CRLF, RFC 4180 quoting, invariant numbers.
-  - XLSX: one sheet written with DocumentFormat.OpenXml 3.5.1, text as inline strings and hours as numbers formatted `0.00`; the unit tests run the SDK's validator on every generated workbook.
-- There is no retention purge and no contract-end export or deletion (owner decisions 2026-12-02): `RetentionYears` is stored and checked (5 to 30), but nothing reads it.
+  - XLSX: one sheet written with DocumentFormat.OpenXml 3.5.1, text as inline strings and hours as numbers formatted `0.00`; the unit tests run the SDK's validator on a generated workbook.
+- `PayrollDocument` completes the contract: `format` is required and is `csv` or `xlsx`, `month` has the pattern `yyyy-MM`, and `year` has its bounds, so the Phase 7 client is generated with them.
+- There is no retention purge and no contract-end export or deletion (owner decisions 2026-12-02): `RetentionYears` is stored and checked (5 to 30), but nothing acts on it.
 
 ## Worker jobs
 

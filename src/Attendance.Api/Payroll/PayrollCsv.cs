@@ -4,6 +4,7 @@ namespace Attendance.Api.Payroll;
 
 public static class PayrollCsv
 {
+    public const string Format = "csv";
     public const string MediaType = "text/csv";
     public const string ContentType = "text/csv; charset=utf-8";
 

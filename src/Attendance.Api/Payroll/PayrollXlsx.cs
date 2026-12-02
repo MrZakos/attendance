@@ -6,6 +6,7 @@ namespace Attendance.Api.Payroll;
 
 public static class PayrollXlsx
 {
+    public const string Format = "xlsx";
     public const string MediaType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
     public const string SheetName = "Payroll";
 

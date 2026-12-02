@@ -241,7 +241,7 @@ The system is **not ready for paying customers yet**. The core protections are b
 - **Front door:** a YARP gateway as the only public endpoint, with rate limits per client address, limits on requests in flight, body size and time, and trusted forwarded headers.
 - **Demo:** one documented account per role, put back into its documented state by every migrations run, and switched off with one parameter.
 - **Observability:** health checks, OpenTelemetry to the Aspire dashboard, and a local Prometheus and Grafana dashboard.
-- **CI on every pull request:** a build with analyzers and warnings as errors; about 700 tests, 179 of them end to end against real SQL Server and Redis; a secret scan. The live time-source contract tests run nightly and on demand.
+- **CI on every pull request:** a build with analyzers and warnings as errors; about 735 tests, 183 of them end to end against real SQL Server and Redis; a secret scan. The live time-source contract tests run nightly and on demand.
 - **Security documentation:** a [STRIDE threat model](docs/threat-model.md) and a [decision record](DECISIONS.md).
 
 ### Outstanding
@@ -251,7 +251,7 @@ The system is **not ready for paying customers yet**. The core protections are b
 | Demo accounts | Start real customers on a fresh database with `demo-accounts` set to `false`. While the demo runs its credentials are public, also for a platform operator, and switching it off cannot reach admins that operator invited into other companies | Before real customers |
 | Data export | One person's data as a JSON file, for an employee who asks for it (FR-20) | 6 |
 | Payroll | A real month lock and export: the endpoints answer with samples (owner decision 2026-12-02) | Not planned |
-| Retention | No purge: records are kept, and the company's retention setting has no effect yet (owner decision 2026-12-02) | Not planned |
+| Retention | No purge: records are kept, and the company's retention setting has no effect (owner decision 2026-12-02) | Not planned |
 | Contract end | No export or deletion of a company's data when a customer leaves; it is done by hand in the database (owner decision 2026-12-02) | Not planned |
 | User interface | React app in German and English, installable on phones | 7 |
 | Security headers | HSTS, a self-only Content Security Policy, `X-Content-Type-Options`, `frame-ancestors 'none'` (specification section 5) | 7 (proposed; the specification sets no phase) |

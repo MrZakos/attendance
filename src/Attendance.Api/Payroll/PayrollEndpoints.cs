@@ -6,12 +6,16 @@ namespace Attendance.Api.Payroll;
 public static class PayrollEndpoints
 {
     public const string SampleNote = "Sample answer: nothing is stored and no month is ever locked (owner decision 2026-12-02).";
+    public const string FormatRule = $"Use {PayrollCsv.Format} or {PayrollXlsx.Format}.";
 
     public static RouteGroupBuilder MapPayrollEndpoints(this RouteGroupBuilder api)
     {
         ArgumentNullException.ThrowIfNull(api);
 
-        var months = api.MapGroup("/months").RequireAuthorization(Policies.CompanyAdmin).WithTags("Payroll");
+        var months = api.MapGroup("/months")
+            .RequireAuthorization(Policies.CompanyAdmin)
+            .WithTags("Payroll")
+            .AddOpenApiOperationTransformer(PayrollDocument.Document);
         months.MapGet("/", List).WithDescription(SampleNote).Produces<PayrollMonthResponse[]>().ProducesValidationProblem();
         months.MapPost("/{month}/lock", Lock).WithDescription(SampleNote).Produces<PayrollMonthResponse>().ProducesValidationProblem();
         months.MapPost("/{month}/reopen", Reopen).WithDescription(SampleNote).Produces<PayrollMonthResponse>().ProducesValidationProblem();
@@ -58,9 +62,9 @@ public static class PayrollEndpoints
         var name = "payroll-sample-" + PayrollMonths.Text(first);
         return format switch
         {
-            "csv" => TypedResults.File(PayrollCsv.Write(PayrollSample.For(first)), PayrollCsv.ContentType, name + ".csv"),
-            "xlsx" => TypedResults.File(PayrollXlsx.Write(PayrollSample.For(first)), PayrollXlsx.MediaType, name + ".xlsx"),
-            _ => Problems.InvalidField("format", "Use csv or xlsx."),
+            PayrollCsv.Format => TypedResults.File(PayrollCsv.Write(PayrollSample.For(first)), PayrollCsv.ContentType, $"{name}.{PayrollCsv.Format}"),
+            PayrollXlsx.Format => TypedResults.File(PayrollXlsx.Write(PayrollSample.For(first)), PayrollXlsx.MediaType, $"{name}.{PayrollXlsx.Format}"),
+            _ => Problems.InvalidField("format", FormatRule),
         };
     }
 
