@@ -37,4 +37,6 @@ namespace Attendance.Api.Json;
 [JsonSerializable(typeof(ShiftCorrectionRequest))]
 [JsonSerializable(typeof(ShiftVoidRequest))]
 [JsonSerializable(typeof(ShiftHistoryResponse))]
+[JsonSerializable(typeof(ShiftPageResponse))]
+[JsonSerializable(typeof(PresenceResponse))]
 public sealed partial class ApiJsonContext : JsonSerializerContext;

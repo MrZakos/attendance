@@ -36,6 +36,7 @@ public static class InfrastructureRegistration
         services.AddScoped<IShiftScope, EfShiftScope>();
         services.AddScoped<IShiftEdits, EfShiftEdits>();
         services.AddScoped<IShiftHistoryReads, EfShiftHistoryReads>();
+        services.AddScoped<IShiftViews, EfShiftViews>();
         return services.AddAccounts(connectionString);
     }
 }

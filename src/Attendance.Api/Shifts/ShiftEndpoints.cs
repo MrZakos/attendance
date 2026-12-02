@@ -9,6 +9,8 @@ using Attendance.Application.Corrections.CorrectShift;
 using Attendance.Application.Corrections.GetShiftHistory;
 using Attendance.Application.Corrections.VoidShift;
 using Attendance.Application.Messaging;
+using Attendance.Application.Shifts.GetPresence;
+using Attendance.Application.Shifts.ListShifts;
 using Attendance.Application.Tenancy;
 using Attendance.Domain.Identity;
 using Attendance.Infrastructure.Accounts;
@@ -21,7 +23,17 @@ public static class ShiftEndpoints
     {
         ArgumentNullException.ThrowIfNull(api);
 
-        var shifts = api.MapGroup("/attendance/shifts").WithTags("Shifts");
+        var attendance = api.MapGroup("/attendance").WithTags("Shifts");
+        attendance.MapGet("/presence", PresenceAsync)
+            .RequireAuthorization(Policies.Manager)
+            .Produces<PresenceResponse>()
+            .ProducesProblem(StatusCodes.Status404NotFound);
+        var shifts = attendance.MapGroup("/shifts");
+        shifts.MapGet("/", ListAsync)
+            .RequireAuthorization(Policies.Manager)
+            .Produces<ShiftPageResponse>()
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status404NotFound);
         Writes(shifts.MapPost("/", AddAsync)).Produces<ShiftResponse>(StatusCodes.Status201Created);
         Versioned(Writes(shifts.MapPatch("/{id:guid}", CorrectAsync)));
         Versioned(Writes(shifts.MapPost("/{id:guid}/void", VoidAsync)));
@@ -45,6 +57,46 @@ public static class ShiftEndpoints
         .Produces<ShiftResponse>()
         .ProducesProblem(StatusCodes.Status412PreconditionFailed)
         .ProducesProblem(StatusCodes.Status428PreconditionRequired);
+
+    private static async Task<IResult> ListAsync(
+        DateOnly from,
+        DateOnly to,
+        Guid? employeeId,
+        Guid? teamId,
+        string? flag,
+        string? after,
+        int? limit,
+        ClaimsPrincipal principal,
+        ITenantContext tenants,
+        IQueryHandler<ListShiftsQuery, ShiftListResult> handler,
+        CancellationToken cancellationToken)
+    {
+        if (!ShiftMarks.TryParse(flag, out var wanted))
+        {
+            return Problems.InvalidField("flag", ShiftMarks.Accepted);
+        }
+
+        var query = new ListShiftsQuery(tenants.RequiredCompany(), SessionFacts.User(principal), ActsAsAdmin(principal), employeeId, teamId, from, to, wanted, after, limit);
+        return await handler.HandleAsync(query, cancellationToken) switch
+        {
+            ShiftsListed listed => TypedResults.Ok(ShiftListViews.Page(listed.Page)),
+            ShiftListRejected { Field: "to" } => Problems.InvalidField("to", $"The range must run forwards and cover at most {ListShiftsHandler.LongestRangeDays} days."),
+            ShiftListRejected rejected => Problems.InvalidField(rejected.Field, "This value is missing or not allowed."),
+            ShiftListNotFound => Problems.NotFound("No such employee or team."),
+        };
+    }
+
+    private static async Task<IResult> PresenceAsync(
+        Guid? teamId,
+        ClaimsPrincipal principal,
+        ITenantContext tenants,
+        IQueryHandler<GetPresenceQuery, PresenceResult> handler,
+        CancellationToken cancellationToken) =>
+        await handler.HandleAsync(new GetPresenceQuery(tenants.RequiredCompany(), SessionFacts.User(principal), ActsAsAdmin(principal), teamId), cancellationToken) switch
+        {
+            PresenceListed listed => TypedResults.Ok(ShiftListViews.Presence(listed)),
+            PresenceNotFound => Problems.NotFound("No such team."),
+        };
 
     private static async Task<IResult> AddAsync(
         ManualShiftRequest request,
