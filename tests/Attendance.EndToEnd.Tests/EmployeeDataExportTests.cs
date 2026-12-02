@@ -148,7 +148,7 @@ public sealed class EmployeeDataExportTests
         _fixture.TimeSources.Reset();
         using var corrected = await ManualShifts.CorrectAsync(
             company.Admin,
-            shift.GetProperty("id").GetGuid(),
+            shift.GetProperty("shiftId").GetGuid(),
             shift.GetProperty("version").GetString(),
             new { end = "2026-11-02T16:30", reason = LeftEarly },
             cancellationToken);
