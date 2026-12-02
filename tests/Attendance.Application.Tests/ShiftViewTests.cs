@@ -62,6 +62,26 @@ public sealed class ShiftViewTests
     public async Task PagesRangesAndCursorsAreChecked(int limit, string from, string to, string? after, string field) =>
         (await ListAsync(limit: limit, from: from, to: to, after: after)).ShouldBeOfType<ShiftListRejected>().Field.ShouldBe(field);
 
+    [Theory]
+    [InlineData(100, "2026-11-01", "2026-12-01")]
+    [InlineData(1, "2026-11-30", "2026-11-30")]
+    public async Task TheLongestRangeAndTheLargestPageAreAccepted(int limit, string from, string to) =>
+        (await ListAsync(limit: limit, from: from, to: to)).ShouldBeOfType<ShiftsListed>();
+
+    [Fact]
+    public async Task TheFiltersReachTheQuery()
+    {
+        var worker = new EmployeeId(Guid.NewGuid());
+        _scope.Employees[worker] = new ShiftOwner(worker, new UserId(Guid.NewGuid()), Kitchen);
+
+        (await ListAsync(employee: worker.Value, team: Kitchen.Value, mark: ShiftMark.MissingClockOut)).ShouldBeOfType<ShiftsListed>();
+
+        _views.Filter!.Employee.ShouldBe(worker);
+        _views.Filter.Team.ShouldBe(Kitchen);
+        _views.Filter.Mark.ShouldBe(ShiftMark.MissingClockOut);
+        _views.Filter.From.ShouldBe(new DateOnly(2026, 11, 1));
+    }
+
     [Fact]
     public async Task AnEmployeeOrTeamOutsideReachIsNotFound()
     {
@@ -105,9 +125,10 @@ public sealed class ShiftViewTests
         string? after = null,
         Guid? employee = null,
         Guid? team = null,
-        bool admin = false) =>
+        bool admin = false,
+        ShiftMark? mark = null) =>
         new ListShiftsHandler(_views, _scope, _teams, new FakeClockSettings(), _accounts).HandleAsync(
-            new ListShiftsQuery(Company, Manager, admin, employee, team, DateOnly.Parse(from, CultureInfo.InvariantCulture), DateOnly.Parse(to, CultureInfo.InvariantCulture), null, after, limit),
+            new ListShiftsQuery(Company, Manager, admin, employee, team, DateOnly.Parse(from, CultureInfo.InvariantCulture), DateOnly.Parse(to, CultureInfo.InvariantCulture), mark, after, limit),
             TestContext.Current.CancellationToken);
 
     private Task<PresenceResult> PresenceAsync(Guid? team) =>

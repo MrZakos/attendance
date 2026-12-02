@@ -31,7 +31,7 @@ public sealed class PresenceTests
         }
 
         (await PresentAsync(manager, "/api/v1/attendance/presence", cancellationToken)).ShouldBe([cook.EmployeeId]);
-        (await PresentAsync(company.Admin, "/api/v1/attendance/presence", cancellationToken)).Order().ShouldBe(new[] { cook.EmployeeId, waiter.EmployeeId }.Order());
+        (await PresentAsync(company.Admin, "/api/v1/attendance/presence", cancellationToken)).ShouldBe([cook.EmployeeId, waiter.EmployeeId]);
         (await PresentAsync(company.Admin, $"/api/v1/attendance/presence?teamId={kitchen}", cancellationToken)).ShouldBe([cook.EmployeeId]);
     }
 

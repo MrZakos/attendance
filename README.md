@@ -117,7 +117,7 @@ The system is **not ready for paying customers yet**. The core protections are b
 - **Observability:** health checks, OpenTelemetry to the Aspire dashboard, and a local Prometheus and Grafana dashboard.
 - **CI on every pull request:**
   - a build with analyzers and warnings as errors;
-  - about 635 tests, 164 of them end to end against real SQL Server and Redis;
+  - about 640 tests, 166 of them end to end against real SQL Server and Redis;
   - a secret scan.
 
   The live time-source contract tests are a separate workflow, scheduled nightly and runnable on demand.

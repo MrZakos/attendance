@@ -1,5 +1,9 @@
+using System.Globalization;
 using System.Net;
 using System.Text.Json;
+using Attendance.Domain.Identity;
+using Attendance.Domain.Shifts;
+using Attendance.Domain.Time;
 
 namespace Attendance.EndToEnd.Tests;
 
@@ -49,6 +53,34 @@ internal static class Crew
         (await browser.SignInAsync(hired.SignInName, People.Password, cancellationToken)).ShouldBe(BrowserClient.EnrolMfa);
         await browser.EnrolAuthenticatorAsync(cancellationToken);
         return (browser, hired.EmployeeId);
+    }
+
+    public static Shift Open(People.Company company, Guid employee, string start)
+    {
+        ArgumentNullException.ThrowIfNull(company);
+
+        return Shift.Open(
+            new ShiftId(Guid.NewGuid()),
+            company.Id,
+            new EmployeeId(employee),
+            ClockTime.External(DateTimeOffset.Parse(start, CultureInfo.InvariantCulture), "time.now"));
+    }
+
+    public static Shift Flagged(People.Company company, Guid employee, string start)
+    {
+        var shift = Open(company, employee, start);
+        shift.FlagMissingClockOut();
+        return shift;
+    }
+
+    public static async Task InsertAsync(AppHostFixture fixture, People.Company company, IReadOnlyList<Shift> shifts, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(fixture);
+        ArgumentNullException.ThrowIfNull(company);
+
+        await using var writer = fixture.For(company.Id);
+        writer.AddRange(shifts);
+        await writer.SaveChangesAsync(cancellationToken);
     }
 
     internal sealed record Hired(Guid EmployeeId, string SignInName, string Code);

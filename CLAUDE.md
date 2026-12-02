@@ -258,8 +258,8 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
 - Manager views (FR-15), for the `Manager` policy:
   - `GET /api/v1/attendance/shifts?from&to` with optional `employeeId`, `teamId`, `flag` (`missing-clock-out`, `manual`, `corrected`, `voided`), `after` and `limit`: the shifts in reach by work date (at most 31 days), ordered by start and id and keyset-paged with `ShiftCursor` (the start's UTC ticks and the id; `limit` 1 to 100, default 100; `next` is null on the last page). Items carry the employee's id, personnel number, display name (one batch from the accounts database) and team, and the shift answer.
   - `GET /api/v1/attendance/presence` with an optional `teamId`: the open shifts in reach, oldest first. A flagged shift is not presence.
-  - `EfShiftViews` applies the same reach in SQL: an admin sees the company, anyone else the employees of the teams they manage plus their own shifts. An employee or team outside reach answers 404. The team filter follows the employee's current team.
-  - `ShiftId` is comparable (`IComparable` and the operators), so EF Core translates the keyset comparison to `[Id] > @after`. Manual shifts often share a start, so the id breaks the tie.
+  - `EfShiftViews` applies the read reach (`ShiftScope.MayReadAsync`) in SQL: an admin sees the company, anyone else the employees of the teams they manage plus their own shifts, so a Manager role left over without team links still lists its own shifts, which the corrections refuse. An employee or team outside reach answers 404. A team filter needs a team the caller manages (any team, for an admin), so a manager who only belongs to a team filters by their own employee id instead. The team filter follows the employee's current team. Presence has no page limit: one row per open shift in reach.
+  - `ShiftId` is comparable (`IComparable` and the operators), so EF Core translates the keyset comparison to `[Id] > @after`. Manual shifts often share a start, so the id breaks the tie. `CompareTo` follows SQL Server's uniqueidentifier order (`SqlGuid`), so a comparison in memory pages like the database.
 
 ## Time sources
 
