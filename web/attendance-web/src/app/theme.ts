@@ -1,0 +1,34 @@
+import { createTheme } from "@mui/material/styles";
+
+export const brandBlue = "#1F4E79";
+
+export const touchTarget = 48;
+
+export const theme = createTheme({
+  palette: {
+    primary: { main: brandBlue },
+  },
+  components: {
+    MuiCssBaseline: {
+      styleOverrides: {
+        "@media (prefers-reduced-motion: reduce)": {
+          "*, *::before, *::after": {
+            animationDuration: "0.01ms !important",
+            animationIterationCount: "1 !important",
+            transitionDuration: "0.01ms !important",
+            scrollBehavior: "auto !important",
+          },
+        },
+      },
+    },
+    MuiButton: {
+      styleOverrides: { root: { minHeight: touchTarget } },
+    },
+    MuiIconButton: {
+      styleOverrides: { root: { minWidth: touchTarget, minHeight: touchTarget } },
+    },
+    MuiMenuItem: {
+      styleOverrides: { root: { minHeight: touchTarget } },
+    },
+  },
+});

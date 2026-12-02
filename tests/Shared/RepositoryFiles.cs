@@ -1,4 +1,4 @@
-namespace Attendance.EndToEnd.Tests;
+namespace Attendance.Testing;
 
 internal static class RepositoryFiles
 {

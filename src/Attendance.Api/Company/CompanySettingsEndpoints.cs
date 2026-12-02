@@ -17,8 +17,12 @@ public static class CompanySettingsEndpoints
         ArgumentNullException.ThrowIfNull(api);
 
         var company = api.MapGroup("/company").RequireAuthorization(Policies.CompanyAdmin).WithTags("Company");
-        company.MapGet("/settings", GetAsync).Produces<CompanySettingsResponse>().ProducesProblem(StatusCodes.Status404NotFound);
+        company.MapGet("/settings", GetAsync)
+            .Produces<CompanySettingsResponse>()
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .AddOpenApiOperationTransformer(EntityTags.DocumentAnswer);
         company.MapPatch("/settings", UpdateAsync)
+            .AddOpenApiOperationTransformer(EntityTags.Document)
             .Produces<CompanySettingsResponse>()
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status404NotFound)

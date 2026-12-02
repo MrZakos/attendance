@@ -12,6 +12,19 @@ updates:
       microsoft-extensions:
         patterns: ["Microsoft.Extensions.*", "Microsoft.AspNetCore.*"]
 
+  - package-ecosystem: npm
+    directory: /web/attendance-web
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+    groups:
+      web:
+        patterns: ["*"]
+    ignore:
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
+
   - package-ecosystem: github-actions
     directory: /
     schedule:

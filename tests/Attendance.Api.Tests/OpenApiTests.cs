@@ -1,10 +1,11 @@
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Attendance.Testing;
 
-namespace Attendance.EndToEnd.Tests;
+namespace Attendance.Api.Tests;
 
-public sealed class OpenApiTests(AppHostFixture fixture)
+public sealed class OpenApiTests(ApiHost host) : IClassFixture<ApiHost>
 {
     private const string RewriteVariable = "ATTENDANCE_WRITE_OPENAPI";
     private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true, NewLine = "\n" };
@@ -13,9 +14,9 @@ public sealed class OpenApiTests(AppHostFixture fixture)
     public async Task PublishedDocumentMatchesTheApi()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        using var browser = fixture.NewBrowser();
+        using var client = host.CreateClient();
 
-        using var response = await browser.GetAsync("/openapi/v1.json", cancellationToken);
+        using var response = await client.GetAsync(new Uri("/openapi/v1.json", UriKind.Relative), cancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         var live = JsonNode.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
@@ -27,6 +28,6 @@ public sealed class OpenApiTests(AppHostFixture fixture)
         }
 
         var committed = JsonNode.Parse(await File.ReadAllTextAsync(published, cancellationToken));
-        JsonNode.DeepEquals(live, committed).ShouldBeTrue($"docs/openapi/v1.json is out of date; run the end-to-end tests once with {RewriteVariable}=1 and commit the file.");
+        JsonNode.DeepEquals(live, committed).ShouldBeTrue($"docs/openapi/v1.json is out of date; run dotnet test tests/Attendance.Api.Tests once with {RewriteVariable}=1 and commit the file.");
     }
 }

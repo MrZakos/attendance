@@ -37,7 +37,7 @@ public sealed class StubApi : IAsyncDisposable
     private async Task AnswerAsync(HttpContext context)
     {
         Paths.Enqueue(context.Request.Path);
-        if (context.Request.Path.StartsWithSegments("/slow", StringComparison.Ordinal))
+        if (context.Request.Path.StartsWithSegments("/slow", StringComparison.Ordinal) || context.Request.Path.StartsWithSegments("/assets/slow", StringComparison.Ordinal))
         {
             await Gate.Task.WaitAsync(context.RequestAborted);
         }

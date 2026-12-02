@@ -1,0 +1,34 @@
+import deAuth from "./de-CH/auth.json";
+import deCommon from "./de-CH/common.json";
+import deProblems from "./de-CH/problems.json";
+import enAuth from "./en/auth.json";
+import enCommon from "./en/common.json";
+import enProblems from "./en/problems.json";
+
+export const languages = ["de-CH", "en"] as const;
+
+export type Language = (typeof languages)[number];
+
+export const defaultLanguage: Language = "de-CH";
+
+export const nativeNames: Record<Language, string> = { "de-CH": "Deutsch", en: "English" };
+
+export const shortNames: Record<Language, string> = { "de-CH": "DE", en: "EN" };
+
+export const namespaces = ["common", "auth", "problems"] as const;
+
+export const resources = {
+  "de-CH": { common: deCommon, auth: deAuth, problems: deProblems },
+  en: { common: enCommon, auth: enAuth, problems: enProblems },
+} as const;
+
+export function isLanguage(value: unknown): value is Language {
+  return typeof value === "string" && (languages as readonly string[]).includes(value);
+}
+
+declare module "i18next" {
+  interface CustomTypeOptions {
+    defaultNS: "common";
+    resources: (typeof resources)["en"];
+  }
+}

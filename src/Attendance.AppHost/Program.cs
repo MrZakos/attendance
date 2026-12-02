@@ -4,6 +4,7 @@ const string ApiLoginName = "attendance_api";
 const string WorkerConnectionName = "attendance-worker";
 const string WorkerLoginName = "attendance_worker";
 const string PrometheusSetting = "Observability__PrometheusOtlpEndpoint";
+const int WebDevServerPort = 5173;
 
 var builder = DistributedApplication.CreateBuilder(args);
 
@@ -90,6 +91,19 @@ if (!builder.ExecutionContext.IsPublishMode)
     api.WithEnvironment(PrometheusSetting, metrics);
     gateway.WithEnvironment(PrometheusSetting, metrics);
     worker.WithEnvironment(PrometheusSetting, metrics);
+
+    if (!string.Equals(builder.Configuration["Web:DevServer"], "false", StringComparison.OrdinalIgnoreCase))
+    {
+        builder.AddViteApp("web", "../../web/attendance-web")
+            .WithNpm(installCommand: "ci")
+            .WithEndpoint("http", endpoint =>
+            {
+                endpoint.Port = WebDevServerPort;
+                endpoint.IsProxied = false;
+            })
+            .WithEnvironment("ATTENDANCE_GATEWAY", gateway.GetEndpoint("http"))
+            .WaitFor(gateway);
+    }
 
     if (!string.Equals(builder.Configuration["Observability:Grafana"], "false", StringComparison.OrdinalIgnoreCase))
     {
