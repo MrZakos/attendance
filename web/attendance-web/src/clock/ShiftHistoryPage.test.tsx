@@ -67,7 +67,7 @@ describe("a shift's history", () => {
     expect(screen.getByText(/^After: Dec 1, 2026, 8:00\sAM – 5:00\sPM$/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "To the timesheet" })).toHaveAttribute(
       "href",
-      "/timesheet?view=week&date=2026-12-01",
+      "/timesheet?view=month&date=2026-12-01",
     );
   });
 
