@@ -350,7 +350,7 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
 
 ## Layout
 
-- `src/Attendance.AppHost`: Aspire orchestration.
+- `src/Attendance.AppHost`: Aspire orchestration. The README's "The AppHost" section holds a full copy of its `Program.cs`: a change to that file copies the whole file into it in the same pull request (`ReadmeTests` fails otherwise).
 - `src/Attendance.ServiceDefaults`: telemetry, health, resilience.
 - `src/Attendance.Domain`, `src/Attendance.Application`, `src/Attendance.Infrastructure`: the layers.
 - `src/Attendance.Api`: Minimal API host, internal behind the gateway.
