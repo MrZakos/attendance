@@ -19,6 +19,17 @@
     "unsupported-media-type": "Dieses Format wird nicht unterstützt.",
     "server-error": "Auf dem Server ist ein Fehler aufgetreten. Bitte versuchen Sie es später nochmals.",
     "service-unavailable": "Der Dienst ist im Moment nicht verfügbar. Bitte versuchen Sie es gleich nochmals.",
-    "gateway-timeout": "Der Server hat zu lange für die Antwort gebraucht. Bitte versuchen Sie es nochmals."
+    "gateway-timeout": "Der Server hat zu lange für die Antwort gebraucht. Bitte versuchen Sie es nochmals.",
+    "activation-code-invalid": "Anmeldename oder Aktivierungscode ist ungültig, oder der Code ist abgelaufen.",
+    "password-rejected": "Das Passwort erfüllt die Regeln nicht.",
+    "second-factor-invalid": "Der Code ist nicht korrekt. Geben Sie den neusten Code aus Ihrer App ein.",
+    "passkey-invalid": "Der Passkey konnte nicht geprüft werden. Versuchen Sie es nochmals.",
+    "passkey-limit": "Sie können höchstens 10 Passkeys behalten. Entfernen Sie zuerst einen.",
+    "last-second-factor": "Fügen Sie zuerst einen weiteren Passkey oder eine Authenticator-App hinzu, bevor Sie diesen entfernen.",
+    "passkey-not-removed": "Der Passkey konnte nicht entfernt werden. Versuchen Sie es nochmals.",
+    "authenticator-not-enabled": "Wiederherstellungscodes brauchen zuerst eine Authenticator-App.",
+    "company-code-taken": "Eine andere Firma verwendet dieses Kürzel bereits.",
+    "company-has-admin": "Diese Firma hat bereits einen aktivierten Admin.",
+    "sign-in-name-taken": "Dieser Anmeldename ist vergeben."
   }
 }

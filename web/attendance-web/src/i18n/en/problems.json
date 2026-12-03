@@ -19,6 +19,17 @@
     "unsupported-media-type": "This format is not supported.",
     "server-error": "The server ran into an error. Please try again later.",
     "service-unavailable": "The service is unavailable right now. Please try again in a moment.",
-    "gateway-timeout": "The server took too long to answer. Please try again."
+    "gateway-timeout": "The server took too long to answer. Please try again.",
+    "activation-code-invalid": "The sign-in name or activation code is not valid, or the code has expired.",
+    "password-rejected": "The password does not meet the rules.",
+    "second-factor-invalid": "The code is not correct. Enter the newest code from your app.",
+    "passkey-invalid": "The passkey could not be checked. Try again.",
+    "passkey-limit": "You can keep at most 10 passkeys. Remove one first.",
+    "last-second-factor": "Add another passkey or an authenticator app before removing this one.",
+    "passkey-not-removed": "The passkey could not be removed. Try again.",
+    "authenticator-not-enabled": "Recovery codes need an authenticator app first.",
+    "company-code-taken": "Another company already uses this code.",
+    "company-has-admin": "This company already has an activated admin.",
+    "sign-in-name-taken": "This sign-in name is taken."
   }
 }

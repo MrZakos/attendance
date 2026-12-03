@@ -8,6 +8,7 @@ import { useMemo } from "react";
 import { I18nextProvider } from "react-i18next";
 import type { createBrowserRouter } from "react-router";
 import { RouterProvider } from "react-router/dom";
+import { ReauthenticationProvider } from "../auth/reauthentication";
 import { ServicesContext, type Services } from "./services";
 import { theme } from "./theme";
 
@@ -27,7 +28,9 @@ export function App({ services, translations, router, nonce }: AppProps) {
         <I18nextProvider i18n={translations}>
           <ServicesContext value={services}>
             <QueryClientProvider client={services.queryClient}>
-              <RouterProvider router={router} />
+              <ReauthenticationProvider>
+                <RouterProvider router={router} />
+              </ReauthenticationProvider>
             </QueryClientProvider>
           </ServicesContext>
         </I18nextProvider>

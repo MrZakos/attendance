@@ -94,7 +94,7 @@ describe("the sign-in page", () => {
     expect(signIn?.headers.get("X-XSRF-TOKEN")).toBe("token-1");
   });
 
-  it("explains that a second step is needed when the account has one", async () => {
+  it("moves on to the authenticator step when the account has one", async () => {
     renderApp(
       "/sign-in",
       signInServer(() => json(200, { next: "authenticator" })),
@@ -102,8 +102,10 @@ describe("the sign-in page", () => {
 
     await fillIn("admin@demo", "Company-Tour-2026");
 
-    expect(await screen.findByText("Two-step sign-in comes next")).toBeInTheDocument();
-    expect(screen.getByLabelText(/^password/i)).toHaveValue("");
+    expect(
+      await screen.findByRole("heading", { name: "Enter the code from your authenticator app" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText(/^password/i)).not.toBeInTheDocument();
   });
 
   it("reports a server error while reading the security token as a server error", async () => {

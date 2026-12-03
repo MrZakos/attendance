@@ -1,10 +1,12 @@
 using System.Security.Claims;
 using Attendance.Api.Auth;
+using Attendance.Application.Companies;
 using Attendance.Application.Messaging;
 using Attendance.Application.Platform;
 using Attendance.Application.Platform.AddCompanyAdmin;
 using Attendance.Application.Platform.ChangeCompanyStatus;
 using Attendance.Application.Platform.CreateCompany;
+using Attendance.Application.Platform.ListCompanies;
 using Attendance.Domain.Identity;
 using Attendance.Domain.Tenants;
 
@@ -17,6 +19,7 @@ public static class PlatformEndpoints
         ArgumentNullException.ThrowIfNull(api);
 
         var platform = api.MapGroup("/platform").RequireAuthorization(Policies.Operator).WithTags("Platform");
+        platform.MapGet("/tenants", ListAsync).Produces<CompanyListItemResponse[]>();
         platform.MapPost("/tenants", CreateAsync)
             .Produces<CompanyCreatedResponse>(StatusCodes.Status201Created)
             .ProducesValidationProblem()
@@ -29,6 +32,14 @@ public static class PlatformEndpoints
         platform.MapPost("/tenants/{id:guid}/suspend", SuspendAsync).Produces(StatusCodes.Status204NoContent).ProducesProblem(StatusCodes.Status404NotFound);
         platform.MapPost("/tenants/{id:guid}/resume", ResumeAsync).Produces(StatusCodes.Status204NoContent).ProducesProblem(StatusCodes.Status404NotFound);
         return api;
+    }
+
+    private static async Task<Microsoft.AspNetCore.Http.HttpResults.Ok<CompanyListItemResponse[]>> ListAsync(
+        IQueryHandler<ListCompaniesQuery, IReadOnlyList<CompanyListing>> handler,
+        CancellationToken cancellationToken)
+    {
+        var companies = await handler.HandleAsync(new ListCompaniesQuery(), cancellationToken);
+        return TypedResults.Ok(companies.Select(company => new CompanyListItemResponse(company.Id.Value, company.Code, company.Name, company.Status, company.TimeZoneId)).ToArray());
     }
 
     private static async Task<IResult> CreateAsync(

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { failureFromError, failureOf, type Failure } from "../api/problems";
+import { leavePage } from "../app/leavePage";
 import { useServices } from "../app/services";
 import { signInPath } from "./returnPath";
 
@@ -24,7 +25,7 @@ export function useSignOut(): SignOut {
     try {
       const { response, error } = await api.POST("/auth/sign-out");
       if (response.ok || response.status === 401) {
-        window.location.assign(signInPath);
+        leavePage(signInPath);
         return;
       }
 

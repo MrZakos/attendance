@@ -14,6 +14,7 @@ internal static class SecurityMigrations
     private const string Predicate = "[security].[TenantAccessPredicate]";
     public const string CompaniesForJobs = "[security].[CompaniesForJobs]";
     public const string FlagMissingClockOut = "[security].[FlagMissingClockOut]";
+    public const string CompanyDirectory = "[security].[CompanyDirectory]";
 
     public static void AddTenantIsolation(this MigrationBuilder migrationBuilder, params string[] tables)
     {
@@ -166,6 +167,21 @@ internal static class SecurityMigrations
         migrationBuilder.Sql($"DROP PROCEDURE {FlagMissingClockOut};");
         migrationBuilder.Sql($"DROP PROCEDURE {CompaniesForJobs};");
     }
+
+    public static void AddCompanyDirectory(this MigrationBuilder migrationBuilder)
+    {
+        migrationBuilder.Sql($"""
+            CREATE PROCEDURE {CompanyDirectory}
+            WITH EXECUTE AS OWNER
+            AS
+            SET NOCOUNT ON;
+            SELECT [Id], [Code], [Name], [Status], [TimeZoneId] FROM [dbo].[{TenantTables.CompaniesTable}] ORDER BY [Name], [Id];
+            """);
+        migrationBuilder.Sql($"GRANT EXECUTE ON OBJECT::{CompanyDirectory} TO [{DatabasePrincipals.AppRole}];");
+    }
+
+    public static void DropCompanyDirectory(this MigrationBuilder migrationBuilder) =>
+        migrationBuilder.Sql($"DROP PROCEDURE {CompanyDirectory};");
 
     public static void UseSerialPlans(this MigrationBuilder migrationBuilder) =>
         migrationBuilder.Sql("ALTER DATABASE SCOPED CONFIGURATION SET MAXDOP = 1;", suppressTransaction: true);

@@ -5,7 +5,7 @@
 **A multi-tenant employee attendance system in which no clock time comes from a device.** Employees clock in and out from a browser; the server takes every clock time from an external Europe/Zurich time source and stores it with its UTC offset. Many companies share one deployment, and each company's data is isolated twice: in EF Core and in SQL Server row-level security.
 
 - **Built with** .NET 11, Aspire 17, Minimal APIs, EF Core 11 on SQL Server, a YARP gateway, and Redis for job locks only. The browser app is React 19 with Vite, TypeScript 7 and MUI, served by the API from the same origin.
-- **Where it stands:** Phases 0 to 6 are merged and tested, and Phase 7, the browser app, is under way. About 810 .NET tests and 62 web app tests run on every pull request; 207 of the .NET tests run end to end against real SQL Server and Redis, 12 of those in Chromium. It is a demo proof of concept, not yet ready for paying customers ([production readiness](#production-readiness)).
+- **Where it stands:** Phases 0 to 6 are merged and tested, and Phase 7, the browser app, is under way. About 815 .NET tests and 111 web app tests run on every pull request; 214 of the .NET tests run end to end against real SQL Server and Redis, 16 of those in Chromium. It is a demo proof of concept, not yet ready for paying customers ([production readiness](#production-readiness)).
 - **Read more:**
   - [Specification and implementation plan](https://claude.ai/artifact/2Bn8VRswC8dcU11gqaxbWB), the source of truth;
   - [one-page summary](https://claude.ai/artifact/CeLc34fqBNeBV499VAE8mo);
@@ -113,9 +113,9 @@ The system is presented as a demo proof of concept, so `aspire run` and every de
   - manager: `otpauth://totp/Attendance:manager%40demo?secret=DEMOMANAGERDEMOMANAGERDEMOMANAGE&issuer=Attendance&digits=6`
 
   The keys never change, so the app keeps working although the local database starts empty on every run.
-- **Signing in**: `POST /auth/sign-in` with the sign-in name and password, then `POST /auth/sign-in/authenticator` with the app's current code (not for the employee).
+- **Signing in**: in the app, the password and then the authenticator app's current code (not for the employee). Through the API: `POST /auth/sign-in`, then `POST /auth/sign-in/authenticator` with the code.
 - **One person per account at a time**: each code works once, so two people signing in as the same account close together refuse each other's codes for up to about a minute, and failed codes count towards the 15-minute lockout.
-- **Anyone who can read this README can sign in to a deployment while the demo is on**, also as a platform operator. That operator can create, suspend and resume any company, and invite an admin into any company whose own admin has not activated yet. Visitors can change or break the demo; running the migrations job again, or `aspire run` locally, puts the four accounts, Demo AG and its team back, and removes passkeys and recovery codes visitors added to them.
+- **Anyone who can read this README can sign in to a deployment while the demo is on**, also as a platform operator. That operator sees every company in a list, can create, suspend and resume any company, and can invite an admin into any company whose own admin has not activated yet. Visitors can change or break the demo; running the migrations job again, or `aspire run` locally, puts the four accounts, Demo AG and its team back, and removes passkeys and recovery codes visitors added to them.
 - **Real customers start on a fresh database with the demo off**: deploy them with the AppHost parameter `demo-accounts` set to `false`, and never switch the demo on where real companies live. Setting `false` on a demo deployment deactivates the four accounts, ends their sessions, and then suspends Demo AG and every company the platform audit records as created by the demo operator, on the next migrations run; every later run with the demo off suspends them again. Admins it invited into other companies are out of its reach. The real operator, `operator@platform`, is never a demo account. Setting it back to `true` restores the four.
 
 ## Run locally
@@ -147,9 +147,9 @@ The system is presented as a demo proof of concept, so `aspire run` and every de
    - The Scalar page at http://localhost:5080/scalar lists the endpoints, and the published contract is [`docs/openapi/v1.json`](docs/openapi/v1.json).
    - Grafana opens from its link on the dashboard, with the "Attendance core metrics" dashboard: requests, response times, rate-limit refusals, clock actions by outcome, time-source health, job runs and the shifts the sweep flagged.
 4. **Secrets**: the AppHost generates the SQL passwords, the operator's activation code (`operator-activation-code`) and Grafana's admin password (`grafana-admin-password`) as parameters. The dashboard shows them. Aspire keeps them in `%USERPROFILE%\.aspire\secrets\<UserSecretsId>\Development.json`, not in `dotnet user-secrets`.
-5. **Sign in**: the [demo accounts](#demo-accounts) work at once. In the app, the employee signs in with the password; the second step for the other roles comes with Phase 7b, until then through the API. The real first operator is created by `migrations` too:
-   1. Activate `operator@platform` with `POST /auth/activate` and the `operator-activation-code`.
-   2. Sign in with `POST /auth/sign-in`, then enrol an authenticator app through `/auth/mfa/authenticator`, or a passkey through `/auth/passkeys`.
+5. **Sign in**: the [demo accounts](#demo-accounts) work at once, in the app at http://localhost:5080 or through the API. The real first operator is created by `migrations` too:
+   1. Activate `operator@platform` on the app's activation page (`/activate`) with the `operator-activation-code`, or with `POST /auth/activate`.
+   2. Sign in; the app then sets up the second step, an authenticator app or a passkey. Through the API: `POST /auth/sign-in`, then `/auth/mfa/authenticator` or `/auth/passkeys`.
 
    Every POST, PUT, PATCH and DELETE needs the token from `GET /auth/antiforgery` in the `X-XSRF-TOKEN` header, with the cookies kept between calls. The token belongs to the signed-in user, so fetch it again after signing in. An authenticator app can be enrolled with plain HTTP calls; a passkey needs a WebAuthn client, such as a browser.
 6. **Stop** with Ctrl+C.
@@ -161,7 +161,7 @@ Business endpoints are versioned under `/api/v1`; sign-in lives under `/auth`. T
 | Area | Endpoints | Who |
 | --- | --- | --- |
 | Sign-in and factors | `GET /auth/antiforgery`, `GET /auth/session`, `POST /auth/activate`, `POST /auth/sign-in`, `POST /auth/sign-in/authenticator`, `POST /auth/sign-in/recovery-code`, `POST /auth/passkey/request-options`, `POST /auth/sign-in/passkey`, `POST /auth/sign-out`; `POST /auth/mfa/authenticator`, `POST /auth/mfa/authenticator/enable`, `POST /auth/mfa/recovery-codes`; `POST /auth/passkeys/creation-options`, `POST`, `GET /auth/passkeys`, `DELETE /auth/passkeys/{id}` | Anyone; sign-out and the factor endpoints need a signed-in session |
-| Companies | `POST /api/v1/platform/tenants`, `POST .../tenants/{id}/admins`, `POST .../tenants/{id}/suspend`, `POST .../tenants/{id}/resume` | Platform operator |
+| Companies | `GET` and `POST /api/v1/platform/tenants`, `POST .../tenants/{id}/admins`, `POST .../tenants/{id}/suspend`, `POST .../tenants/{id}/resume` | Platform operator |
 | Company settings | `GET`, `PATCH /api/v1/company/settings` | Company admin |
 | Employees | `GET`, `POST /api/v1/employees`; `POST /api/v1/employees/import`; `GET`, `PUT /api/v1/employees/{id}`; `POST .../{id}/deactivate`, `POST .../{id}/reactivate`; `POST .../{id}/activation-code`, `POST .../{id}/second-factor/reset`; `GET .../{id}/data-export` | Company admin |
 | Teams | `GET`, `POST /api/v1/teams`; `PATCH /api/v1/teams/{id}`; `PUT /api/v1/teams/{id}/managers` | Company admin |
@@ -244,10 +244,10 @@ The system is **not ready for paying customers yet**. The core protections are b
 - **Data export:** one person's records as a JSON file for an access request: company admins only, audited, never a secret.
 - **Front door:** a YARP gateway as the only public endpoint, with rate limits per client address, limits on requests in flight, body size and time, and trusted forwarded headers.
 - **Security headers:** a self-only Content Security Policy with a fresh nonce on every page and `frame-ancestors 'none'`, `X-Content-Type-Options: nosniff` on every answer, and HSTS outside Development.
-- **Web app (Phase 7a):** password sign-in and sign-out, the overview and About in German and English, installable from the browser, with a client generated from the API contract.
+- **Web app (Phases 7a and 7b):** sign-in with an authenticator code, a recovery code or a passkey; activation; setting up the second step with the recovery codes shown once; the account page with passkeys and new recovery codes; a sign-in again before sensitive changes; the operator's companies with invitations, suspend and resume. In German and English, installable from the browser, with a client generated from the API contract.
 - **Demo:** one documented account per role, put back into its documented state by every migrations run, and switched off with one parameter.
 - **Observability:** health checks, OpenTelemetry to the Aspire dashboard, and a local Prometheus and Grafana dashboard.
-- **CI on every pull request:** a build with analyzers and warnings as errors; about 750 tests, 187 of them end to end against real SQL Server and Redis; a secret scan. The live time-source contract tests run nightly and on demand.
+- **CI on every pull request:** a build with analyzers and warnings as errors; about 815 .NET tests, 214 of them end to end against real SQL Server and Redis, and 111 web app tests; a secret scan. The live time-source contract tests run nightly and on demand.
 - **Security documentation:** a [STRIDE threat model](docs/threat-model.md) and a [decision record](DECISIONS.md).
 
 ### Outstanding
@@ -258,7 +258,7 @@ The system is **not ready for paying customers yet**. The core protections are b
 | Payroll | A real month lock and export: the endpoints answer with samples (owner decision 2026-12-02) | Not planned |
 | Retention | No purge: records are kept, and the company's retention setting has no effect (owner decision 2026-12-02) | Not planned |
 | Contract end | No export or deletion of a company's data when a customer leaves; it is done by hand in the database (owner decision 2026-12-02) | Not planned |
-| User interface | Two-step sign-in, enrolment and the account page; the operator, employee, manager and admin screens | 7b to 7d |
+| User interface | The employee, manager and admin screens | 7c and 7d |
 | Hardening | Load test of the shift-change peak (shared time readings), security review and penetration test, outage drills, alerts, restore drill, runbooks | 8 |
 | Supply chain | Dependency, licence and container scanning and an OWASP ZAP baseline in CI. gitleaks and Dependabot already run; CodeQL needs paid GitHub Advanced Security on a private repository | 8 (proposed; the specification sets no phase) |
 | Hosting | Azure Switzerland North: Container Apps, Azure SQL Database, Key Vault; staging and production; migrations as a job; trusted networks for forwarded headers; the production passkey domain and a non-default operator sign-in name; production monitoring; the worker's database identity in `attendance_jobs`, like the API's in `attendance_app` | 9 |
@@ -314,7 +314,7 @@ npm test
   - the job's company cursor: a failing company does not stop the rest, and a cut-short run resumes where it stopped.
   - The data export's audit read keeps one SQL shape, with a single JSON parameter, for 3 or 3,000 shifts.
   - The live contract tests run only with `ATTENDANCE_LIVE_TESTS=1`.
-- `web/attendance-web` (Vitest): the antiforgery token (shared, sent on writes only, dropped after a 401 and retried once after a refusal), problem messages, the return path after sign-in, the first language and both languages' texts, times in the company's zone, the sign-in page, the app's pages and the navigation, and a failed sign-out.
+- `web/attendance-web` (Vitest): the antiforgery token (shared, sent on writes only, dropped after a 401 and retried once after a refusal), problem messages, the return path after sign-in, the first language and both languages' texts, times in the company's zone, the sign-in page with every second step, activation and the password rules, enrolment with the recovery codes, the account page, the sign-in again before a change (someone else's passkey reloads the app), the operator's companies, the app's pages and the navigation, and a failed sign-out.
 - `tests/Attendance.Api.Tests`: the OpenAPI document against `docs/openapi/v1.json`, in process; the web app's hosting: a fresh nonce on every page, no spelling of the page's path without its policy, assets cached for a year and missing ones answered before authentication, the paths kept for the API, and a missing build; the production cookie settings, the MFA and passkey rules (the 10-minute rule for sensitive changes included), problem codes, the JSON context and the Idempotency-Key header; the payroll samples: month values, the sample table, the CSV file and the XLSX workbook, checked by the Open XML validator; the data export's file name, and a walk over its types that finds no secret field.
 - `tests/Attendance.Gateway.Tests`: the gateway on a real Kestrel against a stub API: the per-address allowance, requests in flight, body size, the time limits (the import route's included), its own health, the client address it forwards, the security headers, and reading assets outside the token bucket but not outside the requests in flight; plus the address grouping and the trusted forwarded headers shared with the API.
 - `tests/Attendance.Architecture.Tests`: the layer rules (Domain, then Application, then Infrastructure; no layer depends on a host).
@@ -331,6 +331,8 @@ npm test
   - another company's ids answering 404 for every id in the contract;
   - the AppHost model: the web dev server's folder and port, and the switch that leaves it out;
   - the web app in Chromium: the page loads under its policy with no violation, deep links, paths outside the app and the page template never served without its policy, the first language and the switch, the manifest and icons, sign-in, a wrong password and sign-out, with screenshots in German and English on a phone and a desktop;
+  - the operator's way in Chromium (FR-01): the operator signs in with the authenticator, creates a company and invites its admin; the admin activates, sets up an authenticator app, keeps the recovery codes and signs in with one; suspend and resume refuse and allow sign-in;
+  - passkeys in Chromium's virtual authenticator: a passkey as the second step, and removing a passkey after signing in again with it;
   - the session's description of the person: company, zone, sign-in time and second-factor state;
   - corrections: the 2026 clock-change hours and the refusals of both years, a double submit, versions, overlaps, a manager's reach, and the employee's history and timesheet after a correction and a void;
   - manager views: a team's shifts with marks and pages, two shifts sharing a start, filters outside reach, and who is clocked in now;
@@ -364,4 +366,4 @@ Phases 0 to 6 are merged. Phase 5 meets its gate in CI; one local walkthrough of
 | 4 Clocking API | Adding employees, clock-in and clock-out, status and timesheets | [#6](https://github.com/MrZakos/attendance/pull/6), [#7](https://github.com/MrZakos/attendance/pull/7) |
 | 5 Management | Gateway and metrics; employees, teams, managers, resets and the CSV import; demo accounts; corrections and manager views; the audit log; the worker's jobs | [#8](https://github.com/MrZakos/attendance/pull/8) to [#21](https://github.com/MrZakos/attendance/pull/21) |
 | 6 Payroll samples and data export | Payroll endpoints that answer with samples; one person's data as a JSON file | [#24](https://github.com/MrZakos/attendance/pull/24), [#25](https://github.com/MrZakos/attendance/pull/25) |
-| 7 Web app (under way) | 7a: the app served by the API under a strict CSP, the client generated from the contract, password sign-in, the overview and About in German and English | [#26](https://github.com/MrZakos/attendance/pull/26) |
+| 7 Web app (under way) | 7a: the app served by the API under a strict CSP, the client generated from the contract, password sign-in, the overview and About in German and English. 7b: every second step, activation, enrolment, the account page, signing in again before sensitive changes, and the operator's companies | [#26](https://github.com/MrZakos/attendance/pull/26), [#27](https://github.com/MrZakos/attendance/pull/27) |

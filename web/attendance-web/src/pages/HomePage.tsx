@@ -5,14 +5,20 @@ import Container from "@mui/material/Container";
 import Typography from "@mui/material/Typography";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { Navigate } from "react-router";
 import { displayTimeZone, knownRoles, useSession } from "../auth/session";
 import { formatDateTime } from "../format/dateTime";
+import { companyRoles } from "../layout/navigation";
 
 export function HomePage() {
   const { t, i18n } = useTranslation();
   const { data } = useSession();
   if (data?.signedIn !== true) {
     return null;
+  }
+
+  if (!knownRoles(data).some((role) => companyRoles.includes(role))) {
+    return <Navigate to="/platform/companies" replace />;
   }
 
   const zone = displayTimeZone(data);

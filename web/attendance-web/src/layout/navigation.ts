@@ -1,17 +1,26 @@
 import HomeOutlined from "@mui/icons-material/HomeOutlined";
+import BusinessOutlined from "@mui/icons-material/BusinessOutlined";
 import InfoOutlined from "@mui/icons-material/InfoOutlined";
 import type { SvgIconComponent } from "@mui/icons-material";
 import type { Role } from "../auth/session";
 
 export type NavigationItem = {
   to: string;
-  label: "nav.home" | "nav.about";
+  label: "nav.home" | "nav.companies" | "nav.about";
   icon: SvgIconComponent;
   roles?: readonly Role[];
 };
 
+export const companyRoles: readonly Role[] = ["Employee", "Manager", "CompanyAdmin"];
+
 const items: readonly NavigationItem[] = [
-  { to: "/", label: "nav.home", icon: HomeOutlined },
+  { to: "/", label: "nav.home", icon: HomeOutlined, roles: companyRoles },
+  {
+    to: "/platform/companies",
+    label: "nav.companies",
+    icon: BusinessOutlined,
+    roles: ["Operator"],
+  },
   { to: "/about", label: "nav.about", icon: InfoOutlined },
 ];
 

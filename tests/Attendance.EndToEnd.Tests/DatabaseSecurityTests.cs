@@ -57,6 +57,11 @@ public sealed class DatabaseSecurityTests(AppHostFixture fixture)
         ["TeamManagers"] = ["DELETE", "INSERT", "SELECT"],
     };
 
+    private static readonly Dictionary<string, string[]> ProcedureGrants = new(StringComparer.Ordinal)
+    {
+        ["CompanyDirectory"] = ["EXECUTE"],
+    };
+
     [Fact]
     public async Task EveryCompanyTableHasAFilterAndBothBlockPredicates()
     {
@@ -137,13 +142,13 @@ public sealed class DatabaseSecurityTests(AppHostFixture fixture)
             .GroupBy(row => (string)row[0], StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.Select(row => (string)row[1]).Order(StringComparer.Ordinal).ToArray(), StringComparer.Ordinal);
 
-        foreach (var (table, expected) in AccountsGrants.Concat(CompanyGrants))
+        foreach (var (table, expected) in AccountsGrants.Concat(CompanyGrants).Concat(ProcedureGrants))
         {
             byTable.ShouldContainKey(table);
             byTable[table].ShouldBe(expected, table);
         }
 
-        byTable.Keys.Where(table => !AccountsGrants.ContainsKey(table) && !CompanyGrants.ContainsKey(table)).ShouldBeEmpty();
+        byTable.Keys.Where(table => !AccountsGrants.ContainsKey(table) && !CompanyGrants.ContainsKey(table) && !ProcedureGrants.ContainsKey(table)).ShouldBeEmpty();
 
         byTable.ShouldNotContainKey("__AccountsMigrationsHistory");
         byTable.ShouldNotContainKey("__EFMigrationsHistory");
@@ -300,7 +305,7 @@ public sealed class DatabaseSecurityTests(AppHostFixture fixture)
     }
 
     [Fact]
-    public async Task OnlyTheJobProceduresRunAsAnotherPrincipal()
+    public async Task OnlyTheOwnerProceduresRunAsAnotherPrincipal()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
 
@@ -309,8 +314,40 @@ public sealed class DatabaseSecurityTests(AppHostFixture fixture)
             cancellationToken);
         var owner = await fixture.QueryAsync("SELECT USER_NAME([principal_id]) FROM sys.schemas WHERE [name] = N'security';", cancellationToken);
 
-        modules.Select(row => (string)row[0]).Order(StringComparer.Ordinal).ShouldBe(["security.CompaniesForJobs", "security.FlagMissingClockOut"]);
+        modules.Select(row => (string)row[0]).Order(StringComparer.Ordinal).ShouldBe(["security.CompaniesForJobs", "security.CompanyDirectory", "security.FlagMissingClockOut"]);
         owner.ShouldHaveSingleItem()[0].ShouldBe("dbo");
+    }
+
+    [Fact]
+    public async Task ApiLoginSeesEveryCompanyOnlyThroughTheDirectory()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var platform = await fixture.OperatorAsync(cancellationToken);
+        var (first, _) = await People.NewCompanyAsync(platform, cancellationToken);
+        var (second, _) = await People.NewCompanyAsync(platform, cancellationToken);
+        await using var connection = new SqlConnection(fixture.ApiConnectionString());
+        await connection.OpenAsync(cancellationToken);
+
+        await using (var direct = connection.CreateCommand())
+        {
+            direct.CommandText = "SELECT COUNT(*) FROM [dbo].[Tenants];";
+            ((int)(await direct.ExecuteScalarAsync(cancellationToken))!).ShouldBe(0);
+        }
+
+        var listed = new List<Guid>();
+        await using (var procedure = connection.CreateCommand())
+        {
+            procedure.CommandText = "[security].[CompanyDirectory]";
+            procedure.CommandType = CommandType.StoredProcedure;
+            await using var reader = await procedure.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                listed.Add(reader.GetGuid(0));
+            }
+        }
+
+        listed.ShouldContain(first);
+        listed.ShouldContain(second);
     }
 
     [Fact]

@@ -1,8 +1,10 @@
-import { useQuery } from "@tanstack/react-query";
+import { queryOptions, useQuery } from "@tanstack/react-query";
 import { useCallback } from "react";
+import type { ApiClient } from "../api/client";
 import { FailureError, failureOf } from "../api/problems";
 import type { components } from "../api/schema";
 import { sessionQueryKey, useServices } from "../app/services";
+import { shownTimeZone } from "../format/dateTime";
 
 export type Session = components["schemas"]["SessionView"];
 
@@ -12,9 +14,8 @@ export type Role = (typeof roles)[number];
 
 export const platformTimeZone = "Europe/Zurich";
 
-export function useSession() {
-  const { api } = useServices();
-  return useQuery({
+export function sessionQuery(api: ApiClient) {
+  return queryOptions({
     queryKey: sessionQueryKey,
     queryFn: async (): Promise<Session> => {
       const { data, error, response } = await api.GET("/auth/session");
@@ -27,11 +28,24 @@ export function useSession() {
   });
 }
 
+export function useSession() {
+  const { api } = useServices();
+  return useQuery(sessionQuery(api));
+}
+
 export function useResetIdentity(): () => Promise<void> {
   const { antiforgery, queryClient } = useServices();
   return useCallback(async () => {
     antiforgery.forget();
     await queryClient.resetQueries();
+  }, [antiforgery, queryClient]);
+}
+
+export function useRefreshIdentity(): () => Promise<void> {
+  const { antiforgery, queryClient } = useServices();
+  return useCallback(async () => {
+    antiforgery.forget();
+    await queryClient.invalidateQueries();
   }, [antiforgery, queryClient]);
 }
 
@@ -44,5 +58,5 @@ export function needsSecondStep(session: Session): boolean {
 }
 
 export function displayTimeZone(session: Session): string {
-  return session.timeZone ?? platformTimeZone;
+  return shownTimeZone(session.timeZone ?? platformTimeZone, platformTimeZone);
 }

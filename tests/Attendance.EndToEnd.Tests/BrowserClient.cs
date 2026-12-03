@@ -12,6 +12,8 @@ public sealed class BrowserClient : IDisposable
     public const string Passkey = "passkey";
     private const string AntiforgeryHeader = "X-XSRF-TOKEN";
     private readonly HttpClient _client;
+    private readonly Lock _codeGate = new();
+    private long _lastCodeStep = long.MinValue;
 
     public BrowserClient(Uri address)
     {
@@ -123,7 +125,7 @@ public sealed class BrowserClient : IDisposable
         var key = (await setup.Content.ReadFromJsonAsync<JsonElement>(cancellationToken)).GetProperty("sharedKey").GetString()!;
         AuthenticatorKey = key.Replace(" ", string.Empty, StringComparison.Ordinal).ToUpperInvariant();
 
-        using var enable = await PostAsync("/auth/mfa/authenticator/enable", new { code = CurrentCode(0) }, cancellationToken);
+        using var enable = await PostAsync("/auth/mfa/authenticator/enable", new { code = await UnusedCodeAsync(cancellationToken) }, cancellationToken);
         enable.StatusCode.ShouldBe(HttpStatusCode.OK, await enable.Content.ReadAsStringAsync(cancellationToken));
         RecoveryCodes = [.. (await enable.Content.ReadFromJsonAsync<JsonElement>(cancellationToken)).GetProperty("recoveryCodes").EnumerateArray().Select(code => code.GetString()!)];
     }
@@ -158,6 +160,26 @@ public sealed class BrowserClient : IDisposable
 
     public string CurrentCode(int stepsAhead) =>
         Totp.Code(AuthenticatorKey ?? throw new InvalidOperationException("No authenticator is enrolled."), Totp.StepAt(DateTimeOffset.UtcNow) + stepsAhead);
+
+    public async Task<string> UnusedCodeAsync(CancellationToken cancellationToken)
+    {
+        var key = AuthenticatorKey ?? throw new InvalidOperationException("No authenticator is enrolled.");
+        while (true)
+        {
+            lock (_codeGate)
+            {
+                var current = Totp.StepAt(DateTimeOffset.UtcNow);
+                var step = Math.Max(current, _lastCodeStep + 1);
+                if (step <= current + 1)
+                {
+                    _lastCodeStep = step;
+                    return Totp.Code(key, step);
+                }
+            }
+
+            await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken);
+        }
+    }
 
     public async Task<JsonElement> SessionAsync(CancellationToken cancellationToken)
     {

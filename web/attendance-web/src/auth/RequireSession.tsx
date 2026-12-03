@@ -1,11 +1,10 @@
 import { Navigate, Outlet, useLocation } from "react-router";
 import { failureFromError } from "../api/problems";
 import { LoadFailure, Loading } from "../layout/LoadState";
-import { signInLocation } from "./returnPath";
-import { SecondStepNotice } from "./SecondStepNotice";
-import { needsSecondStep, useSession } from "./session";
+import { enrolPath, signInLocation } from "./returnPath";
+import { needsSecondStep, useSession, type Role } from "./session";
 
-export function RequireSession() {
+export function RequireSession({ allowEnrolment = false }: { allowEnrolment?: boolean }) {
   const { data, error, refetch } = useSession();
   const location = useLocation();
 
@@ -26,9 +25,14 @@ export function RequireSession() {
     );
   }
 
-  if (needsSecondStep(data)) {
-    return <SecondStepNotice />;
+  if (needsSecondStep(data) && !allowEnrolment) {
+    return <Navigate to={enrolPath} replace />;
   }
 
   return <Outlet />;
+}
+
+export function RequireRole({ needs }: { needs: Role }) {
+  const { data } = useSession();
+  return data?.roles.includes(needs) === true ? <Outlet /> : <Navigate to="/" replace />;
 }
