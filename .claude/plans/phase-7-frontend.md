@@ -10,7 +10,7 @@ Phases 0 to 6 are merged: everything works through the API, but only with techni
 - an installable app manifest;
 - Vitest and Playwright.
 
-**Gate G2:** every functional requirement, FR-01 to FR-22, passes in the browser.
+**Gate G2:** every functional requirement, FR-01 to FR-22, passes in the browser. **Met** in #37: [`docs/g2-report.md`](../../docs/g2-report.md).
 
 **Your decisions (2026-12-02):**
 - MUI's standard look in **deep blue #1F4E79**, with no mocks. Each UI pull request comes with German and English screenshots for you to approve.
@@ -238,7 +238,7 @@ For each pull request:
 - **Approval:** I send you the German and English screenshots (phone and desktop) and wait for your OK.
 - **Review and merge:** the independent review goes round by round until nothing above minor remains, then a squash-merge after green CI.
 
-After 7d comes the G2 report: every FR mapped to a passing browser test. The local `aspire run` walkthrough also covers the UI once the machine has memory free.
+After 7d comes the G2 report: every FR mapped to a passing browser test. Done in #37 ([`docs/g2-report.md`](../../docs/g2-report.md)); 7d-2 and 7d-3 went out together as that one last pull request (owner decision 2026-12-03), and the project closed as a complete, tested demo. The local `aspire run` walkthrough, which also covers the UI, stays open until the machine has memory free.
 
 ## Risks and limitations
 

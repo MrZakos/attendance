@@ -1,7 +1,11 @@
 import { Navigate, type RouteObject } from "react-router";
+import { AuditPage } from "../admin/AuditPage";
 import { EmployeePage } from "../admin/EmployeePage";
 import { EmployeesPage } from "../admin/EmployeesPage";
 import { ImportPage } from "../admin/ImportPage";
+import { PayrollPage } from "../admin/PayrollPage";
+import { SettingsPage } from "../admin/SettingsPage";
+import { TeamsPage } from "../admin/TeamsPage";
 import { AccountPage } from "../auth/AccountPage";
 import { ActivatePage } from "../auth/ActivatePage";
 import { EnrolPage } from "../auth/EnrolPage";
@@ -58,7 +62,11 @@ export const routes: RouteObject[] = [
               { path: "admin", element: <Navigate to="/admin/employees" replace /> },
               { path: "admin/employees", element: <EmployeesPage /> },
               { path: "admin/employees/:id", element: <EmployeePage /> },
+              { path: "admin/teams", element: <TeamsPage /> },
               { path: "admin/import", element: <ImportPage /> },
+              { path: "admin/payroll", element: <PayrollPage /> },
+              { path: "admin/audit", element: <AuditPage /> },
+              { path: "admin/settings", element: <SettingsPage /> },
             ],
           },
           {

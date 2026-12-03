@@ -63,7 +63,7 @@ public static class CompanySettingsEndpoints
             new UpdateCompanySettingsCommand(
                 tenants.RequiredCompany(),
                 expectedVersion,
-                request.MissingClockOutLimitHours is { } hours ? TimeSpan.FromHours(hours) : null,
+                request.MissingClockOutLimitHours,
                 request.RetentionYears,
                 request.RequireEmployeeMfa,
                 new UserId(Guid.Parse(principal.FindFirstValue(ClaimTypes.NameIdentifier) ?? throw new InvalidOperationException("The session has no user.")))),

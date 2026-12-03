@@ -48,7 +48,7 @@ export function EmployeesPage() {
   const { data: session } = useSession();
   const [params, setParams] = useSearchParams();
   const [adding, setAdding] = useState(false);
-  const [notice, setNotice] = useState<string>();
+  const [added, setAdded] = useState<string>();
   const firstNew = useFirstNewFocus();
   const teams = useQuery(teamsQuery(api));
   const requestedStatus = params.get("status");
@@ -122,7 +122,7 @@ export function EmployeesPage() {
             startIcon={<PersonAddAlt1Outlined />}
             disabled={teams.data === undefined}
             onClick={() => {
-              setNotice(undefined);
+              setAdded(undefined);
               setAdding(true);
             }}
           >
@@ -141,7 +141,10 @@ export function EmployeesPage() {
             <StatusFilter value={status} onChange={(chosen) => update({ status: chosen })} />
           </Stack>
         )}
-        <Notice message={notice} onClose={() => setNotice(undefined)} />
+        <Notice
+          message={added === undefined ? undefined : t("employees.added", { name: added })}
+          onClose={() => setAdded(undefined)}
+        />
         {employees.data === undefined ? (
           failure === null ? (
             <Loading />
@@ -179,7 +182,7 @@ export function EmployeesPage() {
           onTeamMissing={() => void teams.refetch()}
           onDone={(name) => {
             setAdding(false);
-            setNotice(t("employees.added", { name }));
+            setAdded(name);
           }}
           onClose={() => setAdding(false)}
         />

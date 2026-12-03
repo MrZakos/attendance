@@ -58,6 +58,7 @@
     "afterSpan": "Nachher: {{span}}",
     "voidedSpan": "{{span}}, storniert",
     "back": "Zu den Arbeitszeiten",
-    "backToTeam": "Zum Team"
+    "backToTeam": "Zum Team",
+    "backToAudit": "Zum Prüfprotokoll"
   }
 }

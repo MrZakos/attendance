@@ -1,5 +1,6 @@
 using System.Threading.RateLimiting;
 using Attendance.ServiceDefaults;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Http.Timeouts;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.Extensions.Options;
@@ -163,9 +164,19 @@ public static class GatewayRegistration
             return Refuse(context, StatusCodes.Status415UnsupportedMediaType, UnsupportedMediaTypeCode, "This content type is not accepted.");
         }
 
-        return request.ContentLength > Limits(context).MaxRequestBodyBytes
-            ? Refuse(context, StatusCodes.Status413PayloadTooLarge, BodyTooLargeCode, "The request body is too large.")
-            : next(context);
+        var limit = Limits(context).MaxRequestBodyBytes;
+        var largest = SignInRequests.Include(request.Path) ? Math.Min(SignInRequests.LargestBody, limit) : limit;
+        if (request.ContentLength > largest)
+        {
+            return Refuse(context, StatusCodes.Status413PayloadTooLarge, BodyTooLargeCode, "The request body is too large.");
+        }
+
+        if (largest < limit && context.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } bodySize)
+        {
+            bodySize.MaxRequestBodySize = largest;
+        }
+
+        return next(context);
     }
 
     private static Task Refuse(HttpContext context, int status, string code, string title) =>

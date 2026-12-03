@@ -49,6 +49,14 @@ public sealed class CompanySettingsHandlerTests
     }
 
     [Fact]
+    public async Task ALimitInHoursMayHaveDecimals()
+    {
+        var settings = (await Update(_companies.CurrentVersion, limit: 10.5)).ShouldBeOfType<CompanySettingsUpdated>().Settings;
+
+        settings.MissingClockOutLimit.ShouldBe(TimeSpan.FromMinutes(630));
+    }
+
+    [Fact]
     public async Task StaleVersionIsRefusedAndNotAudited()
     {
         (await Update("v-old", requireEmployeeMfa: true)).ShouldBeOfType<CompanySettingsStale>();
@@ -57,12 +65,14 @@ public sealed class CompanySettingsHandlerTests
     }
 
     [Theory]
-    [InlineData(0.5, null, "missingClockOutLimit")]
-    [InlineData(25.0, null, "missingClockOutLimit")]
+    [InlineData(0.5, null, "missingClockOutLimitHours")]
+    [InlineData(25.0, null, "missingClockOutLimitHours")]
+    [InlineData(1e20, null, "missingClockOutLimitHours")]
+    [InlineData(double.NaN, null, "missingClockOutLimitHours")]
     [InlineData(null, 4, "retentionYears")]
     [InlineData(null, 31, "retentionYears")]
     public async Task OutOfRangeValuesAreRejected(double? hours, int? years, string field) =>
-        (await Update(_companies.CurrentVersion, hours is { } value ? TimeSpan.FromHours(value) : null, years))
+        (await Update(_companies.CurrentVersion, hours, years))
             .ShouldBeOfType<CompanySettingsRejected>().Field.ShouldBe(field);
 
     [Fact]
@@ -95,7 +105,7 @@ public sealed class CompanySettingsHandlerTests
         measurement.Tags["outcome"].ShouldBe(nameof(CompanySettingsView));
     }
 
-    private Task<UpdateSettingsResult> Update(string version, TimeSpan? limit = null, int? years = null, bool? requireEmployeeMfa = null) =>
+    private Task<UpdateSettingsResult> Update(string version, double? limit = null, int? years = null, bool? requireEmployeeMfa = null) =>
         new UpdateCompanySettingsHandler(_companies).HandleAsync(
             new UpdateCompanySettingsCommand(_company, version, limit, years, requireEmployeeMfa, Admin),
             TestContext.Current.CancellationToken);

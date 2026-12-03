@@ -44,5 +44,5 @@ public static class AuditEndpoints
             $"The range must run forwards, cover at most {ListAuditEventsHandler.LongestRangeDays} days and lie between {ListAuditEventsHandler.EarliestDay:yyyy-MM-dd} and {ListAuditEventsHandler.LatestDay:yyyy-MM-dd}.");
 
     private static AuditPageResponse Page(AuditPage page) =>
-        new([.. page.Items.Select(entry => new AuditEventResponse(entry.Id.Value, entry.At, entry.Actor, entry.Action, entry.Entity, JsonElements.Parse(entry.Data), entry.CorrelationId))], page.Next);
+        new([.. page.Items.Select(entry => new AuditEventResponse(entry.Id.Value, entry.At, entry.Actor, entry.ActorName, entry.Action, entry.Entity, JsonElements.Parse(entry.Data), entry.CorrelationId))], page.Next);
 }

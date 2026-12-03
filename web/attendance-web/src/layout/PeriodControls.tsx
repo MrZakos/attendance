@@ -16,11 +16,13 @@ import {
 
 export function PeriodControls({
   view,
+  views = periodViews,
   date,
   zone,
   onChange,
 }: {
   view: PeriodView;
+  views?: readonly PeriodView[];
   date: string;
   zone: string;
   onChange: (view: PeriodView, date: string) => void;
@@ -33,23 +35,25 @@ export function PeriodControls({
       useFlexGap
       sx={{ gap: 1.5, flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}
     >
-      <ToggleButtonGroup
-        exclusive
-        size="small"
-        value={view}
-        aria-label={t("period.view")}
-        onChange={(_, chosen: unknown) => {
-          if (typeof chosen === "string" && isPeriodView(chosen)) {
-            onChange(chosen, date);
-          }
-        }}
-      >
-        {periodViews.map((option) => (
-          <ToggleButton key={option} value={option} sx={{ px: 2 }}>
-            {t(`period.${option}`)}
-          </ToggleButton>
-        ))}
-      </ToggleButtonGroup>
+      {views.length > 1 && (
+        <ToggleButtonGroup
+          exclusive
+          size="small"
+          value={view}
+          aria-label={t("period.view")}
+          onChange={(_, chosen: unknown) => {
+            if (typeof chosen === "string" && isPeriodView(chosen)) {
+              onChange(chosen, date);
+            }
+          }}
+        >
+          {views.map((option) => (
+            <ToggleButton key={option} value={option} sx={{ px: 2 }}>
+              {t(`period.${option}`)}
+            </ToggleButton>
+          ))}
+        </ToggleButtonGroup>
+      )}
       <Stack direction="row" sx={{ alignItems: "center", gap: 0.5 }}>
         <IconButton
           aria-label={t("period.earlier")}

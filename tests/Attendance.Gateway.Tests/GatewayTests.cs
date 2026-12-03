@@ -207,6 +207,46 @@ public sealed class GatewayTests
     }
 
     [Fact]
+    public async Task SignInBodiesOverTheApisLimitAreRefusedBeforeTheApi()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var gateway = await GatewayHost.StartAsync(new GatewayLimits(), cancellationToken);
+        using var client = gateway.ClientFrom(First);
+        using var body = new ByteArrayContent(new byte[SignInRequests.LargestBody + 1]);
+
+        using var refused = await client.PostAsync(new Uri("/auth/sign-in/passkey", UriKind.Relative), body, cancellationToken);
+
+        await RefusedAsync(gateway, refused, HttpStatusCode.RequestEntityTooLarge, GatewayRegistration.BodyTooLargeCode, cancellationToken);
+    }
+
+    [Fact]
+    public async Task ChunkedSignInBodiesOverTheApisLimitAreRefused()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var gateway = await GatewayHost.StartAsync(new GatewayLimits(), cancellationToken);
+        using var client = gateway.ClientFrom(First);
+
+        using var refused = await client.SendAsync(Chunked((int)SignInRequests.LargestBody * 2, "/AUTH/sign-in/passkey"), cancellationToken);
+
+        refused.StatusCode.ShouldBe(HttpStatusCode.RequestEntityTooLarge);
+        (await refused.Content.ReadFromJsonAsync<JsonElement>(cancellationToken)).GetProperty("code").GetString().ShouldBe(GatewayRegistration.BodyTooLargeCode);
+    }
+
+    [Fact]
+    public async Task SignInBodiesWithinTheApisLimitAndLargerBodiesElsewhereAreForwarded()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var gateway = await GatewayHost.StartAsync(new GatewayLimits(), cancellationToken);
+        using var client = gateway.ClientFrom(First);
+
+        using var signIn = await client.SendAsync(Chunked((int)SignInRequests.LargestBody, "/auth/sign-in"), cancellationToken);
+        using var elsewhere = await client.SendAsync(Chunked((int)SignInRequests.LargestBody * 2, "/api/v1/employees"), cancellationToken);
+        using var lookalike = await client.SendAsync(Chunked((int)SignInRequests.LargestBody * 2, "/authority"), cancellationToken);
+
+        gateway.Api.Paths.ShouldBe(["/auth/sign-in", "/api/v1/employees", "/authority"]);
+    }
+
+    [Fact]
     public async Task GrpcIsRefused()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
@@ -252,9 +292,9 @@ public sealed class GatewayTests
         limited.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
     }
 
-    private static HttpRequestMessage Chunked(int bytes)
+    private static HttpRequestMessage Chunked(int bytes, string path = "/api/v1/employees")
     {
-        var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/employees") { Content = new StreamContent(new MemoryStream(new byte[bytes])) };
+        var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = new StreamContent(new MemoryStream(new byte[bytes])) };
         request.Headers.TransferEncodingChunked = true;
         return request;
     }

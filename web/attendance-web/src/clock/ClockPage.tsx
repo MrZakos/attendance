@@ -35,7 +35,7 @@ import { useDuration } from "./ShiftParts";
 import { useNow } from "./useNow";
 
 type Notice =
-  { kind: "recorded"; text: string } | { kind: "failed"; failure: Failure; uncertain: boolean };
+  { kind: "recorded"; shift: Shift } | { kind: "failed"; failure: Failure; uncertain: boolean };
 
 export function ClockPage() {
   const { t, i18n } = useTranslation("clock");
@@ -92,7 +92,7 @@ export function ClockPage() {
     try {
       const outcome = await clock(api, person, action);
       if (outcome.kind === "recorded") {
-        setNotice({ kind: "recorded", text: recorded(outcome.shift) });
+        setNotice({ kind: "recorded", shift: outcome.shift });
         return;
       }
 
@@ -175,7 +175,7 @@ export function ClockPage() {
           >
             {notice?.kind === "recorded" && (
               <Alert severity="success" role="none">
-                {notice.text}
+                {recorded(notice.shift)}
               </Alert>
             )}
             {notice?.kind === "failed" && notice.uncertain && (

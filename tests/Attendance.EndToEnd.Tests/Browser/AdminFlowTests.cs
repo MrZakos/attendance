@@ -18,7 +18,7 @@ public sealed class AdminFlowTests(AppHostFixture fixture, BrowserFixture browse
         var company = await People.CompanyWithAdminAsync(fixture, cancellationToken);
         var (kitchen, _) = await Teams.CreateAsync(company, "Küche", cancellationToken);
         await Crew.HireAsync(company, "anna", kitchen, "Anna Keller", "P-1001", cancellationToken);
-        await using var web = await AdminPageAsync(company, WebPage.Desktop, cancellationToken);
+        await using var web = await AdminPages.SignInAsync(fixture, browser, company, WebPage.Desktop, cancellationToken);
         await Expect(Link(web, "Anna Keller")).ToBeVisibleAsync();
 
         var (signInName, code) = await AddsAnEmployeeAsync(web, company);
@@ -68,8 +68,8 @@ public sealed class AdminFlowTests(AppHostFixture fixture, BrowserFixture browse
         var cancellationToken = TestContext.Current.CancellationToken;
         var company = await People.CompanyWithAdminAsync(fixture, cancellationToken);
         await Teams.CreateAsync(company, "Küche", cancellationToken);
-        await using var web = await AdminPageAsync(company, WebPage.Desktop, cancellationToken);
-        await web.Page.GetByRole(AriaRole.Tab, new PageGetByRoleOptions { Name = "Import", Exact = true }).ClickAsync();
+        await using var web = await AdminPages.SignInAsync(fixture, browser, company, WebPage.Desktop, cancellationToken);
+        await AdminPages.OpenTabAsync(web, "Import");
         await Expect(web.Heading("Personal importieren")).ToBeVisibleAsync();
 
         var template = await web.Page.RunAndWaitForDownloadAsync(() => web.Button("Vorlage herunterladen").ClickAsync());
@@ -98,7 +98,7 @@ public sealed class AdminFlowTests(AppHostFixture fixture, BrowserFixture browse
             (await activation.SignInAsync($"lina@{company.Code}", People.Password, cancellationToken)).ShouldBe(BrowserClient.SignedIn);
         }
 
-        await web.Page.GetByRole(AriaRole.Tab, new PageGetByRoleOptions { Name = "Personal", Exact = true }).ClickAsync();
+        await AdminPages.OpenTabAsync(web, "Personal");
         await web.Field("Team").SelectOptionAsync(new SelectOptionValue { Label = "Küche" });
         await Expect(Link(web, "Noah Graf")).ToBeHiddenAsync();
         await Expect(Link(web, "Lina Roth")).ToBeVisibleAsync();
@@ -112,7 +112,7 @@ public sealed class AdminFlowTests(AppHostFixture fixture, BrowserFixture browse
         var company = await People.CompanyWithAdminAsync(fixture, cancellationToken);
         var ben = await Crew.HireAsync(company, "ben", null, "Ben Huber", "P-1002", cancellationToken);
         using var benBrowser = await Crew.SignedInAsync(fixture, ben, cancellationToken);
-        await using var web = await AdminPageAsync(company, WebPage.Phone, cancellationToken);
+        await using var web = await AdminPages.SignInAsync(fixture, browser, company, WebPage.Phone, cancellationToken);
 
         await Link(web, "Ben Huber").ClickAsync();
         await Expect(web.Heading("Ben Huber")).ToBeVisibleAsync();
@@ -205,16 +205,5 @@ public sealed class AdminFlowTests(AppHostFixture fixture, BrowserFixture browse
         using var response = await client.PostAsync("/auth/sign-in", new { signInName, password }, cancellationToken);
         var body = await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken);
         return (response.StatusCode, body.TryGetProperty("code", out var code) ? code.GetString() : null);
-    }
-
-    private async Task<WebPage> AdminPageAsync(People.Company company, string device, CancellationToken cancellationToken)
-    {
-        var web = await WebPage.OpenAsync(browser, fixture.GatewayAddress, "de-CH", device);
-        await web.Page.GotoAsync("/sign-in");
-        await web.SignInAsync(company.AdminSignInName, People.Password, "Anmeldename", "Passwort", "Anmelden");
-        await web.Field("Code").FillAsync(await company.Admin.UnusedCodeAsync(cancellationToken));
-        await web.Button("Bestätigen").ClickAsync();
-        await Expect(web.Heading("Personal")).ToBeVisibleAsync();
-        return web;
     }
 }

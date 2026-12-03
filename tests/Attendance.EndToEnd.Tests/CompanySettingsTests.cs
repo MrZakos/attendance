@@ -65,8 +65,12 @@ public sealed class CompanySettingsTests(AppHostFixture fixture)
         using var read = await company.Admin.GetAsync(Settings, cancellationToken);
 
         using var rejected = await company.Admin.SendAsync(HttpMethod.Patch, Settings, new { retentionYears = 2 }, cancellationToken, ifMatch: read.Headers.ETag!.Tag);
+        using var huge = await company.Admin.SendAsync(HttpMethod.Patch, Settings, new { missingClockOutLimitHours = 1e20 }, cancellationToken, ifMatch: read.Headers.ETag!.Tag);
 
         rejected.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        huge.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        using var problem = JsonDocument.Parse(await huge.Content.ReadAsStringAsync(cancellationToken));
+        problem.RootElement.GetProperty("errors").EnumerateObject().Select(field => field.Name).ShouldBe(["missingClockOutLimitHours"]);
     }
 
     [Fact]

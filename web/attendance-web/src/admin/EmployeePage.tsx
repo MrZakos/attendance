@@ -58,13 +58,23 @@ type EditForm = z.infer<typeof editForm>;
 function backOf(state: unknown): string {
   if (typeof state === "object" && state !== null && "back" in state) {
     const { back } = state;
-    if (typeof back === "string" && back.startsWith("/admin/employees")) {
+    if (typeof back === "string" && /^\/admin\/(?:employees|audit)(?:\?|$)/.test(back)) {
       return back;
     }
   }
 
   return "/admin/employees";
 }
+
+type Said =
+  | "saved"
+  | "unchanged"
+  | "stale"
+  | "saveAgain"
+  | "inactive"
+  | "deactivated"
+  | "reactivated"
+  | "secondStepReset";
 
 export function EmployeePage() {
   const { t } = useTranslation("admin");
@@ -75,7 +85,7 @@ export function EmployeePage() {
   const { data: session } = useSession();
   const employee = useQuery(employeeQuery(api, id));
   const teams = useQuery(teamsQuery(api));
-  const [notice, setNotice] = useState<{ text: string; warning: boolean }>();
+  const [notice, setNotice] = useState<Said>();
   const [said, setSaid] = useState(0);
   const zone = session === undefined ? platformTimeZone : displayTimeZone(session);
   const failure = employee.error ?? teams.error;
@@ -96,8 +106,8 @@ export function EmployeePage() {
     listChanged();
   };
 
-  const say = (text: string, warning = false) => {
-    setNotice({ text, warning });
+  const say = (next: Said) => {
+    setNotice(next);
     setSaid((count) => count + 1);
   };
 
@@ -107,7 +117,9 @@ export function EmployeePage() {
         <AdminTabs />
         <Box>
           <Button component={RouterLink} to={backOf(state)} startIcon={<ArrowBack />}>
-            {t("employee.back")}
+            {backOf(state).startsWith("/admin/audit")
+              ? t("employee.backToAudit")
+              : t("employee.back")}
           </Button>
         </Box>
         {employee.data === undefined || teams.data === undefined ? (
@@ -129,8 +141,18 @@ export function EmployeePage() {
             </Stack>
             <Notice
               key={said}
-              message={notice?.text}
-              severity={notice?.warning === true ? "warning" : "success"}
+              message={
+                notice === undefined
+                  ? undefined
+                  : notice === "inactive"
+                    ? t("inactive")
+                    : t(`employee.${notice}`, { name: employee.data.displayName })
+              }
+              severity={
+                notice === "stale" || notice === "saveAgain" || notice === "inactive"
+                  ? "warning"
+                  : "success"
+              }
               onClose={() => setNotice(undefined)}
             />
             <Details employee={employee.data} />
@@ -143,14 +165,14 @@ export function EmployeePage() {
                   changed(next);
                 }
 
-                say(unchanged ? t("employee.unchanged") : t("employee.saved"));
+                say(unchanged ? "unchanged" : "saved");
               }}
               onStale={(current) => {
                 const kept =
                   current.displayName === employee.data.displayName &&
                   current.teamId === employee.data.teamId;
                 changed(current);
-                say(kept ? t("employee.saveAgain") : t("employee.stale"), true);
+                say(kept ? "saveAgain" : "stale");
               }}
               onTeamMissing={() => void teams.refetch()}
             />
@@ -407,7 +429,7 @@ function AccessCard({
   zone: string;
   onChanged: (next: Employee) => void;
   onReload: () => void;
-  onNotice: (message: string, warning?: boolean) => void;
+  onNotice: (said: Said) => void;
 }) {
   const { t, i18n } = useTranslation("admin");
   const { api } = useServices();
@@ -426,7 +448,7 @@ function AccessCard({
     }
 
     setConfirming(undefined);
-    onNotice(t("inactive"), true);
+    onNotice("inactive");
     onReload();
     return true;
   };
@@ -444,11 +466,7 @@ function AccessCard({
 
     setConfirming(undefined);
     onChanged(data);
-    onNotice(
-      change === "deactivate"
-        ? t("employee.deactivated", { name })
-        : t("employee.reactivated", { name }),
-    );
+    onNotice(change === "deactivate" ? "deactivated" : "reactivated");
     return undefined;
   };
 
@@ -476,7 +494,7 @@ function AccessCard({
 
     setConfirming(undefined);
     onChanged(data);
-    onNotice(t("employee.secondStepReset", { name }));
+    onNotice("secondStepReset");
     return undefined;
   };
 

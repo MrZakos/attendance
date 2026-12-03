@@ -29,7 +29,9 @@ const snapshotSchema = z.object({
   status: z.string().nullish(),
 });
 
-const returnState = z.object({ back: z.string().regex(/^\/team\/(?:presence|shifts)(?:\?|$)/) });
+const returnState = z.object({
+  back: z.string().regex(/^\/(?:team\/(?:presence|shifts)|admin\/audit)(?:\?|$)/),
+});
 
 export function ShiftHistoryPage() {
   const { t, i18n } = useTranslation("clock");
@@ -85,7 +87,11 @@ export function ShiftHistoryPage() {
           startIcon={<ArrowBack />}
           sx={{ alignSelf: "flex-start" }}
         >
-          {back === undefined ? t("history.back") : t("history.backToTeam")}
+          {back === undefined
+            ? t("history.back")
+            : back.startsWith("/admin/audit")
+              ? t("history.backToAudit")
+              : t("history.backToTeam")}
         </Button>
         <Typography variant="h4" component="h1">
           {t("history.title", { date })}

@@ -58,6 +58,7 @@
     "afterSpan": "After: {{span}}",
     "voidedSpan": "{{span}}, voided",
     "back": "To the timesheet",
-    "backToTeam": "To the team"
+    "backToTeam": "To the team",
+    "backToAudit": "To the audit log"
   }
 }
