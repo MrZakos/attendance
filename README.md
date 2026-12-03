@@ -22,6 +22,14 @@ The app in English on a desktop, from the browser tests' screenshots; every scre
 | **Company admin: the audit log** | **Platform operator: the companies** |
 | ![The audit log with names](docs/screens/audit-log.png) | ![The operator's companies](docs/screens/companies.png) |
 
+Monitoring during a local `aspire run`, in the dark theme:
+
+| Aspire dashboard: the app's parts | Aspire dashboard: one clock-out, traced through the gateway, the API and the time service |
+| --- | --- |
+| ![The Aspire dashboard's resources: SQL Server, Redis, the API, gateway, worker, web app, Prometheus and Grafana](docs/screens/aspire-resources.png) | ![A clock-out traced from the gateway through the API's ClockOutCommand to the time service](docs/screens/aspire-trace.png) |
+| **Aspire dashboard: the API's response times** | **Grafana: the "Attendance core metrics" dashboard** |
+| ![The API's request duration chart with P50, P90 and P99](docs/screens/aspire-metrics.png) | ![Grafana with requests per second, API response times by route, rate-limit refusals, clock actions and time sources](docs/screens/grafana.png) |
+
 ## Architecture
 
 The gateway is the only public endpoint. The API is internal, serves the browser app and writes the attendance data; the worker runs the scheduled jobs; Redis holds only the locks that keep each job to one run at a time.
@@ -252,7 +260,7 @@ The system is **complete as a tested demo, and not ready for paying customers ye
 - **Audit:** an append-only audit log for clock actions, corrections, company changes, sign-ins and security events, which company admins read page by page.
 - **Payroll samples:** month status, lock, reopen and a CSV or XLSX export at their real paths, so the front end can be built against them; they store nothing (owner decision 2026-12-02).
 - **Data export:** one person's records as a JSON file for an access request: company admins only, audited, never a secret.
-- **Front door:** a YARP gateway as the only public endpoint, with rate limits per client address, limits on requests in flight, body size and time, and trusted forwarded headers.
+- **Front door:** a YARP gateway as the only public endpoint, with [rate limits](#rate-limits) per client address, limits on requests in flight, body size and time, and trusted forwarded headers.
 - **Security headers:** a self-only Content Security Policy with a fresh nonce on every page and `frame-ancestors 'none'`, `X-Content-Type-Options: nosniff` on every answer, and HSTS outside Development.
 - **Web app (Phase 7):** the employee's clock (one tap, the time service's time, a running timer, missing clock-outs), timesheet (day, week and month with totals and marks) and each shift's history with every change, who made it and why; the manager's team pages: who is clocked in now, the team's shifts by team, person and mark, and adding, correcting and voiding shifts with a reason, asking which time is meant in the hour that repeats when the clocks go back; the admin's employee list by team and status, adding a person with the activation code shown once, editing the name and team, deactivating and reactivating, password and second-step resets, the data export download, and the CSV import with a template and a report of every refused line; the admin's teams with their managers, the company settings, the audit log with names, filters and links to the shifts and people, and the payroll samples with lock, reopen and both downloads; sign-in with an authenticator code, a recovery code or a passkey; activation; setting up the second step with the recovery codes shown once; the account page with passkeys and new recovery codes; a sign-in again before sensitive changes; the operator's companies with invitations, suspend and resume. In German and English, installable from the browser, with a client generated from the API contract.
 - **Accessibility:** every screen the browser tests capture, in both languages on a phone and a desktop, passes axe-core's WCAG 2.0, 2.1 and 2.2 A and AA rules.
@@ -260,6 +268,30 @@ The system is **complete as a tested demo, and not ready for paying customers ye
 - **Observability:** health checks, OpenTelemetry to the Aspire dashboard, and a local Prometheus and Grafana dashboard.
 - **CI on every pull request:** a build with analyzers and warnings as errors; about 840 .NET tests, 229 of them end to end against real SQL Server and Redis, and 292 web app tests; a secret scan. The live time-source contract tests run nightly and on demand.
 - **Security documentation:** a [STRIDE threat model](docs/threat-model.md) and a [decision record](DECISIONS.md).
+
+### Rate limits
+
+The gateway limits each client address before anything reaches the API. The API adds the limits only it can apply, because only it knows who is signed in. A rate limit answers 429 with the problem code `rate-limited` and a `Retry-After` header. The numbers below are defaults that can be changed in settings.
+
+| Where | Counted per | Limit | When it is reached |
+| --- | --- | --- | --- |
+| Gateway | Client address (IPv4, or IPv6 /64) | API calls: a bucket of 600 that refills by 10 a second; reading the app's `/assets/` costs nothing | 429 |
+| Gateway | Client address | 50 requests in flight at once, assets included | 429 |
+| Gateway | All clients together | 1,000 requests in flight at once | 429 |
+| Gateway | Request | Body up to 1 MB, and 64 KB under `/auth`; an upload must send at least 1 KB a second after its first 5 seconds | 413 `request-too-large`; a slower upload is cut off |
+| Gateway | Request | 30 seconds, and 3 minutes for the CSV import | 504 `gateway-timeout` |
+| API | Client address | Sign-in steps, activation and passkey sign-in options: 60 a minute | 429 |
+| API | Signed-in person | Clock-in and clock-out: 30 a minute | 429 |
+| API | Company | Clock-in and clock-out: 1,200 a minute | 429 |
+| Accounts | Account | 5 wrong passwords or second-step codes in a row lock the account for 15 minutes | Sign-in refused with `invalid-credentials`, as for a wrong password |
+
+- **Settings:**
+  - `Gateway:RateLimits` (`TokensPerAddress`, `TokensPerPeriod`, `TokenPeriod`, `ConcurrentRequestsPerAddress`, `ConcurrentRequests`, `MaxRequestBodyBytes`, `MinRequestBodyBytesPerSecond`, `RequestTimeout`, `ImportRequestTimeout`);
+  - `Auth:SignInAttemptsPerMinute`;
+  - `Clocking:ActionsPerUserPerMinute` and `Clocking:ActionsPerCompanyPerMinute`.
+- **The 64 KB sign-in limit** is a constant shared by the gateway and the API (`SignInRequests`).
+- **The lockout** is fixed in code (`AccountsRegistration`).
+- **Each running copy keeps its own counters in memory** (not in Redis), so N copies of the gateway or the API allow N times these numbers. The Phase 8 load test tunes them.
 
 ### Next steps
 
