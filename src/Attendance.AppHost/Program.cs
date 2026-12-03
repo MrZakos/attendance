@@ -1,4 +1,6 @@
+using Aspire.Hosting.Azure;
 using Attendance.AppHost;
+using Azure.Provisioning.KeyVault;
 
 const string DatabaseName = "attendance";
 const string ApiConnectionName = "attendance-api";
@@ -6,6 +8,8 @@ const string ApiLoginName = "attendance_api";
 const string WorkerConnectionName = "attendance-worker";
 const string WorkerLoginName = "attendance_worker";
 const string PrometheusSetting = "Observability__PrometheusOtlpEndpoint";
+const string OperatorActivationCodeSetting = "Platform__Operator__ActivationCode";
+const string KeyVaultKeyIdSetting = "DataProtection__KeyVaultKeyId";
 const int WebDevServerPort = 5173;
 const string WebAppDirectory = "../../web/attendance-web";
 
@@ -32,7 +36,6 @@ var demoAccounts = builder.AddParameter("demo-accounts", "true", publishValueAsD
 var migrations = builder.AddDotnetProject("migrations", "../Attendance.MigrationService/Attendance.MigrationService.csproj")
     .WithReference(database)
     .WithEnvironment("Platform__Operator__SignInName", operatorSignInName)
-    .WithEnvironment("Platform__Operator__ActivationCode", operatorActivationCode)
     .WithEnvironment("Demo__Enabled", demoAccounts)
     .WaitFor(database);
 
@@ -52,8 +55,6 @@ var gateway = builder.AddDotnetProject("gateway", "../Attendance.Gateway/Attenda
     .DisableForwardedHeaders();
 
 var worker = builder.AddDotnetProject("worker", "../Attendance.Worker/Attendance.Worker.csproj")
-    .WithReference(redis)
-    .WaitFor(redis)
     .WaitForCompletion(migrations);
 
 if (localSqlServer is { Resource: var sqlServer })
@@ -62,7 +63,9 @@ if (localSqlServer is { Resource: var sqlServer })
     var apiPassword = builder.AddParameter("sql-api-password", loginPassword, secret: true, persist: true);
     var workerPassword = builder.AddParameter("sql-worker-password", loginPassword, secret: true, persist: true);
 
+    worker.WithReference(redis).WaitFor(redis);
     migrations
+        .WithEnvironment(OperatorActivationCodeSetting, operatorActivationCode)
         .WithEnvironment("Database__ApiLogin__Name", ApiLoginName)
         .WithEnvironment("Database__ApiLogin__Password", apiPassword)
         .WithEnvironment("Database__WorkerLogin__Name", WorkerLoginName)
@@ -79,8 +82,22 @@ if (localSqlServer is { Resource: var sqlServer })
 }
 else
 {
-    api.WithReference(builder.AddConnectionString(ApiConnectionName));
-    worker.WithReference(builder.AddConnectionString(WorkerConnectionName));
+    builder.AddAzureContainerAppEnvironment("aca");
+    var vault = builder.AddAzureKeyVault("vault");
+    var dataProtectionKey = builder.AddBicepTemplate("data-protection-key", "data-protection-key.bicep")
+        .WithParameter("keyVaultName", vault.Resource.NameOutputReference);
+
+    migrations
+        .WithEnvironment(OperatorActivationCodeSetting, VaultSecret(vault, operatorActivationCode))
+        .WithRoleAssignments(vault, KeyVaultBuiltInRole.KeyVaultSecretsUser);
+    api
+        .WithEnvironment($"ConnectionStrings__{ApiConnectionName}", VaultConnectionString(vault, builder.AddConnectionString(ApiConnectionName)))
+        .WithEnvironment(KeyVaultKeyIdSetting, dataProtectionKey.GetOutput("keyId"))
+        .WithRoleAssignments(vault, KeyVaultBuiltInRole.KeyVaultSecretsUser, KeyVaultBuiltInRole.KeyVaultCryptoServiceEncryptionUser);
+    worker
+        .WithEnvironment($"ConnectionStrings__{WorkerConnectionName}", VaultConnectionString(vault, builder.AddConnectionString(WorkerConnectionName)))
+        .WithEnvironment($"ConnectionStrings__{redis.Resource.Name}", VaultConnectionString(vault, redis))
+        .WithRoleAssignments(vault, KeyVaultBuiltInRole.KeyVaultSecretsUser);
 }
 
 if (!builder.ExecutionContext.IsPublishMode)
@@ -136,3 +153,9 @@ if (!builder.ExecutionContext.IsPublishMode)
 }
 
 await builder.Build().RunAsync();
+
+static IAzureKeyVaultSecretReference VaultSecret(IResourceBuilder<AzureKeyVaultResource> vault, IResourceBuilder<ParameterResource> secret) =>
+    vault.AddSecret($"{secret.Resource.Name}-secret", secret.Resource.Name, secret).Resource;
+
+static IAzureKeyVaultSecretReference VaultConnectionString(IResourceBuilder<AzureKeyVaultResource> vault, IResourceBuilder<IResourceWithConnectionString> connection) =>
+    vault.AddSecret($"{connection.Resource.Name}-secret", connection.Resource.Name, connection.Resource.ConnectionStringExpression).Resource;

@@ -1,3 +1,4 @@
+using Attendance.Api.Auth;
 using Attendance.Api.WebApp;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -30,6 +31,7 @@ public sealed class WebAppHost : WebApplicationFactory<Program>
         builder.UseSetting("ConnectionStrings:attendance-api", UnreachableDatabase);
         builder.UseSetting("Gateway:TrustedNetworks:0", "127.0.0.0/8");
         builder.UseSetting("Auth:PasskeyServerDomain", "attendance.example");
+        builder.UseSetting(KeyRingProtection.KeyIdSetting, "https://attendance.vault.azure.net/keys/data-protection");
         builder.ConfigureLogging(logging => logging.ClearProviders());
     }
 

@@ -1,12 +1,11 @@
 using System.Threading.RateLimiting;
 using Attendance.Infrastructure.Accounts;
+using Attendance.ServiceDefaults;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
-
-using Attendance.ServiceDefaults;
 
 namespace Attendance.Api.Auth;
 
@@ -54,7 +53,10 @@ public static class AuthRegistration
             options.HeaderName = AntiforgeryHeader;
             AuthCookies.Harden(options.Cookie, AuthCookies.Antiforgery, development);
         });
-        services.AddDataProtection().SetApplicationName(ApplicationName).PersistKeysToDbContext<AccountsDbContext>();
+        services.AddDataProtection()
+            .SetApplicationName(ApplicationName)
+            .PersistKeysToDbContext<AccountsDbContext>()
+            .ProtectKeysWithKeyVault(builder.Configuration, development);
         AddSignInRateLimit(services);
         return builder;
     }
