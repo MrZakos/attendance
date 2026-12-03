@@ -1,5 +1,6 @@
 import Drawer from "@mui/material/Drawer";
 import List from "@mui/material/List";
+import ListItem from "@mui/material/ListItem";
 import ListItemButton from "@mui/material/ListItemButton";
 import ListItemIcon from "@mui/material/ListItemIcon";
 import ListItemText from "@mui/material/ListItemText";
@@ -31,18 +32,19 @@ export function SideNavigation({ items }: { items: readonly NavigationItem[] }) 
             const Icon = item.icon;
             const selected = item === active;
             return (
-              <ListItemButton
-                key={item.to}
-                component={Link}
-                to={item.to}
-                selected={selected}
-                aria-current={selected ? "page" : undefined}
-              >
-                <ListItemIcon>
-                  <Icon />
-                </ListItemIcon>
-                <ListItemText primary={t(item.label)} />
-              </ListItemButton>
+              <ListItem key={item.to} disablePadding>
+                <ListItemButton
+                  component={Link}
+                  to={item.to}
+                  selected={selected}
+                  aria-current={selected ? "page" : undefined}
+                >
+                  <ListItemIcon>
+                    <Icon />
+                  </ListItemIcon>
+                  <ListItemText primary={t(item.label)} />
+                </ListItemButton>
+              </ListItem>
             );
           })}
         </List>

@@ -31,6 +31,10 @@ public sealed class AuditQueryTests(AppHostFixture fixture)
         everything.ShouldContain(item => ActionOf(item) == "auth.activated");
         everything.ShouldContain(item => ActionOf(item) == "auth.signed-in-to-enrol");
         everything.Where(item => string.Equals(ActionOf(item), "team.created", StringComparison.Ordinal)).Select(IdOf).ShouldBe(teamsCreated.Select(IdOf));
+        teamsCreated.ShouldAllBe(item => item.GetProperty("actorName").GetString() == "Company Admin");
+        var byTheOperator = everything.Where(item => item.GetProperty("actor").GetString()!.StartsWith("operator:", StringComparison.Ordinal)).ToList();
+        byTheOperator.ShouldNotBeEmpty();
+        byTheOperator.ShouldAllBe(item => item.GetProperty("actorName").ValueKind == JsonValueKind.Null);
     }
 
     [Fact]
@@ -79,6 +83,7 @@ public sealed class AuditQueryTests(AppHostFixture fixture)
 
         annas.Select(ActionOf).Order(StringComparer.Ordinal).ShouldBe(["auth.activated", "auth.signed-in"]);
         annas.ShouldAllBe(item => item.GetProperty("actor").GetString() == actor);
+        annas.ShouldAllBe(item => item.GetProperty("actorName").GetString() == "Person anna");
         (await Pages.FirstAsync(company.Admin, $"{Path}?{Days()}&action=team.created", cancellationToken)).Select(EntityOf).ShouldBe([Team(kitchen)]);
         (await Pages.FirstAsync(other.Admin, $"{Path}?{Days()}&action=team.created", cancellationToken)).Select(EntityOf).ShouldBe([Team(bar)]);
         (await Pages.FirstAsync(other.Admin, $"{Path}?{Days()}&actor={Uri.EscapeDataString(actor)}", cancellationToken)).ShouldBeEmpty();

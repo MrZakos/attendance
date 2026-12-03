@@ -4,8 +4,8 @@ namespace Attendance.Application.Company;
 
 public static class CompanySettings
 {
-    public static readonly TimeSpan ShortestMissingClockOutLimit = TimeSpan.FromHours(1);
-    public static readonly TimeSpan LongestMissingClockOutLimit = TimeSpan.FromHours(24);
+    public const double ShortestMissingClockOutLimitHours = 1;
+    public const double LongestMissingClockOutLimitHours = 24;
     public const int LongestRetentionYears = 30;
 
     public static CompanySettingsView View(CompanyRecord record)

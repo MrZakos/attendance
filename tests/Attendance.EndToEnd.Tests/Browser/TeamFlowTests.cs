@@ -44,6 +44,7 @@ public sealed class TeamFlowTests(AppHostFixture fixture, BrowserFixture browser
         await web.Page.GetByRole(AriaRole.Tab, new PageGetByRoleOptions { Name = "Schichten", Exact = true }).ClickAsync();
         await Expect(web.Heading("Schichten des Teams")).ToBeVisibleAsync();
         await web.Page.GotoAsync(OctoberWeek);
+        await Expect(web.Field("Team").Locator("option:checked")).ToHaveTextAsync("Alle Teams");
         await Expect(web.Heading("Lea Frei")).ToBeVisibleAsync();
         await Expect(web.Heading("Anna Keller")).ToBeVisibleAsync();
         await Expect(web.Heading("Ben Huber")).ToBeVisibleAsync();

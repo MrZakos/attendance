@@ -1,4 +1,6 @@
 using System.Text.RegularExpressions;
+using Deque.AxeCore.Commons;
+using Deque.AxeCore.Playwright;
 using Microsoft.Playwright;
 
 namespace Attendance.EndToEnd.Tests.Browser;
@@ -33,6 +35,8 @@ public sealed class WebPage : IAsyncDisposable
         })();
         """;
 
+    private static readonly string[] AccessibilityRules = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
+
     private static readonly Dictionary<string, ViewportSize> Viewports = new(StringComparer.Ordinal)
     {
         [Phone] = new ViewportSize { Width = 390, Height = 844 },
@@ -41,6 +45,7 @@ public sealed class WebPage : IAsyncDisposable
 
     private readonly IBrowserContext _context;
     private readonly List<string> _pageErrors = [];
+    private readonly List<string> _accessibilityFindings = [];
     private readonly string _look;
 
     private WebPage(IBrowserContext context, IPage page, string look)
@@ -105,6 +110,7 @@ public sealed class WebPage : IAsyncDisposable
     {
         (await Page.EvaluateAsync<string[]>("() => window.cspViolations")).ShouldBeEmpty();
         _pageErrors.ShouldBeEmpty();
+        _accessibilityFindings.ShouldBeEmpty(string.Join(Environment.NewLine, _accessibilityFindings));
     }
 
     public async Task UseVirtualAuthenticatorAsync()
@@ -167,6 +173,7 @@ public sealed class WebPage : IAsyncDisposable
         var folder = RepositoryFiles.PathOf("artifacts", "screenshots");
         Directory.CreateDirectory(folder);
         var size = Page.ViewportSize ?? throw new InvalidOperationException("The page has no viewport.");
+        await CheckAccessibilityAsync(folder, file);
         var height = fullPage ? await Page.EvaluateAsync<int>("() => document.documentElement.scrollHeight") : size.Height;
         if (height > size.Height)
         {
@@ -183,6 +190,22 @@ public sealed class WebPage : IAsyncDisposable
         if (height > size.Height)
         {
             await Page.SetViewportSizeAsync(size.Width, size.Height);
+        }
+    }
+
+    private async Task CheckAccessibilityAsync(string folder, string file)
+    {
+        var result = await Page.RunAxe(new AxeRunOptions
+        {
+            RunOnly = new RunOnlyOptions { Type = "tag", Values = [.. AccessibilityRules] },
+        });
+        var found = result.Violations
+            .SelectMany(rule => rule.Nodes.Select(node => $"{file}: {rule.Id} at {node.Target}: {string.Join("; ", node.Any.Concat(node.All).Concat(node.None).Select(check => check.Message))} {node.Html} ({rule.HelpUrl})"))
+            .ToList();
+        if (found.Count > 0)
+        {
+            await File.WriteAllLinesAsync(Path.Combine(folder, $"{file}.axe.txt"), found);
+            _accessibilityFindings.AddRange(found);
         }
     }
 

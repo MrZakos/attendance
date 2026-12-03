@@ -7,6 +7,8 @@ export const touchTarget = 48;
 export const theme = createTheme({
   palette: {
     primary: { main: brandBlue },
+    warning: { main: "#B25000" },
+    info: { main: "#0277BD" },
   },
   components: {
     MuiCssBaseline: {
