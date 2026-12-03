@@ -1,5 +1,6 @@
 import type { ApiClient } from "../api/client";
 import { failureOf, readProblem, type Failure } from "../api/problems";
+import { versionTag } from "../api/versions";
 import { z } from "../app/validation";
 import type { Shift } from "../clock/clocking";
 
@@ -147,10 +148,6 @@ async function edit(
       uncertain: false,
     }
   );
-}
-
-function versionTag(version: string): string {
-  return `"${version}"`;
 }
 
 export function addShift(

@@ -51,6 +51,9 @@
     "shift-overlaps": "Another shift of this person overlaps these times.",
     "shift-voided": "This shift is voided and cannot be changed.",
     "stale-version": "This changed meanwhile. Reload the page and try again.",
-    "precondition-required": "The change was incomplete. Reload the page and try again."
+    "precondition-required": "The change was incomplete. Reload the page and try again.",
+    "personnel-number-taken": "Another employee has this personnel number.",
+    "import-rejected": "Nothing was imported. Fix the listed lines and import the file again.",
+    "csv-not-utf8": "The file is not in UTF-8."
   }
 }

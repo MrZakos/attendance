@@ -28,7 +28,7 @@ public sealed class OperatorFlowTests(AppHostFixture fixture, BrowserFixture bro
         await admin.Button("Stattdessen einen Wiederherstellungscode verwenden").ClickAsync();
         await admin.Field("Wiederherstellungscode").FillAsync(recoveryCodes[0]);
         await admin.Button("Bestätigen").ClickAsync();
-        await Expect(admin.Heading($"Willkommen, {AdminName}")).ToBeVisibleAsync();
+        await Expect(admin.Heading("Personal")).ToBeVisibleAsync();
 
         await admin.Page.GotoAsync("/account");
         await Expect(admin.Page.GetByText("Noch 9 Wiederherstellungscodes.")).ToBeVisibleAsync();
@@ -105,7 +105,7 @@ public sealed class OperatorFlowTests(AppHostFixture fixture, BrowserFixture bro
         await admin.ScreenshotEveryLookAsync("recovery-codes");
         await admin.Page.GetByLabel("Ich habe die Codes aufbewahrt").CheckAsync();
         await admin.Button("Weiter").ClickAsync();
-        await Expect(admin.Heading($"Willkommen, {AdminName}")).ToBeVisibleAsync();
+        await Expect(admin.Heading("Personal")).ToBeVisibleAsync();
         await admin.ShouldBeCleanAsync();
         return recoveryCodes;
     }

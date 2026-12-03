@@ -3,11 +3,13 @@
   "loading": "Wird geladen …",
   "retry": "Nochmals versuchen",
   "close": "Schliessen",
+  "cancel": "Abbrechen",
   "nav": {
     "label": "Hauptnavigation",
     "clock": "Stempeln",
     "timesheet": "Arbeitszeiten",
     "team": "Team",
+    "admin": "Verwaltung",
     "home": "Übersicht",
     "about": "Über die App",
     "companies": "Firmen"
@@ -58,5 +60,13 @@
     "title": "Etwas ist schiefgelaufen",
     "body": "Die Seite konnte nicht angezeigt werden. Laden Sie sie neu, um es nochmals zu versuchen.",
     "reload": "Neu laden"
+  },
+  "code": {
+    "signInName": "Anmeldename",
+    "activationCode": "Aktivierungscode",
+    "copy": "Kopieren",
+    "copied": "Kopiert",
+    "print": "Drucken",
+    "done": "Fertig"
   }
 }

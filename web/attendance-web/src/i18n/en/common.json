@@ -3,11 +3,13 @@
   "loading": "Loading…",
   "retry": "Try again",
   "close": "Close",
+  "cancel": "Cancel",
   "nav": {
     "label": "Main navigation",
     "clock": "Clock",
     "timesheet": "Timesheet",
     "team": "Team",
+    "admin": "Admin",
     "home": "Overview",
     "about": "About",
     "companies": "Companies"
@@ -58,5 +60,13 @@
     "title": "Something went wrong",
     "body": "The page could not be shown. Reload it to try again.",
     "reload": "Reload"
+  },
+  "code": {
+    "signInName": "Sign-in name",
+    "activationCode": "Activation code",
+    "copy": "Copy",
+    "copied": "Copied",
+    "print": "Print",
+    "done": "Done"
   }
 }

@@ -5,16 +5,18 @@ import {
   anonymousSession,
   antiforgeryTokens,
   adminSession,
+  leadSession,
   employeeSession,
   fakeServer,
   managerSession,
   json,
   problem,
 } from "../test/fakeServer";
+import { adminTeams, annaEmployee, employeePage } from "../test/admin";
 import { renderApp } from "../test/renderApp";
 
 const signedOut = () => fakeServer({ "GET /auth/session": () => json(200, anonymousSession) });
-const admin = () => fakeServer({ "GET /auth/session": () => json(200, adminSession) });
+const lead = () => fakeServer({ "GET /auth/session": () => json(200, leadSession) });
 
 describe("the app's pages", () => {
   it("send a signed-out visitor to sign-in, keeping the way back", async () => {
@@ -56,10 +58,9 @@ describe("the app's pages", () => {
 
     await waitFor(() => expect(router.state.location.pathname).toBe("/clock"));
     const navigation = await screen.findByRole("navigation", { name: "Main navigation" });
-    expect(within(navigation).getByRole("link", { name: /Clock/ })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
+    expect(
+      await within(navigation).findByRole("link", { name: /Clock/, current: "page" }),
+    ).toBeInTheDocument();
     expect(within(navigation).getByRole("link", { name: /Timesheet/ })).toBeInTheDocument();
     expect(within(navigation).queryByRole("link", { name: /Overview/ })).not.toBeInTheDocument();
   });
@@ -77,16 +78,14 @@ describe("the app's pages", () => {
 
     await waitFor(() => expect(router.state.location.pathname).toBe("/team/presence"));
     const navigation = await screen.findByRole("navigation", { name: "Main navigation" });
-    expect(within(navigation).getByRole("link", { name: /Team/ })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
+    expect(
+      await within(navigation).findByRole("link", { name: /Team/, current: "page" }),
+    ).toBeInTheDocument();
     expect(within(navigation).getByRole("link", { name: /Clock/ })).toBeInTheDocument();
     const pages = await screen.findByRole("navigation", { name: "Team pages" });
-    expect(within(pages).getByRole("tab", { name: "Present" })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
+    expect(
+      await within(pages).findByRole("tab", { name: "Present", current: "page" }),
+    ).toBeInTheDocument();
     expect(await screen.findByText("No one is clocked in right now.")).toBeVisible();
   });
 
@@ -112,9 +111,9 @@ describe("the app's pages", () => {
   });
 
   it("greet a signed-in person with the company and times in the company's zone", async () => {
-    renderApp("/", admin());
+    renderApp("/", lead());
 
-    expect(await screen.findByRole("heading", { name: "Welcome, Demo admin" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Welcome, Demo lead" })).toBeInTheDocument();
     expect(screen.getAllByText("Demo AG").length).toBeGreaterThan(0);
     expect(screen.getByText(/8:30\sAM/)).toBeInTheDocument();
     expect(
@@ -124,20 +123,20 @@ describe("the app's pages", () => {
 
   it("switch language from the top bar", async () => {
     const user = userEvent.setup();
-    renderApp("/", admin());
+    renderApp("/", lead());
 
     await user.click(await screen.findByRole("button", { name: /^Language EN/ }));
     await user.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: "Deutsch" }));
 
     expect(
-      await screen.findByRole("heading", { name: "Willkommen, Demo admin" }),
+      await screen.findByRole("heading", { name: "Willkommen, Demo lead" }),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^Sprache DE/ })).toBeInTheDocument();
   });
 
   it("move the navigation's mark when the person goes to another page", async () => {
     const user = userEvent.setup();
-    renderApp("/", admin());
+    renderApp("/", lead());
 
     const navigation = await screen.findByRole("navigation", { name: "Main navigation" });
     await user.click(within(navigation).getByRole("link", { name: /About/ }));
@@ -157,24 +156,24 @@ describe("the app's pages", () => {
     renderApp(
       "/",
       fakeServer({
-        "GET /auth/session": () => json(200, adminSession),
+        "GET /auth/session": () => json(200, leadSession),
         "GET /auth/antiforgery": antiforgeryTokens(),
         "POST /auth/sign-out": () => problem(503, "service-unavailable"),
       }),
     );
 
-    await user.click(await screen.findByRole("button", { name: "Account of Demo admin" }));
+    await user.click(await screen.findByRole("button", { name: "Account of Demo lead" }));
     await user.click(screen.getByRole("menuitem", { name: "Sign out" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "The service is unavailable right now. Please try again in a moment.",
     );
-    expect(screen.getByRole("heading", { name: "Welcome, Demo admin" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Welcome, Demo lead" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Close" })).toBeInTheDocument();
   });
 
   it("mark the current page in the navigation", async () => {
-    renderApp("/about", admin());
+    renderApp("/about", lead());
 
     const navigation = await screen.findByRole("navigation", { name: "Main navigation" });
     expect(within(navigation).getByRole("link", { name: /About/ })).toHaveAttribute(
@@ -184,5 +183,55 @@ describe("the app's pages", () => {
     expect(within(navigation).getByRole("link", { name: /Overview/ })).not.toHaveAttribute(
       "aria-current",
     );
+  });
+
+  it("open the employee list for an admin, with the admin pages marked", async () => {
+    const { router } = renderApp(
+      "/",
+      fakeServer({
+        "GET /auth/session": () => json(200, adminSession),
+        "GET /api/v1/teams": () => json(200, adminTeams),
+        "GET /api/v1/employees": () => json(200, employeePage([annaEmployee])),
+      }),
+    );
+
+    await waitFor(() => expect(router.state.location.pathname).toBe("/admin/employees"));
+    const navigation = await screen.findByRole("navigation", { name: "Main navigation" });
+    expect(
+      await within(navigation).findByRole("link", { name: /Admin/, current: "page" }),
+    ).toBeInTheDocument();
+    expect(within(navigation).queryByRole("link", { name: /Overview/ })).not.toBeInTheDocument();
+    const pages = screen.getByRole("navigation", { name: "Administration pages" });
+    expect(
+      await within(pages).findByRole("tab", { name: "Employees", current: "page" }),
+    ).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Anna Keller" })).toBeVisible();
+  });
+
+  it("keep the admin pages from a team lead", async () => {
+    const { router } = renderApp("/admin/import", lead());
+
+    await waitFor(() => expect(router.state.location.pathname).toBe("/"));
+    const navigation = await screen.findByRole("navigation", { name: "Main navigation" });
+    expect(within(navigation).queryByRole("link", { name: /Admin/ })).not.toBeInTheDocument();
+  });
+
+  it("show an admin's three pages in the phone's bottom bar", async () => {
+    renderApp(
+      "/team",
+      fakeServer({
+        "GET /auth/session": () => json(200, adminSession),
+        "GET /api/v1/attendance/people": () => json(200, { teams: [], people: [] }),
+        "GET /api/v1/attendance/presence": () =>
+          json(200, { people: [], timeZone: "Europe/Zurich" }),
+      }),
+    );
+
+    const navigation = await screen.findByRole("navigation", { name: "Main navigation" });
+    expect(
+      within(navigation)
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual(["Team", "Admin", "About"]);
   });
 });

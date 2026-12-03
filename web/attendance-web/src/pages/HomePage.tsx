@@ -25,6 +25,10 @@ export function HomePage() {
     return <Navigate to="/clock" replace />;
   }
 
+  if (data.roles.includes("CompanyAdmin")) {
+    return <Navigate to="/admin/employees" replace />;
+  }
+
   const zone = displayTimeZone(data);
   const name = data.displayName ?? data.signInName ?? "";
 

@@ -61,7 +61,7 @@ export function PresencePage() {
         </Typography>
         {people.data !== undefined && people.data.teams.length > 1 && (
           <TeamFilter
-            people={people.data}
+            teams={people.data.teams}
             value={team}
             onChange={(chosen) => setParams(chosen === undefined ? {} : { team: chosen })}
           />

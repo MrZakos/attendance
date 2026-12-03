@@ -51,6 +51,9 @@
     "shift-overlaps": "Eine andere Schicht dieser Person überschneidet sich mit diesen Zeiten.",
     "shift-voided": "Diese Schicht ist storniert und kann nicht geändert werden.",
     "stale-version": "Das wurde inzwischen geändert. Laden Sie die Seite neu und versuchen Sie es nochmals.",
-    "precondition-required": "Die Änderung war unvollständig. Laden Sie die Seite neu und versuchen Sie es nochmals."
+    "precondition-required": "Die Änderung war unvollständig. Laden Sie die Seite neu und versuchen Sie es nochmals.",
+    "personnel-number-taken": "Eine andere Person hat diese Personalnummer.",
+    "import-rejected": "Es wurde nichts importiert. Korrigieren Sie die genannten Zeilen und importieren Sie die Datei erneut.",
+    "csv-not-utf8": "Die Datei ist nicht in UTF-8."
   }
 }
