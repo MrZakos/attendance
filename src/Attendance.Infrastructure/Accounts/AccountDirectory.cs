@@ -253,16 +253,9 @@ internal sealed class AccountDirectory(
             return null;
         }
 
-        var authenticator = await db.UserTokens
-            .Where(token => token.UserId == user.Value
-                && token.LoginProvider == AttendanceUserStore.IdentityTokenProvider
-                && token.Name == AttendanceUserStore.AuthenticatorKeyToken)
-            .ExecuteDeleteAsync(cancellationToken) > 0;
-        await db.UserTokens
-            .Where(token => token.UserId == user.Value
-                && ((token.LoginProvider == AttendanceUserStore.IdentityTokenProvider && token.Name == AttendanceUserStore.RecoveryCodesToken)
-                    || (token.LoginProvider == TotpReplay.StateProvider && token.Name == AuthenticatorEnrollment.PendingKeyToken)))
-            .ExecuteDeleteAsync(cancellationToken);
+        var tokens = db.UserTokens.Where(token => token.UserId == user.Value);
+        var authenticator = await tokens.Where(SecondFactorTokens.AuthenticatorKey).ExecuteDeleteAsync(cancellationToken) > 0;
+        await tokens.Where(SecondFactorTokens.RecoveryCodesOrPendingKey).ExecuteDeleteAsync(cancellationToken);
         return new SecondFactorRemoval(authenticator, await RemovePasskeysAsync(user, cancellationToken));
     }
 

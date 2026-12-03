@@ -110,22 +110,17 @@ No end time is ever invented: a forgotten clock-out stays flagged until a manage
 
 The system is presented as a demo proof of concept, so `aspire run` and every deployment have one ready-made account per role (owner decision, 2026-12-01). The migrations job creates them, and on every run puts them back into the state below.
 
-| Role | Sign-in name | Password | Authenticator key |
-| --- | --- | --- | --- |
-| Platform operator | `demo@platform` | `Platform-Tour-2026` | `DEMOOPERATORDEMOOPERATORDEMOOPER` |
-| Company admin of Demo AG | `admin@demo` | `Company-Tour-2026` | `DEMOADMINDEMOADMINDEMOADMINDEMOA` |
-| Manager of "Demo team" | `manager@demo` | `Team-Tour-2026` | `DEMOMANAGERDEMOMANAGERDEMOMANAGE` |
-| Employee in "Demo team" | `employee@demo` | `Staff-Tour-2026` | none; the employee signs in with the password only |
+| Role | Sign-in name | Password |
+| --- | --- | --- |
+| Platform operator | `demo@platform` | `Platform-Tour-2026` |
+| Company admin of Demo AG | `admin@demo` | `Company-Tour-2026` |
+| Manager of "Demo team" | `manager@demo` | `Team-Tour-2026` |
+| Employee in "Demo team" | `employee@demo` | `Staff-Tour-2026` |
 
-- **Authenticator app**: add each key once to an app such as Google Authenticator, Microsoft Authenticator or 1Password, by typing it or through its link:
-  - operator: `otpauth://totp/Attendance:demo%40platform?secret=DEMOOPERATORDEMOOPERATORDEMOOPER&issuer=Attendance&digits=6`
-  - admin: `otpauth://totp/Attendance:admin%40demo?secret=DEMOADMINDEMOADMINDEMOADMINDEMOA&issuer=Attendance&digits=6`
-  - manager: `otpauth://totp/Attendance:manager%40demo?secret=DEMOMANAGERDEMOMANAGERDEMOMANAGE&issuer=Attendance&digits=6`
-
-  The keys never change, so the app keeps working although the local database starts empty on every run.
-- **Signing in**: in the app, the password and then the authenticator app's current code (not for the employee). Through the API: `POST /auth/sign-in`, then `POST /auth/sign-in/authenticator` with the code.
-- **One person per account at a time**: each code works once, so two people signing in as the same account close together refuse each other's codes for up to about a minute, and failed codes count towards the 15-minute lockout.
-- **Anyone who can read this README can sign in to a deployment while the demo is on**, also as a platform operator. That operator sees every company in a list, can create, suspend and resume any company, and can invite an admin into any company whose own admin has not activated yet. Visitors can change or break the demo; running the migrations job again, or `aspire run` locally, puts the four accounts, Demo AG and its team back, and removes passkeys and recovery codes visitors added to them.
+- **Signing in**: the password alone, for all four (owner decision 2026-12-03). Through the API: `POST /auth/sign-in`. That sign-in is enough for the admin's password and second-step resets of an employee too, for 10 minutes after it. Only these four accounts skip the second step: every other platform operator, company admin and manager still needs an authenticator app or a passkey, and employees need one when their company asks for it.
+- **Trying a second step**: a visitor may add an authenticator app (with recovery codes) or a passkey to a demo account. An authenticator makes that account ask for its code at sign-in; a passkey is offered but the password alone still works. Changes that need a recent two-step sign-in, such as the admin's employee resets, then ask for that second step too. The next migrations run removes what visitors added.
+- **Shared accounts**: each visitor gets their own session, but a password or second step one visitor changes applies to everyone on that account until the next migrations run.
+- **Anyone who can read this README can sign in to a deployment while the demo is on**, also as a platform operator, with the password alone. That operator sees every company in a list, can create, suspend and resume any company, and can invite an admin into any company whose own admin has not activated yet. Visitors can change or break the demo; running the migrations job again, or `aspire run` locally, puts the four accounts, Demo AG and its team back, and removes any authenticator, passkey or recovery codes visitors added to them.
 - **Real customers start on a fresh database with the demo off**: deploy them with the AppHost parameter `demo-accounts` set to `false`, and never switch the demo on where real companies live. Setting `false` on a demo deployment deactivates the four accounts, ends their sessions, and then suspends Demo AG and every company the platform audit records as created by the demo operator, on the next migrations run; every later run with the demo off suspends them again. Admins it invited into other companies are out of its reach. The real operator, `operator@platform`, is never a demo account. Setting it back to `true` restores the four.
 
 ## Run locally
@@ -339,7 +334,7 @@ npm test
   - passkeys, through a software authenticator: P-256, `none` attestation, CBOR;
   - adding, listing, editing, deactivating and reactivating employees;
   - the CSV import: added rows with codes, a repeated import changing nothing, a file rejected whole for unknown teams, bad rows or an admin's name, the content type, UTF-8 and size limits, and 500 rows in under 30 seconds;
-  - the demo accounts: the README's values sign in, the migrations job repairs what visitors break, a second run changes nothing, and switching off refuses all four;
+  - the demo accounts: the README's values sign in with the password alone, a manager a visitor makes in Demo AG still needs a second step, the migrations job repairs what visitors break (second steps they add included), a second run changes nothing, and switching off refuses all four;
   - password and authenticator resets: sessions, the old password, a lockout, a half-done two-step sign-in, passkeys, re-enrolment, and resets or factor changes from a session with an old security stamp;
   - teams and managers: a new manager having to enrol a second factor, a manager of two teams keeping the role, and a stray role removed at the next change;
   - another company's ids answering 404 for every id in the contract;

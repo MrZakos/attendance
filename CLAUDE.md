@@ -145,7 +145,7 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
   3. The company's Manager roles are synced.
 
   Answers carry `accountActive` beside `status`, so a deactivation that stopped half way shows, and repeating it finishes. Adding a pending employee again while a deactivation lands between its two locked steps can answer 201 with a code the inactive account cannot use. Reactivation restores the employee and the account, not the manager links. A clock-in racing a deactivation can still open a shift afterwards; the Phase 5e sweep flags it.
-- Both resets need the admin's own two-step sign-in within the last 10 minutes and a current security stamp (`FreshSignIn.AllowsAsync`, the rule for a person's own factor changes; owner 2026-12-01), else 403 `reauthentication-required`. They run under the company lock and need an active employee and account (409 `employee-inactive`). Each rotates the security stamp and deletes every session at once. ASP.NET Core 11 checks the stamp in the two-step sign-in cookie, so a sign-in waiting for its second step fails too. Each is audited after the account commits (`employee.password-reset`, `employee.second-factor-reset`), never with a code. The audit counts what the deletes removed, and keeps the most any attempt removed when the execution strategy runs the work again.
+- Both resets need the admin's own two-step sign-in within the last 10 minutes and a current security stamp (`FreshSignIn.AllowsAsync`, the rule for a person's own factor changes; owner 2026-12-01), else 403 `reauthentication-required`. The four demo accounts pass with a recent password sign-in while they have no second factor (`DemoCredentials.IsDemoAccount`; owner 2026-12-03); every other account, and a demo account with a second factor, still needs the two-step sign-in. They run under the company lock and need an active employee and account (409 `employee-inactive`). Each rotates the security stamp and deletes every session at once. ASP.NET Core 11 checks the stamp in the two-step sign-in cookie, so a sign-in waiting for its second step fails too. Each is audited after the account commits (`employee.password-reset`, `employee.second-factor-reset`), never with a code. The audit counts what the deletes removed, and keeps the most any attempt removed when the execution strategy runs the work again.
   - The password reset removes everything that signs in on its own:
     - the password becomes a random hash nobody knows;
     - every passkey is deleted;
@@ -192,18 +192,19 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
 - Owner decision 2026-12-01 (demo proof of concept): the AppHost parameter `demo-accounts` (default `true`, also when published) makes the migrations job run `DemoAccounts.EnsureAsync`. It creates:
   - Demo AG, with a fixed id and code `demo`;
   - "Demo team", with a fixed id;
-  - `demo@platform`, `admin@demo`, `manager@demo` and `employee@demo`, with the README's passwords and authenticator keys (`DemoCredentials`).
+  - `demo@platform`, `admin@demo`, `manager@demo` and `employee@demo`, with the README's passwords (`DemoCredentials`).
 - Each run repairs only drift from the README:
   - the company is active with default settings;
   - the accounts are active and not locked out, and have the documented password: checked with the hasher, reset with `ResetPasswordAsync` plus `RedeemAsync`, or `IssueAsync` plus `RedeemAsync` for the operator;
-  - the documented key with two-step sign-in on, and no passkeys or recovery codes; the employee has no second factor;
+  - no second factor: two-step sign-in off, and no authenticator key, pending key, passkeys or recovery codes (removed first, then two-step sign-in is turned off, which renews the security stamp, and the account's sessions end; a factor added meanwhile makes the run try the account again);
   - both employees are active in the team; the manager manages it, and the employee manages nothing.
 
   A run with nothing to repair writes nothing. Audits use the actor `system:demo-accounts`. A failed repair is logged and does not fail the migrations run; the next run tries again. A failed switch-off fails the run.
 - `demo-accounts=false` makes the job run `RetireAsync`: the four accounts are deactivated (sessions deleted), and then Demo AG and every company whose `company.created` platform audit names the demo operator are suspended, again on every run while the demo is off. A company that keeps changing does not stop the others; any failure fails the run, and what was already switched off is still audited. Admins it invited into other companies stay out of reach, so real customers start on a fresh database with the demo off, and the demo never runs where real companies live.
+- The four sign in with the password alone (owner decision 2026-12-03): `MfaPolicy.IsRequiredAsync` answers false for `DemoCredentials.IsDemoAccount`, which matches `demo@platform` only with no company and the other three only inside Demo AG. Every other operator, admin and manager still needs a second step. `FreshSignIn.AllowsAsync` lets the four make changes that need a recent sign-in, such as the admin's resets, with the password while they have no second factor. A visitor may still add one; the next run removes it. The exemption does not read the `demo-accounts` switch: with the demo off the four are deactivated on every run.
 - `OperatorBootstrapper` ignores `demo@platform`, and the configured operator may not use that name.
-- The values live in `DemoCredentials`, the README and `.gitleaks.toml` (an exact allowlist); `DemoAccountTests` checks that the three agree.
-- Phase 9: set `demo-accounts` per environment. Once authenticator keys are stored protected, the migrator needs the API's data-protection setup to write the demo keys.
+- The values live in `DemoCredentials`, the README and `.gitleaks.toml` (an exact allowlist, which still lists the three authenticator keys used until 2026-12-03 because they stay in the history); `DemoAccountTests` checks that the three agree.
+- Phase 9: set `demo-accounts` per environment.
 
 ## Teams and managers
 
