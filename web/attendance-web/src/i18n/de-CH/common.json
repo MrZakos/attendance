@@ -5,6 +5,8 @@
   "close": "Schliessen",
   "nav": {
     "label": "Hauptnavigation",
+    "clock": "Stempeln",
+    "timesheet": "Arbeitszeiten",
     "home": "Übersicht",
     "about": "Über die App",
     "companies": "Firmen"

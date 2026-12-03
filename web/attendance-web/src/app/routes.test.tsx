@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   anonymousSession,
   antiforgeryTokens,
+  adminSession,
   employeeSession,
   fakeServer,
   json,
@@ -12,7 +13,7 @@ import {
 import { renderApp } from "../test/renderApp";
 
 const signedOut = () => fakeServer({ "GET /auth/session": () => json(200, anonymousSession) });
-const employee = () => fakeServer({ "GET /auth/session": () => json(200, employeeSession) });
+const admin = () => fakeServer({ "GET /auth/session": () => json(200, adminSession) });
 
 describe("the app's pages", () => {
   it("send a signed-out visitor to sign-in, keeping the way back", async () => {
@@ -36,12 +37,36 @@ describe("the app's pages", () => {
     expect(screen.getByRole("link", { name: "Go to the overview" })).toHaveAttribute("href", "/");
   });
 
-  it("greet a signed-in person with the company and times in the company's zone", async () => {
-    renderApp("/", employee());
+  it("send an employee to the clock, with the clock and the timesheet in the navigation", async () => {
+    const { router } = renderApp(
+      "/",
+      fakeServer({
+        "GET /auth/session": () => json(200, employeeSession),
+        "GET /api/v1/me/status": () =>
+          json(200, {
+            state: "Out",
+            since: null,
+            openShift: null,
+            flaggedShifts: [],
+            timeZone: "Europe/Zurich",
+          }),
+      }),
+    );
 
-    expect(
-      await screen.findByRole("heading", { name: "Welcome, Demo employee" }),
-    ).toBeInTheDocument();
+    await waitFor(() => expect(router.state.location.pathname).toBe("/clock"));
+    const navigation = await screen.findByRole("navigation", { name: "Main navigation" });
+    expect(within(navigation).getByRole("link", { name: /Clock/ })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(within(navigation).getByRole("link", { name: /Timesheet/ })).toBeInTheDocument();
+    expect(within(navigation).queryByRole("link", { name: /Overview/ })).not.toBeInTheDocument();
+  });
+
+  it("greet a signed-in person with the company and times in the company's zone", async () => {
+    renderApp("/", admin());
+
+    expect(await screen.findByRole("heading", { name: "Welcome, Demo admin" })).toBeInTheDocument();
     expect(screen.getAllByText("Demo AG").length).toBeGreaterThan(0);
     expect(screen.getByText(/8:30\sAM/)).toBeInTheDocument();
     expect(
@@ -51,20 +76,20 @@ describe("the app's pages", () => {
 
   it("switch language from the top bar", async () => {
     const user = userEvent.setup();
-    renderApp("/", employee());
+    renderApp("/", admin());
 
     await user.click(await screen.findByRole("button", { name: /^Language EN/ }));
     await user.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: "Deutsch" }));
 
     expect(
-      await screen.findByRole("heading", { name: "Willkommen, Demo employee" }),
+      await screen.findByRole("heading", { name: "Willkommen, Demo admin" }),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^Sprache DE/ })).toBeInTheDocument();
   });
 
   it("move the navigation's mark when the person goes to another page", async () => {
     const user = userEvent.setup();
-    renderApp("/", employee());
+    renderApp("/", admin());
 
     const navigation = await screen.findByRole("navigation", { name: "Main navigation" });
     await user.click(within(navigation).getByRole("link", { name: /About/ }));
@@ -84,24 +109,24 @@ describe("the app's pages", () => {
     renderApp(
       "/",
       fakeServer({
-        "GET /auth/session": () => json(200, employeeSession),
+        "GET /auth/session": () => json(200, adminSession),
         "GET /auth/antiforgery": antiforgeryTokens(),
         "POST /auth/sign-out": () => problem(503, "service-unavailable"),
       }),
     );
 
-    await user.click(await screen.findByRole("button", { name: "Account of Demo employee" }));
+    await user.click(await screen.findByRole("button", { name: "Account of Demo admin" }));
     await user.click(screen.getByRole("menuitem", { name: "Sign out" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "The service is unavailable right now. Please try again in a moment.",
     );
-    expect(screen.getByRole("heading", { name: "Welcome, Demo employee" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Welcome, Demo admin" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Close" })).toBeInTheDocument();
   });
 
   it("mark the current page in the navigation", async () => {
-    renderApp("/about", employee());
+    renderApp("/about", admin());
 
     const navigation = await screen.findByRole("navigation", { name: "Main navigation" });
     expect(within(navigation).getByRole("link", { name: /About/ })).toHaveAttribute(

@@ -30,6 +30,17 @@
     "authenticator-not-enabled": "Recovery codes need an authenticator app first.",
     "company-code-taken": "Another company already uses this code.",
     "company-has-admin": "This company already has an activated admin.",
-    "sign-in-name-taken": "This sign-in name is taken."
+    "sign-in-name-taken": "This sign-in name is taken.",
+    "not-an-employee": "Your account has no employee record, so it cannot clock.",
+    "employee-inactive": "Your employee record is deactivated, so you cannot clock. Please contact your administration.",
+    "already-clocked-in": "You are already clocked in.",
+    "not-clocked-in": "You are not clocked in.",
+    "clock-out-past-limit": "This shift stayed open longer than the company allows, so the clock-out was not recorded. The shift is marked as missing a clock-out, and your team lead corrects it.",
+    "clock-out-before-clock-in": "The time service gave a clock-out before the clock-in. Try again in a moment.",
+    "request-in-progress": "Your clock action is still being processed. Try again in a moment.",
+    "concurrent-change": "Your shift changed at the same moment. Try again.",
+    "idempotency-key-reused": "This attempt does not match the one before it. Try again.",
+    "idempotency-key-required": "The request was incomplete. Try again.",
+    "time-source-unavailable": "The time service cannot be reached, so nothing was recorded. Try again in a moment."
   }
 }

@@ -51,7 +51,7 @@ public sealed class PasskeyFlowTests(AppHostFixture fixture, BrowserFixture brow
         await web.UseVirtualAuthenticatorAsync();
         await web.Page.GotoAsync("/sign-in");
         await web.SignInAsync(hired.SignInName, People.Password, "Sign-in name", "Password", "Sign in");
-        await Expect(web.Heading("Welcome, Key Holder")).ToBeVisibleAsync();
+        await Expect(web.Heading("Clock")).ToBeVisibleAsync();
         await web.Page.GotoAsync("/account");
         await web.Button("Add passkey").ClickAsync();
         await Expect(web.Page.GetByText("Passkey 1", new PageGetByTextOptions { Exact = true })).ToBeVisibleAsync();
@@ -59,7 +59,7 @@ public sealed class PasskeyFlowTests(AppHostFixture fixture, BrowserFixture brow
         await web.Button("Account of Key Holder").ClickAsync();
         await web.Page.GetByRole(AriaRole.Menuitem, new PageGetByRoleOptions { Name = "Sign out" }).ClickAsync();
         await web.SignInAsync(hired.SignInName, People.Password, "Sign-in name", "Password", "Sign in");
-        await Expect(web.Heading("Welcome, Key Holder")).ToBeVisibleAsync();
+        await Expect(web.Heading("Clock")).ToBeVisibleAsync();
         await web.Page.GotoAsync("/account");
         await web.Button("Remove Passkey 1").ClickAsync();
         await web.Dialog("Remove the passkey Passkey 1?").GetByRole(AriaRole.Button, new LocatorGetByRoleOptions { Name = "Remove", Exact = true }).ClickAsync();

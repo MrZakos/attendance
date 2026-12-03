@@ -21,6 +21,10 @@ export function HomePage() {
     return <Navigate to="/platform/companies" replace />;
   }
 
+  if (data.roles.includes("Employee")) {
+    return <Navigate to="/clock" replace />;
+  }
+
   const zone = displayTimeZone(data);
   const name = data.displayName ?? data.signInName ?? "";
 

@@ -1,6 +1,7 @@
 import { QueryClient } from "@tanstack/react-query";
 import { createContext, useContext } from "react";
 import { createApi, type Antiforgery, type ApiClient, type Send } from "../api/client";
+import { failureFromError } from "../api/problems";
 
 export const sessionQueryKey = ["session"] as const;
 
@@ -10,9 +11,20 @@ export type Services = {
   queryClient: QueryClient;
 };
 
+export function worthRetrying(failures: number, error: unknown): boolean {
+  const failure = failureFromError(error);
+  return (
+    failures < 2 &&
+    (failure.kind === "network" ||
+      failure.status >= 500 ||
+      failure.status === 408 ||
+      failure.status === 429)
+  );
+}
+
 export function createServices(baseUrl: string, send?: Send): Services {
   const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: 1 } },
+    defaultOptions: { queries: { retry: worthRetrying } },
   });
   const { api, antiforgery } = createApi({
     baseUrl,
