@@ -14,7 +14,7 @@
 
 ## Screens
 
-The app in English on a desktop, from the browser tests' screenshots; every screen also exists in German and on a phone.
+The app in English. The first four are desktop screenshots from the browser tests, which also take every screen in German and on a phone. The month calendar, on a desktop and a phone, shows sample times that a one-off Playwright script outside the repository gave to the web app in place of the API.
 
 | Employee: the clock | Manager: the team's shifts |
 | --- | --- |
@@ -22,9 +22,7 @@ The app in English on a desktop, from the browser tests' screenshots; every scre
 | **Company admin: the audit log** | **Platform operator: the companies** |
 | ![The audit log with names](docs/screens/audit-log.png) | ![The operator's companies](docs/screens/companies.png) |
 | **Employee: the timesheet's month calendar** | **The same month on a phone** |
-| ![November 2026 as a month calendar: each worked day's hours, a missing clock-out on the 17th, a voided shift beside its replacement on the 24th, and the chosen 18th's two shifts below](docs/screens/timesheet-month.png) | ![The same November calendar on a 390 px wide phone, every row of days the same height](docs/screens/timesheet-month-phone.png) |
-
-The month calendar shows sample times, served to the web app by the screenshot script in place of the API; the other screens come from the browser tests.
+| ![November 2026 as a month calendar: each worked day's hours, a missing clock-out on the 17th, a voided shift beside its replacement on the 24th, and the chosen 18th's two shifts below](docs/screens/timesheet-month.png) | ![The same November calendar on a 390 px wide phone, each day as tall as its row](docs/screens/timesheet-month-phone.png) |
 
 Monitoring during a local `aspire run`, in the dark theme:
 
