@@ -69,6 +69,27 @@ jobs:
       - name: Build
         run: dotnet build Attendance.slnx --no-restore --configuration Release
 
+      - name: Publish the deployment Bicep
+        run: aspire publish --apphost src/Attendance.AppHost/Attendance.AppHost.csproj --output-path artifacts/publish --non-interactive --nologo
+
+      - name: Compile the published Bicep
+        run: |
+          for template in $(find artifacts/publish -name '*.bicep'); do
+            az bicep build --file "$template"
+          done
+
+      - name: Check the published Bicep
+        run: python3 .github/scripts/check-published-bicep.py artifacts/publish
+
+      - name: Upload the published Bicep
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: published-bicep
+          path: artifacts/publish/
+          if-no-files-found: ignore
+          retention-days: 14
+
       - name: Install Chromium for the browser tests
         run: pwsh tests/Attendance.EndToEnd.Tests/bin/Release/net11.0/playwright.ps1 install --with-deps chromium
 
