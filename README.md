@@ -137,7 +137,7 @@ The system is presented as a demo proof of concept, so `aspire run` and every de
    | .NET SDK | 11.0.100, pinned in `global.json` | `dotnet --version` |
    | Aspire CLI | 17.0.0: `dotnet tool install -g Aspire.Cli --version 17.0.0`. The AppHost build takes the Aspire dashboard and DCP from it | `aspire --version` |
    | Docker | Running. Aspire starts SQL Server 2022, Redis, Prometheus and Grafana as containers. SQL Server needs at least 2 GB of memory | `docker version` |
-   | Node | 24.22.3, pinned in `web/attendance-web/.nvmrc` (with nvm: `nvm install 24.22.3`, then `nvm use 24.22.3`). `aspire run` installs the app's packages with `npm ci` and starts its dev server with the Node on PATH | `node --version` |
+   | Node | 24.22.3, pinned in `web/attendance-web/.nvmrc` (with nvm: `nvm install 24.22.3`, then `nvm use 24.22.3`). `aspire run` installs the app's packages with `npm ci` and starts its dev server with the Node on PATH. It checks that Node against `engines.node` in the app's `package.json` first, and an older one stops it at once with a message saying which version it found. To keep another version as the machine-wide one, put 24.22.3 first on PATH in that terminal only, for example `$env:Path = "$env:LOCALAPPDATA\nvm\v24.22.3;$env:Path"` in PowerShell with nvm for Windows | `node --version` |
 
 2. **Clone and start**:
 
