@@ -9,16 +9,21 @@ KEY_MODULE = "data-protection-key"
 KEY_SETTING = "DataProtection__KeyVaultKeyId"
 DEPLOYMENT = "Microsoft.Resources/deployments"
 VAULT_TYPE = "Microsoft.KeyVault/vaults"
+REGISTRY_TYPE = "Microsoft.ContainerRegistry/registries"
 APP_TYPES = ("Microsoft.App/containerApps", "Microsoft.App/jobs")
+VAULT_APPS = ["api", "migrations", "worker"]
 VAULT_ROLE_MODULE_SUFFIX = "-roles-vault"
+REGISTRY_PULL_ROLE = "7f951dda-4ed3-4680-a7ca-43fe172d538d"
 VAULT_READ_ROLE = "4633458b-17de-408a-b874-0445c86b69e6"
 VAULT_WRAP_ROLE = "e147488a-f6f5-4113-8e2d-b22465e65bf6"
-EXPECTED_VAULT_ROLES = {
-    "migrations-roles-vault": sorted([VAULT_READ_ROLE]),
-    "api-roles-vault": sorted([VAULT_READ_ROLE, VAULT_WRAP_ROLE]),
-    "worker-roles-vault": sorted([VAULT_READ_ROLE]),
+EXPECTED_ROLES = {
+    "aca": sorted([(REGISTRY_PULL_ROLE, REGISTRY_TYPE)]),
+    "migrations-roles-vault": sorted([(VAULT_READ_ROLE, VAULT_TYPE)]),
+    "api-roles-vault": sorted([(VAULT_READ_ROLE, VAULT_TYPE), (VAULT_WRAP_ROLE, VAULT_TYPE)]),
+    "worker-roles-vault": sorted([(VAULT_READ_ROLE, VAULT_TYPE)]),
 }
 ROLE_ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.IGNORECASE)
+RESOURCE_SCOPE = re.compile(r"^\[resourceId\('([^']+)', parameters\('[^']+'\)\)\]$")
 
 
 def module_of(path):
@@ -50,13 +55,19 @@ def check_secure_flow(path, template, problems):
             problems.append(f"{path}: module {resource.get('name')} receives secret values {leaked}")
 
 
+def own_identity(module):
+    return f"[parameters('{module.replace('-', '_')}_identity_outputs_id')]"
+
+
 def check_app(path, module, resource, problems, found):
     configuration = resource.get("properties", {}).get("configuration", {})
     for secret in configuration.get("secrets", []):
         if "value" in secret or not secret.get("keyVaultUrl") or not secret.get("identity"):
             problems.append(f"{path}: {module} secret {secret.get('name')} is not a Key Vault reference with an identity")
+        elif secret.get("identity") != own_identity(module):
+            problems.append(f"{path}: {module} secret {secret.get('name')} is read with {secret.get('identity')}, not the app's own identity")
         else:
-            found["references"].append(f"{module}: {secret.get('name')}")
+            found["references"].append((module, secret.get("name")))
     for container in resource.get("properties", {}).get("template", {}).get("containers", []):
         if any(variable.get("name") == KEY_SETTING for variable in container.get("env", [])):
             found["key-setting"].append(module)
@@ -80,29 +91,31 @@ def check_key(path, resource, problems, found):
         found["key"].append(str(path))
 
 
+def check_role_principal(path, resource, problems):
+    app = str(resource.get("name")).removesuffix(VAULT_ROLE_MODULE_SUFFIX)
+    principal = json.dumps(resource.get("properties", {}).get("parameters", {}).get("principalId", {}))
+    if f"'{DEPLOYMENT}', '{app}-identity')" not in principal:
+        problems.append(f"{path}: {resource.get('name')} must grant its roles to the {app}-identity module's principal")
+
+
 def is_role_assignment(kind):
     return kind == "Microsoft.Authorization/roleAssignments" or kind.endswith("/providers/roleAssignments")
 
 
-def is_on_vault(resource):
-    return VAULT_TYPE in str(resource.get("scope", "")) or str(resource.get("type")).startswith(f"{VAULT_TYPE}/")
+def grant_of(resource):
+    role = ROLE_ID.search(str(resource.get("properties", {}).get("roleDefinitionId", "")))
+    scope = RESOURCE_SCOPE.match(str(resource.get("scope", "")))
+    return (role.group(0).lower() if role else "unknown role", scope.group(1) if scope else f"scope {resource.get('scope', 'of the deployment')}")
 
 
-def role_id(resource):
-    match = ROLE_ID.search(str(resource.get("properties", {}).get("roleDefinitionId", "")))
-    return match.group(0).lower() if match else "unknown"
-
-
-def check_vault_roles(path, granted, role_modules, problems):
+def check_roles(path, granted, role_modules, problems):
     modules = set(granted) | role_modules
     if module_of(path) == MAIN:
-        modules |= set(EXPECTED_VAULT_ROLES)
+        modules |= set(EXPECTED_ROLES)
     for module in sorted(modules):
-        roles = sorted(granted.get(module, []))
-        if module not in EXPECTED_VAULT_ROLES:
-            problems.append(f"{path}: {module} is not an expected Key Vault role module; it grants {roles} on the vault")
-        elif roles != EXPECTED_VAULT_ROLES[module]:
-            problems.append(f"{path}: {module} grants {roles} on the vault, expected exactly {EXPECTED_VAULT_ROLES[module]}")
+        grants = sorted(granted.get(module, []))
+        if grants != EXPECTED_ROLES.get(module):
+            problems.append(f"{path}: {module} grants {grants}, expected exactly {EXPECTED_ROLES.get(module, [])}")
 
 
 def check_template(path, problems, found):
@@ -120,13 +133,14 @@ def check_template(path, problems, found):
             problems.append(f"{path}: Key Vault access policies are not allowed")
         elif kind == f"{VAULT_TYPE}/keys":
             check_key(path, resource, problems, found)
-        elif is_role_assignment(kind) and is_on_vault(resource):
-            granted.setdefault(module, []).append(role_id(resource))
+        elif is_role_assignment(kind):
+            granted.setdefault(module, []).append(grant_of(resource))
         elif kind == DEPLOYMENT and resource.get("name") == KEY_MODULE:
             found["key-module"].append(str(path))
-        if kind == DEPLOYMENT and str(resource.get("name")).endswith(VAULT_ROLE_MODULE_SUFFIX):
+        elif kind == DEPLOYMENT and str(resource.get("name")).endswith(VAULT_ROLE_MODULE_SUFFIX):
             role_modules.add(resource.get("name"))
-    check_vault_roles(path, granted, role_modules, problems)
+            check_role_principal(path, resource, problems)
+    check_roles(path, granted, role_modules, problems)
 
 
 def main(folder):
@@ -137,14 +151,15 @@ def main(folder):
         problems.append(f"{folder}: no compiled main.json; run az bicep build on every .bicep file first")
     for path in templates:
         check_template(path, problems, found)
-    if not found["references"]:
-        problems.append("no container app or job reads a Key Vault secret")
+    reading = sorted({module for module, _ in found["references"]})
+    if reading != VAULT_APPS:
+        problems.append(f"Key Vault references must be read by exactly {VAULT_APPS}, found {reading}")
     if not found["key"] or not found["key-module"]:
         problems.append(f"the {KEY_MODULE} template is missing from the deployment")
     if found["key-setting"] != ["api"]:
         problems.append(f"{KEY_SETTING} must reach the api only, found {found['key-setting']}")
-    for line in found["references"]:
-        print(f"Key Vault reference: {line}")
+    for module, secret in found["references"]:
+        print(f"Key Vault reference: {module}: {secret}")
     for problem in problems:
         print(f"::error::{problem}")
     return 1 if problems else 0

@@ -22,7 +22,7 @@ Owner pick: "In code, no deploy". Everything below is in publish mode only, and 
   - Outside Development the setting is required and validated on start.
 - **Checks:**
   - An `AppHostModelTests` publish-mode test: secrets are Key Vault references, the roles are exact, the gateway has no access, and the key id comes from the template output.
-  - A CI step runs `aspire publish`, compiles the Bicep with `az bicep build`, checks the compiled templates (Key Vault references with an identity in container apps and container app jobs, no inline values, RBAC only, vault roles only in `migrations-roles-vault`, `api-roles-vault` and `worker-roles-vault` with exactly their role ids, the key template included), and uploads the output.
+  - A CI step runs `aspire publish`, compiles the Bicep with `az bicep build`, checks the compiled templates (Key Vault references only in migrations, the API and the worker, as container apps or jobs, each with its own identity; no inline values; RBAC only; no role assignment at any scope except AcrPull in `aca` and the exact roles of `migrations-roles-vault`, `api-roles-vault` and `worker-roles-vault`; the key template included), and uploads the output.
   - Locally: `aspire publish` into the scratchpad.
 - **Docs:**
   - DECISIONS: section 2, plus section 3 rows; row 246 changes.

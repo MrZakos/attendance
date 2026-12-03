@@ -1,4 +1,5 @@
 using Attendance.Api.Auth;
+using Azure.Identity;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.Extensions.Configuration;
@@ -50,12 +51,21 @@ public sealed class KeyRingProtectionTests
         KeyManagement(KeyId, development).XmlEncryptor.ShouldNotBeNull().GetType().Assembly
             .ShouldBe(typeof(AzureDataProtectionKeyVaultKeyBuilderExtensions).Assembly);
 
+    [Fact]
+    public void TheKeyIsReadWithTheUserAssignedIdentityNamedByAzureClientId()
+    {
+        const string clientId = "8f0b6c1e-4d2a-4f3b-9c5d-7e6a1b2c3d4e";
+        var identity = KeyRingProtection.IdentityFor(clientId).ToString();
+
+        identity.ShouldBe(ManagedIdentityId.FromUserAssignedClientId(clientId).ToString());
+        identity.ShouldNotBe(ManagedIdentityId.SystemAssigned.ToString(), StringComparer.Ordinal);
+    }
+
     [Theory]
-    [InlineData("8f0b6c1e-4d2a-4f3b-9c5d-7e6a1b2c3d4e", "ClientId 8f0b6c1e-4d2a-4f3b-9c5d-7e6a1b2c3d4e")]
-    [InlineData("", "SystemAssigned")]
-    [InlineData(null, "SystemAssigned")]
-    public void TheKeyIsReadWithTheIdentityNamedByAzureClientId(string? clientId, string identity) =>
-        KeyRingProtection.IdentityFor(clientId).ToString().ShouldBe(identity);
+    [InlineData("")]
+    [InlineData(null)]
+    public void WithoutAzureClientIdTheSystemAssignedIdentityIsUsed(string? clientId) =>
+        KeyRingProtection.IdentityFor(clientId).ToString().ShouldBe(ManagedIdentityId.SystemAssigned.ToString());
 
     private static KeyManagementOptions KeyManagement(string? keyId, bool development)
     {
