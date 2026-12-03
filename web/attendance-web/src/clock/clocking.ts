@@ -5,6 +5,8 @@ import type { components } from "../api/schema";
 
 export type Shift = components["schemas"]["ShiftResponse"];
 
+export type TimesheetDay = components["schemas"]["TimesheetDayResponse"];
+
 export type Status = components["schemas"]["StatusResponse"];
 
 export type ClockAction = "clock-in" | "clock-out";

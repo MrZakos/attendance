@@ -1,3 +1,4 @@
+import type { SvgIconComponent } from "@mui/icons-material";
 import Block from "@mui/icons-material/Block";
 import EditOutlined from "@mui/icons-material/EditOutlined";
 import ErrorOutline from "@mui/icons-material/ErrorOutlineOutlined";
@@ -29,31 +30,38 @@ export function useDuration(): (seconds: number) => string {
   return (seconds) => t("shift.duration", hoursAndMinutes(seconds));
 }
 
+export const statusMarks: readonly {
+  status: Shift["status"];
+  Icon: SvgIconComponent;
+  color?: "primary" | "warning";
+  text: "shift.open" | "shift.missingClockOut" | "shift.voided";
+}[] = [
+  { status: "Open", Icon: PlayCircleOutline, color: "primary", text: "shift.open" },
+  {
+    status: "MissingClockOut",
+    Icon: ErrorOutline,
+    color: "warning",
+    text: "shift.missingClockOut",
+  },
+  { status: "Voided", Icon: Block, text: "shift.voided" },
+];
+
 export function ShiftChips({ shift }: { shift: Shift }) {
   const { t } = useTranslation("clock");
   return (
     <Stack direction="row" useFlexGap sx={{ gap: 0.75, flexWrap: "wrap" }}>
-      {shift.status === "Open" && (
-        <Chip
-          size="small"
-          variant="outlined"
-          color="primary"
-          icon={<PlayCircleOutline />}
-          label={t("shift.open")}
-        />
-      )}
-      {shift.status === "MissingClockOut" && (
-        <Chip
-          size="small"
-          variant="outlined"
-          color="warning"
-          icon={<ErrorOutline />}
-          label={t("shift.missingClockOut")}
-        />
-      )}
-      {shift.status === "Voided" && (
-        <Chip size="small" variant="outlined" icon={<Block />} label={t("shift.voided")} />
-      )}
+      {statusMarks
+        .filter((mark) => mark.status === shift.status)
+        .map(({ status, Icon, color, text }) => (
+          <Chip
+            key={status}
+            size="small"
+            variant="outlined"
+            color={color}
+            icon={<Icon />}
+            label={t(text)}
+          />
+        ))}
       {shift.manual && (
         <Chip
           size="small"

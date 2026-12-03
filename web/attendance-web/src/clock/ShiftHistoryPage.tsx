@@ -83,7 +83,7 @@ export function ShiftHistoryPage() {
       <Stack spacing={2.5}>
         <Button
           component={RouterLink}
-          to={back ?? `/timesheet?view=week&date=${shift.workDate}`}
+          to={back ?? `/timesheet?view=month&date=${shift.workDate}`}
           startIcon={<ArrowBack />}
           sx={{ alignSelf: "flex-start" }}
         >
