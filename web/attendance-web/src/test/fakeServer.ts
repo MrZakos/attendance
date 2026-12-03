@@ -129,6 +129,14 @@ export const managerSession = {
   recoveryCodesLeft: 10,
 };
 
+export const leadSession = {
+  ...managerSession,
+  userId: "6f1c2c6e-2a4b-4f5e-9a51-0e7d3b9b1a94",
+  signInName: "lead@demo",
+  displayName: "Demo lead",
+  roles: ["Manager"],
+};
+
 export const enrolmentSession = {
   ...employeeSession,
   signInName: "admin@demo",

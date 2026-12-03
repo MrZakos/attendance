@@ -18,11 +18,11 @@ export function isShiftFlag(value: string | null): value is ShiftFlag {
 }
 
 export function TeamFilter({
-  people,
+  teams,
   value,
   onChange,
 }: {
-  people: People;
+  teams: readonly { id: string; name: string }[];
   value: string | undefined;
   onChange: (team: string | undefined) => void;
 }) {
@@ -37,7 +37,7 @@ export function TeamFilter({
       sx={{ flex: 1, minWidth: 0 }}
     >
       <option value="">{t("filters.allTeams")}</option>
-      {people.teams.map((team) => (
+      {teams.map((team) => (
         <option key={team.id} value={team.id}>
           {team.name}
         </option>

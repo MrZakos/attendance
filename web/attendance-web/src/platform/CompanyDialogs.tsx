@@ -1,5 +1,4 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import Alert from "@mui/material/Alert";
 import Autocomplete from "@mui/material/Autocomplete";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
@@ -9,24 +8,19 @@ import DialogContent from "@mui/material/DialogContent";
 import DialogTitle from "@mui/material/DialogTitle";
 import Stack from "@mui/material/Stack";
 import TextField from "@mui/material/TextField";
-import Typography from "@mui/material/Typography";
 import { useId, useMemo, useState } from "react";
-import {
-  Controller,
-  useForm,
-  type FieldValues,
-  type Path,
-  type UseFormSetError,
-} from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
-import { failureFromError, failureOf, readProblem, type Failure } from "../api/problems";
+import { failureFromError, failureOf, type Failure } from "../api/problems";
 import type { components } from "../api/schema";
 import { useServices } from "../app/services";
-import { useCopy } from "../app/useCopy";
+import { markRejectedFields } from "../app/rejectedFields";
 import { z } from "../app/validation";
+import { ActivationCodeDetails } from "../auth/ActivationCodeDetails";
 import { ProblemAlert } from "../auth/ProblemAlert";
 import { platformTimeZone } from "../auth/session";
 import { formatDateTime, shownTimeZone } from "../format/dateTime";
+import { ConfirmDialog } from "../layout/ConfirmDialog";
 
 export type Company = components["schemas"]["CompanyListItemResponse"];
 
@@ -52,20 +46,6 @@ const adminForm = z.object({
 });
 
 type AdminForm = z.infer<typeof adminForm>;
-
-function markRejectedFields<T extends FieldValues>(
-  body: unknown,
-  fields: readonly Path<T>[],
-  setError: UseFormSetError<T>,
-): boolean {
-  const rejected = Object.keys(readProblem(body)?.errors ?? {});
-  const known = fields.filter((field) => rejected.includes(field));
-  for (const [index, field] of known.entries()) {
-    setError(field, { type: "server" }, { shouldFocus: index === 0 });
-  }
-
-  return known.length > 0;
-}
 
 export function NewCompanyDialog({
   onClose,
@@ -319,54 +299,20 @@ function InvitationDetails({
   onClose: () => void;
 }) {
   const { t, i18n } = useTranslation("platform");
-  const { copied, copy } = useCopy();
   const shownZone = shownTimeZone(zone, platformTimeZone);
 
   return (
-    <>
-      <DialogTitle id={titleId}>{t("codeTitle")}</DialogTitle>
-      <DialogContent>
-        <Stack spacing={2} data-print>
-          <Typography>
-            {t("codeIntro", {
-              expires: formatDateTime(invitation.expiresAt, shownZone, i18n.language),
-              zone: shownZone,
-            })}
-          </Typography>
-          <Box component="dl" sx={{ m: 0, display: "grid", gap: 1 }}>
-            <Typography component="dt" color="text.secondary">
-              {t("signInName")}
-            </Typography>
-            <Typography component="dd" sx={{ m: 0, fontSize: 20, overflowWrap: "anywhere" }}>
-              {invitation.signInName}
-            </Typography>
-            <Typography component="dt" color="text.secondary">
-              {t("activationCode")}
-            </Typography>
-            <Typography
-              component="dd"
-              sx={{
-                m: 0,
-                fontFamily: "ui-monospace, SFMono-Regular, Consolas, monospace",
-                fontSize: 22,
-                overflowWrap: "anywhere",
-              }}
-            >
-              {invitation.activationCode}
-            </Typography>
-          </Box>
-        </Stack>
-      </DialogContent>
-      <DialogActions sx={{ flexWrap: "wrap", gap: 1 }}>
-        <Button onClick={() => void copy(`${invitation.signInName}\n${invitation.activationCode}`)}>
-          {copied ? t("copied") : t("copy")}
-        </Button>
-        <Button onClick={() => window.print()}>{t("print")}</Button>
-        <Button variant="contained" onClick={onClose}>
-          {t("done")}
-        </Button>
-      </DialogActions>
-    </>
+    <ActivationCodeDetails
+      titleId={titleId}
+      title={t("codeTitle")}
+      intro={t("codeIntro", {
+        expires: formatDateTime(invitation.expiresAt, shownZone, i18n.language),
+        zone: shownZone,
+      })}
+      signInName={invitation.signInName}
+      activationCode={invitation.activationCode}
+      onDone={onClose}
+    />
   );
 }
 
@@ -381,58 +327,33 @@ export function StatusDialog({
 }) {
   const { t } = useTranslation("platform");
   const { api } = useServices();
-  const titleId = useId();
-  const [failure, setFailure] = useState<Failure>();
-  const [busy, setBusy] = useState(false);
   const suspending = company.status === "Active";
 
-  const confirm = async () => {
-    setBusy(true);
-    setFailure(undefined);
-    try {
-      const options = { params: { path: { id: company.id } } };
-      const { error, response } = suspending
-        ? await api.POST("/api/v1/platform/tenants/{id}/suspend", options)
-        : await api.POST("/api/v1/platform/tenants/{id}/resume", options);
-      if (response.ok) {
-        onChanged();
-        return;
-      }
-
-      setFailure(failureOf(response, error));
-    } catch (error) {
-      setFailure(failureFromError(error));
-    } finally {
-      setBusy(false);
+  const confirm = async (): Promise<Failure | undefined> => {
+    const options = { params: { path: { id: company.id } } };
+    const { error, response } = suspending
+      ? await api.POST("/api/v1/platform/tenants/{id}/suspend", options)
+      : await api.POST("/api/v1/platform/tenants/{id}/resume", options);
+    if (response.ok) {
+      onChanged();
+      return undefined;
     }
+
+    return failureOf(response, error);
   };
 
   return (
-    <Dialog open onClose={onClose} aria-labelledby={titleId}>
-      <DialogTitle id={titleId}>
-        {suspending
+    <ConfirmDialog
+      title={
+        suspending
           ? t("suspendTitle", { company: company.name })
-          : t("resumeTitle", { company: company.name })}
-      </DialogTitle>
-      <DialogContent>
-        <Stack spacing={2}>
-          {failure !== undefined && <ProblemAlert failure={failure} />}
-          <Alert severity={suspending ? "warning" : "info"}>
-            {suspending ? t("suspendBody") : t("resumeBody")}
-          </Alert>
-        </Stack>
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose}>{t("cancel")}</Button>
-        <Button
-          variant="contained"
-          color={suspending ? "error" : "primary"}
-          disabled={busy}
-          onClick={() => void confirm()}
-        >
-          {suspending ? t("suspend") : t("resume")}
-        </Button>
-      </DialogActions>
-    </Dialog>
+          : t("resumeTitle", { company: company.name })
+      }
+      body={suspending ? t("suspendBody") : t("resumeBody")}
+      confirm={suspending ? t("suspend") : t("resume")}
+      danger={suspending}
+      onConfirm={confirm}
+      onClose={onClose}
+    />
   );
 }

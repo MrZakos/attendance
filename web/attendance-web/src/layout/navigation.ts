@@ -1,4 +1,5 @@
 import AccessTimeOutlined from "@mui/icons-material/AccessTimeOutlined";
+import AdminPanelSettingsOutlined from "@mui/icons-material/AdminPanelSettingsOutlined";
 import CalendarMonthOutlined from "@mui/icons-material/CalendarMonthOutlined";
 import HomeOutlined from "@mui/icons-material/HomeOutlined";
 import BusinessOutlined from "@mui/icons-material/BusinessOutlined";
@@ -9,7 +10,14 @@ import type { Role } from "../auth/session";
 
 export type NavigationItem = {
   to: string;
-  label: "nav.clock" | "nav.timesheet" | "nav.team" | "nav.home" | "nav.companies" | "nav.about";
+  label:
+    | "nav.clock"
+    | "nav.timesheet"
+    | "nav.team"
+    | "nav.admin"
+    | "nav.home"
+    | "nav.companies"
+    | "nav.about";
   icon: SvgIconComponent;
   roles?: readonly Role[];
   unless?: readonly Role[];
@@ -22,11 +30,17 @@ const items: readonly NavigationItem[] = [
   { to: "/timesheet", label: "nav.timesheet", icon: CalendarMonthOutlined, roles: ["Employee"] },
   { to: "/team", label: "nav.team", icon: GroupsOutlined, roles: ["Manager", "CompanyAdmin"] },
   {
+    to: "/admin",
+    label: "nav.admin",
+    icon: AdminPanelSettingsOutlined,
+    roles: ["CompanyAdmin"],
+  },
+  {
     to: "/",
     label: "nav.home",
     icon: HomeOutlined,
-    roles: ["Manager", "CompanyAdmin"],
-    unless: ["Employee"],
+    roles: ["Manager"],
+    unless: ["Employee", "CompanyAdmin"],
   },
   {
     to: "/platform/companies",
