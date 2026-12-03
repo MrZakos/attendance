@@ -213,7 +213,7 @@ The layers run Domain, then Application, then Infrastructure, and no layer depen
 | --- | --- | --- |
 | [CI](.github/workflows/ci.yml) | Every pull request, and pushes to `main` | The web app first: `npm ci`, Prettier, oxlint, the type check, Vitest, the check that the generated client matches the contract, and the build into the API. Then restore and build with analyzers and warnings as errors, and every test: the unit suites and the end-to-end suite against real SQL Server and Redis containers through Aspire, with the browser tests in Chromium; the screenshots are uploaded as an artifact. A gitleaks secret scan of every commit in the branch |
 | [Live time sources](.github/workflows/live-time-sources.yml) | Nightly at 03:17 UTC, and on demand | The contract tests against the real time.now and time.foo |
-| Dependabot | Weekly | NuGet, npm (each release at least 14 days old) and GitHub Actions updates |
+| Dependabot | Weekly | NuGet, npm (each release at least 14 days old; no major updates of TypeScript or of `@types/node`, which follows the Node 24 runtime) and GitHub Actions updates |
 
 Pull requests are squash-merged once CI is green and an independent review finds nothing above minor.
 
