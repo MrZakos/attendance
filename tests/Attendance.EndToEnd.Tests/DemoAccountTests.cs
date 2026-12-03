@@ -120,6 +120,12 @@ public sealed class DemoAccountTests(AppHostFixture fixture)
         }
 
         await platform.EnrolAuthenticatorAsync(cancellationToken);
+        using (var withAuthenticator = fixture.NewBrowser())
+        {
+            (await withAuthenticator.SignInAsync(DemoCredentials.Operator.SignInName, DemoCredentials.Operator.Password, cancellationToken))
+                .ShouldBe(BrowserClient.Authenticator);
+        }
+
         await AnsweredAsync(platform.PostAsync("/auth/mfa/recovery-codes", null, cancellationToken));
         using (var suspended = await platform.PostAsync($"/api/v1/platform/tenants/{DemoCredentials.CompanyId.Value}/suspend", null, cancellationToken))
         {
