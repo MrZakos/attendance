@@ -182,7 +182,7 @@ describe("the timesheet", () => {
     ).toHaveAttribute("href", `/shifts/${corrected.shiftId}`);
     expect(screen.queryByText("Voided shifts are listed but not counted.")).toBeNull();
 
-    await user.click(within(grid).getByRole("button", { name: "Wednesday, December 2" }));
+    await user.click(within(grid).getByRole("button", { name: "Wednesday, December 2, Voided" }));
 
     expect(
       await screen.findByText("Voided shifts are listed but not counted."),
@@ -251,6 +251,39 @@ describe("the timesheet", () => {
     await waitFor(() => expect(router.state.location.search).toBe("?view=month&date=2026-12-31"));
     expect(button("Thursday, December 31")).toHaveAttribute("aria-pressed", "true");
     expect(button("Wednesday, December 9")).toHaveAttribute("tabindex", "-1");
+  });
+
+  it("enters on the chosen day, stays inside the month, lets modified keys through and chooses with Space", async () => {
+    const user = userEvent.setup();
+    const server = sheetServer();
+    const { router } = renderApp("/timesheet?date=2026-12-03", server);
+    const grid = await screen.findByRole("table", { name: "December 2026" });
+    const button = (name: string) => within(grid).getByRole("button", { name });
+    const first = button("Tuesday, December 1, 8:30 h");
+
+    screen.getByRole("button", { name: "Later" }).focus();
+    await user.tab();
+
+    expect(button("Thursday, December 3")).toHaveFocus();
+    await user.keyboard("{ArrowLeft}{ArrowLeft}{ArrowLeft}{ArrowUp}");
+    expect(first).toHaveFocus();
+    await user.keyboard("{Alt>}{ArrowRight}{/Alt}{Control>}{End}{/Control}");
+    expect(first).toHaveFocus();
+    expect(first).toHaveAttribute("tabindex", "0");
+
+    await user.tab();
+
+    expect(grid.contains(document.activeElement)).toBe(false);
+    expect(button("Thursday, December 3")).toHaveAttribute("tabindex", "0");
+    expect(first).toHaveAttribute("tabindex", "-1");
+
+    await user.click(button("Wednesday, December 2, Voided"));
+    await user.keyboard("{ArrowLeft}");
+    expect(first).toHaveFocus();
+    await user.keyboard(" ");
+
+    await waitFor(() => expect(router.state.location.search).toBe("?view=month&date=2026-12-01"));
+    expect(first).toHaveAttribute("aria-pressed", "true");
   });
 
   it("draws the same calendar on a wide screen", async () => {

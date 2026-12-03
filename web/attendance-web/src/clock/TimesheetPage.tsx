@@ -138,10 +138,6 @@ function Days({
   const shown = daysOf(period);
   const anyVoided = days.some((day) => day.shifts.some((shift) => shift.status === "Voided"));
 
-  if (shown.length === 0) {
-    return <Typography color="text.secondary">{t("timesheet.noShifts")}</Typography>;
-  }
-
   return (
     <Stack spacing={1.5}>
       {shown.map((date) => (

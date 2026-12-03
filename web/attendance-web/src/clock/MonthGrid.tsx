@@ -1,5 +1,3 @@
-import ErrorOutline from "@mui/icons-material/ErrorOutlineOutlined";
-import PlayCircleOutline from "@mui/icons-material/PlayCircleOutlined";
 import Box from "@mui/material/Box";
 import ButtonBase from "@mui/material/ButtonBase";
 import Table from "@mui/material/Table";
@@ -7,11 +5,13 @@ import TableBody from "@mui/material/TableBody";
 import TableCell from "@mui/material/TableCell";
 import TableHead from "@mui/material/TableHead";
 import TableRow from "@mui/material/TableRow";
-import { useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useRef, useState, type FocusEvent, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { touchTarget } from "../app/theme";
 import { addDays, formatCalendarDate, periodOf, weeksOf, type Period } from "../format/calendar";
+import { listFormat } from "../format/formatters";
 import type { TimesheetDay } from "./clocking";
-import { useDuration } from "./ShiftParts";
+import { statusMarks, useDuration } from "./ShiftParts";
 
 const steps: Readonly<Record<string, number>> = {
   ArrowLeft: -1,
@@ -59,6 +59,10 @@ export function MonthGrid({
     focused !== undefined && focused >= period.from && focused <= period.to ? focused : chosen;
 
   const move = (event: KeyboardEvent, date: string) => {
+    if (event.altKey || event.ctrlKey || event.metaKey) {
+      return;
+    }
+
     const target = targetOf(event.key, date);
     if (target === undefined) {
       return;
@@ -70,11 +74,19 @@ export function MonthGrid({
     table.current?.querySelector<HTMLElement>(`[data-date="${next}"]`)?.focus();
   };
 
+  const leave = (event: FocusEvent<HTMLTableElement>) => {
+    const next = event.relatedTarget;
+    if (!(next instanceof Node && event.currentTarget.contains(next))) {
+      setFocused(undefined);
+    }
+  };
+
   return (
     <Table
       ref={table}
       aria-labelledby={labelledBy}
       padding="none"
+      onBlur={leave}
       sx={{ tableLayout: "fixed", "& td, & th": { border: 0 } }}
     >
       <TableHead>
@@ -138,21 +150,14 @@ function DayButton({
 }) {
   const { t, i18n } = useTranslation("clock");
   const duration = useDuration();
-  const list = useMemo(
-    () => new Intl.ListFormat(i18n.language, { type: "unit", style: "short" }),
-    [i18n.language],
-  );
   const shifts = day?.shifts ?? [];
   const total = day?.totalSeconds ?? 0;
-  const missing = shifts.some((shift) => shift.status === "MissingClockOut");
-  const open = shifts.some((shift) => shift.status === "Open");
-  const label = list.format([
+  const marks = statusMarks.filter((mark) => shifts.some((shift) => shift.status === mark.status));
+  const label = listFormat(i18n.language, { type: "unit", style: "short" }).format([
     formatCalendarDate(date, i18n.language, { weekday: "long", day: "numeric", month: "long" }),
     ...(total > 0 ? [duration(total)] : []),
-    ...(missing ? [t("shift.missingClockOut")] : []),
-    ...(open ? [t("shift.open")] : []),
+    ...marks.map((mark) => t(mark.text)),
   ]);
-  const markColor = chosen ? "inherit" : undefined;
 
   return (
     <ButtonBase
@@ -166,7 +171,7 @@ function DayButton({
       onKeyDown={(event) => onMove(event, date)}
       sx={{
         width: "100%",
-        minHeight: { xs: 52, sm: 64 },
+        minHeight: { xs: touchTarget, sm: 64 },
         display: "flex",
         flexDirection: "column",
         justifyContent: "flex-start",
@@ -179,6 +184,7 @@ function DayButton({
         ...(chosen
           ? { bgcolor: "primary.main", color: "primary.contrastText", borderColor: "primary.main" }
           : { "&:hover": { bgcolor: "action.hover" } }),
+        ...(today && chosen && { outlineColor: "primary.contrastText", outlineOffset: -4 }),
         "&.Mui-focusVisible": {
           outline: 3,
           outlineColor: "primary.dark",
@@ -193,15 +199,27 @@ function DayButton({
         <Box
           component="span"
           aria-hidden
-          sx={{ typography: "caption", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}
+          sx={{
+            typography: "caption",
+            fontSize: { xs: "0.6875rem", sm: "0.75rem" },
+            fontVariantNumeric: "tabular-nums",
+            whiteSpace: "nowrap",
+            maxWidth: "100%",
+            overflow: "hidden",
+          }}
         >
           {duration(total)}
         </Box>
       )}
-      {(missing || open) && (
+      {marks.length > 0 && (
         <Box component="span" aria-hidden sx={{ display: "flex", gap: 0.25 }}>
-          {missing && <ErrorOutline color={markColor ?? "warning"} sx={{ fontSize: 16 }} />}
-          {open && <PlayCircleOutline color={markColor ?? "primary"} sx={{ fontSize: 16 }} />}
+          {marks.map(({ status, Icon, color }) => (
+            <Icon
+              key={status}
+              color={chosen ? "inherit" : (color ?? "action")}
+              sx={{ fontSize: 16 }}
+            />
+          ))}
         </Box>
       )}
     </ButtonBase>

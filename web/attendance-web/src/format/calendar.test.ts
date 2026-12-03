@@ -91,5 +91,10 @@ describe("a timesheet period", () => {
     expect(may[0]?.slice(0, 5)).toEqual([null, null, null, null, "2026-05-01"]);
     expect(may[4]?.[6]).toBe("2026-05-31");
     expect(may.flat().filter((day) => day !== null)).toHaveLength(31);
+
+    const august = weeksOf(periodOf("month", "2026-08-20"));
+    expect(august).toHaveLength(6);
+    expect(august[0]).toEqual([null, null, null, null, null, "2026-08-01", "2026-08-02"]);
+    expect(august[5]).toEqual(["2026-08-31", null, null, null, null, null, null]);
   });
 });
