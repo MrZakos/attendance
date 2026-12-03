@@ -41,6 +41,6 @@
     "concurrent-change": "Your shift changed at the same moment. Try again.",
     "idempotency-key-reused": "This attempt does not match the one before it. Try again.",
     "idempotency-key-required": "The request was incomplete. Try again.",
-    "time-source-unavailable": "The time service cannot be reached, so nothing was recorded. Try again in a moment."
+    "time-source-unavailable": "The time service cannot be reached, so nothing was recorded."
   }
 }

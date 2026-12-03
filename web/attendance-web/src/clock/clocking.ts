@@ -12,7 +12,7 @@ export type ClockAction = "clock-in" | "clock-out";
 export type ClockOutcome =
   | { kind: "recorded"; shift: Shift }
   | { kind: "refused"; failure: Failure }
-  | { kind: "unsettled"; failure: Failure };
+  | { kind: "unsettled"; failure: Failure; uncertain: boolean };
 
 export const statusQueryKey = ["me", "status"] as const;
 
@@ -128,14 +128,15 @@ export async function clock(
   }
 
   if (result.kind === "network") {
-    return { kind: "unsettled", failure: { kind: "network" } };
+    return { kind: "unsettled", failure: { kind: "network" }, uncertain: true };
   }
 
-  if (
-    passing(result) ||
-    (unsettledStatuses.has(result.status) && !settledConflicts.has(result.code))
-  ) {
-    return { kind: "unsettled", failure: result.failure };
+  if (passing(result) || result.status === 504) {
+    return { kind: "unsettled", failure: result.failure, uncertain: true };
+  }
+
+  if (unsettledStatuses.has(result.status) && !settledConflicts.has(result.code)) {
+    return { kind: "unsettled", failure: result.failure, uncertain: false };
   }
 
   pendingKeys.delete(slot);

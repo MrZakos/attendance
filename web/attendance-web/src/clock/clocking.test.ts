@@ -88,6 +88,7 @@ describe("a clock action", () => {
     const outcomes = await tapTwice(api);
 
     expect(outcomes.map((outcome) => outcome.kind)).toEqual(["unsettled", "recorded"]);
+    expect(outcomes[0]).toMatchObject({ uncertain: true });
     const [first, second] = keys();
     expect(second).toBe(first);
   });
@@ -102,6 +103,7 @@ describe("a clock action", () => {
 
     expect(down).toMatchObject({
       kind: "unsettled",
+      uncertain: false,
       failure: { status: 503, code: "time-source-unavailable", retryAfterSeconds: 30 },
     });
     expect(retried?.kind).toBe("recorded");

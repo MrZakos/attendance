@@ -35,7 +35,7 @@ import { useDuration } from "./ShiftParts";
 import { useNow } from "./useNow";
 
 type Notice =
-  { kind: "recorded"; text: string } | { kind: "failed"; failure: Failure; unsettled: boolean };
+  { kind: "recorded"; text: string } | { kind: "failed"; failure: Failure; uncertain: boolean };
 
 export function ClockPage() {
   const { t, i18n } = useTranslation("clock");
@@ -96,7 +96,7 @@ export function ClockPage() {
       setNotice({
         kind: "failed",
         failure: outcome.failure,
-        unsettled: outcome.kind === "unsettled",
+        uncertain: outcome.kind === "unsettled" && outcome.uncertain,
       });
       const seconds =
         outcome.failure.kind === "problem" ? outcome.failure.retryAfterSeconds : undefined;
@@ -175,7 +175,7 @@ export function ClockPage() {
         {notice?.kind === "failed" && (
           <Stack spacing={1}>
             <ProblemAlert failure={notice.failure} />
-            {notice.unsettled && (
+            {notice.uncertain && (
               <Typography color="text.secondary">{t("clock.unsettled")}</Typography>
             )}
           </Stack>

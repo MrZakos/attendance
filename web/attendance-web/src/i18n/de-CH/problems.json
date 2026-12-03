@@ -41,6 +41,6 @@
     "concurrent-change": "Ihre Schicht wurde im selben Moment geändert. Versuchen Sie es nochmals.",
     "idempotency-key-reused": "Dieser Versuch passt nicht zum vorherigen. Versuchen Sie es nochmals.",
     "idempotency-key-required": "Die Anfrage war unvollständig. Versuchen Sie es nochmals.",
-    "time-source-unavailable": "Der Zeitdienst ist nicht erreichbar, deshalb wurde nichts erfasst. Versuchen Sie es gleich nochmals."
+    "time-source-unavailable": "Der Zeitdienst ist nicht erreichbar, deshalb wurde nichts erfasst."
   }
 }

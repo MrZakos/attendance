@@ -116,8 +116,23 @@ describe("the clock", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "The time service cannot be reached, so nothing was recorded.",
     );
-    expect(screen.getByText(/never recorded twice/)).toBeInTheDocument();
+    expect(screen.queryByText(/never recorded twice/)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^Try again in \d+ s$/ })).toBeDisabled();
+  });
+
+  it("asks for another tap when no answer arrived, since it cannot record twice", async () => {
+    const user = userEvent.setup();
+    renderApp(
+      "/clock",
+      clockServer({
+        "POST /api/v1/me/clock-in": () => Promise.reject(new TypeError("Failed to fetch")),
+      }),
+    );
+
+    await user.click(await screen.findByRole("button", { name: "Clock in" }));
+
+    expect(await screen.findByText(/never recorded twice/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Clock in" })).toBeEnabled();
   });
 
   it("clocks out and tells the length of the shift", async () => {
