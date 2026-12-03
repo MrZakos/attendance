@@ -14,7 +14,7 @@ export type Services = {
 export function worthRetrying(failures: number, error: unknown): boolean {
   const failure = failureFromError(error);
   return (
-    failures < 2 &&
+    failures < 1 &&
     (failure.kind === "network" ||
       failure.status >= 500 ||
       failure.status === 408 ||

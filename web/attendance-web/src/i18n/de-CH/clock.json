@@ -4,6 +4,7 @@
     "clockedIn": "Eingestempelt",
     "clockedOut": "Ausgestempelt",
     "since": "Seit {{time}}, Zeit von {{source}}",
+    "sinceByHand": "Seit {{time}}, von Hand erfasst",
     "working": "Arbeitszeit bisher",
     "clockIn": "Einstempeln",
     "clockOut": "Ausstempeln",
@@ -42,7 +43,8 @@
     "voided": "Storniert",
     "manual": "Von Hand erfasst",
     "corrected": "Korrigiert",
-    "history": "Verlauf der Schicht vom {{date}}"
+    "history": "Verlauf der Schicht vom {{date}}",
+    "historyAt": "Verlauf der Schicht vom {{date}}, {{times}}"
   },
   "history": {
     "title": "Schicht vom {{date}}",
@@ -59,8 +61,9 @@
     "madeBy": "{{when}}, von {{name}}",
     "unknownPerson": "einer Person, die nicht mehr in der Firma ist",
     "reason": "Grund: {{reason}}",
-    "before": "Vorher",
-    "after": "Nachher",
+    "beforeSpan": "Vorher: {{span}}",
+    "afterSpan": "Nachher: {{span}}",
+    "voidedSpan": "{{span}}, storniert",
     "back": "Zu den Arbeitszeiten"
   }
 }

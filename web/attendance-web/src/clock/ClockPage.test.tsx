@@ -117,7 +117,10 @@ describe("the clock", () => {
       "The time service cannot be reached, so nothing was recorded.",
     );
     expect(screen.queryByText(/never recorded twice/)).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^Try again in \d+ s$/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /^Try again in \d+ s$/ })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
   });
 
   it("asks for another tap when no answer arrived, since it cannot record twice", async () => {
@@ -187,6 +190,20 @@ describe("the clock", () => {
     ).toHaveAttribute("href", `/shifts/${flaggedShift.shiftId}`);
   });
 
+  it("says when a start was entered by hand rather than by a time service", async () => {
+    const corrected = { ...openShift, clockIn: { ...clockIn, source: "manual", verified: false } };
+    renderApp(
+      "/clock",
+      fakeServer({
+        "GET /auth/session": () => json(200, employeeSession),
+        "GET /api/v1/me/status": () => json(200, statusOf(corrected)),
+      }),
+    );
+
+    expect(await screen.findByText(/^Since 8:30\sAM, entered by hand$/)).toBeInTheDocument();
+    expect(screen.queryByText(/time from manual/)).not.toBeInTheDocument();
+  });
+
   it("explains why someone without an employee record cannot clock", async () => {
     renderApp(
       "/clock",
@@ -198,6 +215,44 @@ describe("the clock", () => {
 
     const alert = await screen.findByRole("alert");
     expect(within(alert).getByText(/has no employee record/)).toBeInTheDocument();
+  });
+});
+
+describe("the clock after a recorded tap", () => {
+  it("stays busy until the new state has been read, so a second tap cannot hit the old one", async () => {
+    const user = userEvent.setup();
+    const reads: { release?: () => void } = {};
+    let recordedIn = false;
+    renderApp(
+      "/clock",
+      fakeServer({
+        "GET /auth/antiforgery": antiforgeryTokens(),
+        "GET /auth/session": () => json(200, employeeSession),
+        "GET /api/v1/me/status": () =>
+          recordedIn
+            ? new Promise<Response>((resolve) => {
+                reads.release = () => resolve(json(200, statusOf(openShift)));
+              })
+            : json(200, statusOf(null)),
+        "POST /api/v1/me/clock-in": () => {
+          recordedIn = true;
+          return json(201, openShift);
+        },
+      }),
+    );
+
+    await user.click(await screen.findByRole("button", { name: "Clock in" }));
+
+    expect(await screen.findByRole("button", { name: "Clocking in…" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await waitFor(() => expect(reads.release).toBeDefined());
+    reads.release?.();
+    expect(await screen.findByRole("button", { name: "Clock out" })).toHaveAttribute(
+      "aria-disabled",
+      "false",
+    );
   });
 });
 
@@ -213,9 +268,17 @@ describe("the clock's waiting time", () => {
 
     await user.click(await screen.findByRole("button", { name: "Clock in" }));
 
-    expect(await screen.findByRole("button", { name: "Try again in 1 s" })).toBeDisabled();
-    await waitFor(() => expect(screen.getByRole("button", { name: "Clock in" })).toBeEnabled(), {
-      timeout: 3000,
-    });
+    expect(await screen.findByRole("button", { name: "Try again in 1 s" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await waitFor(
+      () =>
+        expect(screen.getByRole("button", { name: "Clock in" })).toHaveAttribute(
+          "aria-disabled",
+          "false",
+        ),
+      { timeout: 3000 },
+    );
   });
 });

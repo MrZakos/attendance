@@ -4,6 +4,7 @@
     "clockedIn": "Clocked in",
     "clockedOut": "Clocked out",
     "since": "Since {{time}}, time from {{source}}",
+    "sinceByHand": "Since {{time}}, entered by hand",
     "working": "Working for",
     "clockIn": "Clock in",
     "clockOut": "Clock out",
@@ -42,7 +43,8 @@
     "voided": "Voided",
     "manual": "Added by hand",
     "corrected": "Corrected",
-    "history": "History of the shift on {{date}}"
+    "history": "History of the shift on {{date}}",
+    "historyAt": "History of the shift on {{date}}, {{times}}"
   },
   "history": {
     "title": "Shift on {{date}}",
@@ -59,8 +61,9 @@
     "madeBy": "{{when}}, by {{name}}",
     "unknownPerson": "a person no longer in the company",
     "reason": "Reason: {{reason}}",
-    "before": "Before",
-    "after": "After",
+    "beforeSpan": "Before: {{span}}",
+    "afterSpan": "After: {{span}}",
+    "voidedSpan": "{{span}}, voided",
     "back": "To the timesheet"
   }
 }

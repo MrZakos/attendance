@@ -13,15 +13,15 @@ import ListItemText from "@mui/material/ListItemText";
 import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink } from "react-router";
 import { failureFromError, type Failure } from "../api/problems";
 import { useServices } from "../app/services";
 import { ProblemAlert } from "../auth/ProblemAlert";
-import { useSession } from "../auth/session";
+import { platformTimeZone, useSession } from "../auth/session";
 import { formatCalendarDate } from "../format/calendar";
-import { formatElapsed, formatTime } from "../format/dateTime";
+import { formatElapsed, formatTime, shownTimeZone } from "../format/dateTime";
 import { LoadFailure, Loading } from "../layout/LoadState";
 import {
   clock,
@@ -43,11 +43,12 @@ export function ClockPage() {
   const { data: session } = useSession();
   const status = useQuery(statusQuery(api));
   const duration = useDuration();
+  const busy = useRef(false);
   const [pending, setPending] = useState<ClockAction>();
   const [notice, setNotice] = useState<Notice>();
   const [retryAt, setRetryAt] = useState<number>();
   const open = status.data?.openShift ?? null;
-  const [now, refreshNow] = useNow(open !== null || retryAt !== undefined);
+  const [now, refreshNow] = useNow(open !== null, retryAt);
   const waitSeconds = retryAt === undefined ? 0 : Math.ceil((retryAt - now) / 1000);
 
   if (status.data === undefined) {
@@ -65,8 +66,9 @@ export function ClockPage() {
     );
   }
 
-  const zone = status.data.timeZone;
+  const zone = shownTimeZone(status.data.timeZone, platformTimeZone);
   const action: ClockAction = open === null ? "clock-in" : "clock-out";
+  const blocked = pending !== undefined || waitSeconds > 0;
   const time = (instant: string) => formatTime(instant, zone, i18n.language);
 
   const recorded = (shift: Shift) =>
@@ -79,10 +81,11 @@ export function ClockPage() {
 
   const press = async () => {
     const person = session?.userId;
-    if (person === undefined || person === null) {
+    if (busy.current || blocked || person === undefined || person === null) {
       return;
     }
 
+    busy.current = true;
     setPending(action);
     setNotice(undefined);
     setRetryAt(undefined);
@@ -98,16 +101,15 @@ export function ClockPage() {
         failure: outcome.failure,
         uncertain: outcome.kind === "unsettled" && outcome.uncertain,
       });
-      const seconds =
-        outcome.failure.kind === "problem" ? outcome.failure.retryAfterSeconds : undefined;
-      if (seconds !== undefined && seconds > 0) {
-        setRetryAt(Date.now() + seconds * 1000);
+      if (outcome.kind === "unsettled") {
+        setRetryAt(outcome.retryAt);
       }
     } finally {
-      refreshNow();
-      setPending(undefined);
       await queryClient.invalidateQueries({ queryKey: statusQueryKey });
       await queryClient.invalidateQueries({ queryKey: timesheetQueryKey });
+      refreshNow();
+      setPending(undefined);
+      busy.current = false;
     }
   };
 
@@ -121,6 +123,7 @@ export function ClockPage() {
           : open === null
             ? t("clock.clockIn")
             : t("clock.clockOut");
+  const announced = notice?.kind === "recorded" || (notice?.kind === "failed" && notice.uncertain);
 
   return (
     <Container maxWidth="sm" sx={{ py: 3 }}>
@@ -136,7 +139,12 @@ export function ClockPage() {
             {open !== null && (
               <>
                 <Typography color="text.secondary">
-                  {t("clock.since", { time: time(open.clockIn.utc), source: open.clockIn.source })}
+                  {open.clockIn.verified
+                    ? t("clock.since", {
+                        time: time(open.clockIn.utc),
+                        source: open.clockIn.source,
+                      })
+                    : t("clock.sinceByHand", { time: time(open.clockIn.utc) })}
                 </Typography>
                 <Typography color="text.secondary" sx={{ mt: 2 }}>
                   {t("clock.working")}
@@ -153,9 +161,9 @@ export function ClockPage() {
             variant="contained"
             size="large"
             startIcon={open === null ? <Login /> : <Logout />}
-            disabled={pending !== undefined || waitSeconds > 0}
+            aria-disabled={blocked}
             onClick={() => void press()}
-            sx={{ minHeight: 56 }}
+            sx={{ minHeight: 56, opacity: blocked ? 0.65 : 1 }}
             fullWidth
           >
             {label}
@@ -163,23 +171,19 @@ export function ClockPage() {
           <Box
             component="output"
             aria-live="polite"
-            sx={{ display: "block", mt: notice?.kind === "recorded" ? 2 : 0 }}
+            sx={{ display: "block", mt: announced ? 2 : 0 }}
           >
             {notice?.kind === "recorded" && (
               <Alert severity="success" role="none">
                 {notice.text}
               </Alert>
             )}
-          </Box>
-        </Box>
-        {notice?.kind === "failed" && (
-          <Stack spacing={1}>
-            <ProblemAlert failure={notice.failure} />
-            {notice.uncertain && (
+            {notice?.kind === "failed" && notice.uncertain && (
               <Typography color="text.secondary">{t("clock.unsettled")}</Typography>
             )}
-          </Stack>
-        )}
+          </Box>
+        </Box>
+        {notice?.kind === "failed" && <ProblemAlert failure={notice.failure} />}
         <Typography variant="body2" color="text.secondary">
           {t("clock.zone", { zone })}
         </Typography>

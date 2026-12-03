@@ -4,7 +4,7 @@ export type Period = { from: string; to: string };
 
 export const periodViews: readonly PeriodView[] = ["day", "week", "month"];
 
-const calendarDate = /^\d{4}-\d{2}-\d{2}$/;
+const calendarDate = /^2\d{3}-\d{2}-\d{2}$/;
 
 function moment(date: string): Date {
   return new Date(`${date}T00:00:00Z`);
@@ -79,6 +79,13 @@ export function daysOf(period: Period): string[] {
   }
 
   return days;
+}
+
+export function formatCalendarRange(period: Period, language: string): string {
+  return new Intl.DateTimeFormat(language, { dateStyle: "medium", timeZone: "UTC" }).formatRange(
+    moment(period.from),
+    moment(period.to),
+  );
 }
 
 export function formatCalendarDate(

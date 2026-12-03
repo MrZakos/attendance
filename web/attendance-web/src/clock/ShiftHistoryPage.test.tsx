@@ -71,6 +71,36 @@ describe("a shift's history", () => {
     );
   });
 
+  it("reads an open shift's start as running until now, and marks a void", async () => {
+    const corrections = [
+      {
+        ...history.corrections[0],
+        before: { start: "2026-12-01T08:30:00+01:00", end: null, status: "Open" },
+        after: { start: "2026-12-01T08:00:00+01:00", end: null, status: "Open" },
+      },
+      {
+        ...history.corrections[0],
+        kind: "Voided",
+        before: { start: "2026-12-01T08:00:00+01:00", end: null, status: "Open" },
+        after: { start: "2026-12-01T08:00:00+01:00", end: null, status: "Voided" },
+        at: "2026-12-01T18:00:00Z",
+      },
+    ];
+    renderApp(
+      `/shifts/${history.shift.shiftId}`,
+      fakeServer({
+        "GET /auth/session": () => json(200, employeeSession),
+        [`GET /api/v1/attendance/shifts/${history.shift.shiftId}/history`]: () =>
+          json(200, { ...history, corrections }),
+      }),
+    );
+
+    expect(await screen.findByText(/^Before: Dec 1, 2026, 8:30\sAM – now$/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/^After: Dec 1, 2026, 8:00\sAM – no clock-out, voided$/),
+    ).toBeInTheDocument();
+  });
+
   it("is not shown for someone else's shift", async () => {
     renderApp(
       "/shifts/0b9f4f9e-0000-4000-8000-000000000099",

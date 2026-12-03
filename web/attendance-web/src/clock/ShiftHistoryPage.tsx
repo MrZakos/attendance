@@ -16,7 +16,8 @@ import type { components } from "../api/schema";
 import { useServices } from "../app/services";
 import { z } from "../app/validation";
 import { formatCalendarDate } from "../format/calendar";
-import { formatDate, formatDateTime, formatTime } from "../format/dateTime";
+import { platformTimeZone } from "../auth/session";
+import { formatDate, formatDateTime, formatTime, shownTimeZone } from "../format/dateTime";
 import { LoadFailure, Loading } from "../layout/LoadState";
 import { ShiftChips, useDuration, useShiftTimes } from "./ShiftParts";
 
@@ -25,6 +26,7 @@ type Correction = components["schemas"]["CorrectionResponse"];
 const snapshotSchema = z.object({
   start: z.string().nullish(),
   end: z.string().nullish(),
+  status: z.string().nullish(),
 });
 
 export function ShiftHistoryPage() {
@@ -45,7 +47,10 @@ export function ShiftHistoryPage() {
       return data;
     },
   });
-  const zone = history.data?.shift.clockIn.timeZone ?? "UTC";
+  const zone = shownTimeZone(
+    history.data?.shift.clockIn.timeZone ?? platformTimeZone,
+    platformTimeZone,
+  );
   const times = useShiftTimes(zone);
 
   if (history.data === undefined) {
@@ -163,16 +168,22 @@ function CorrectionEntry({ correction, zone }: { correction: Correction; zone: s
     const from = parsed.data.start;
     const start = formatDateTime(from, zone, i18n.language);
     const until = parsed.data.end ?? undefined;
+    let times: string;
     if (until === undefined) {
-      return t("shift.noEnd", { start });
+      times =
+        parsed.data.status === "Open"
+          ? t("shift.untilNow", { start })
+          : t("shift.noEnd", { start });
+    } else {
+      const sameDay =
+        formatDate(from, zone, i18n.language) === formatDate(until, zone, i18n.language);
+      const end = sameDay
+        ? formatTime(until, zone, i18n.language)
+        : formatDateTime(until, zone, i18n.language);
+      times = t("shift.times", { start, end });
     }
 
-    const sameDay =
-      formatDate(from, zone, i18n.language) === formatDate(until, zone, i18n.language);
-    const end = sameDay
-      ? formatTime(until, zone, i18n.language)
-      : formatDateTime(until, zone, i18n.language);
-    return t("shift.times", { start, end });
+    return parsed.data.status === "Voided" ? t("history.voidedSpan", { span: times }) : times;
   };
   const before = correction.before === null ? undefined : span(correction.before);
   const after = span(correction.after);
@@ -189,16 +200,8 @@ function CorrectionEntry({ correction, zone }: { correction: Correction; zone: s
         })}
       </Typography>
       <Typography>{t("history.reason", { reason: correction.reason })}</Typography>
-      {before !== undefined && (
-        <Typography>
-          {t("history.before")}: {before}
-        </Typography>
-      )}
-      {after !== undefined && (
-        <Typography>
-          {t("history.after")}: {after}
-        </Typography>
-      )}
+      {before !== undefined && <Typography>{t("history.beforeSpan", { span: before })}</Typography>}
+      {after !== undefined && <Typography>{t("history.afterSpan", { span: after })}</Typography>}
     </Stack>
   );
 }

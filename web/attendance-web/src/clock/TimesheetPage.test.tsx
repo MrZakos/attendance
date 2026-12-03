@@ -31,6 +31,7 @@ const voided = {
   shiftId: "0b9f4f9e-0000-4000-8000-000000000012",
   status: "Voided",
   workDate: "2026-12-02",
+  durationSeconds: null,
   manual: false,
   corrected: false,
 };

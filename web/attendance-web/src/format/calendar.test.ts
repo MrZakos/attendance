@@ -8,6 +8,8 @@ describe("calendar days", () => {
     expect(isCalendarDate("2026-13-01")).toBe(false);
     expect(isCalendarDate("1.12.2026")).toBe(false);
     expect(isCalendarDate(null)).toBe(false);
+    expect(isCalendarDate("9999-12-31")).toBe(false);
+    expect(isCalendarDate("0026-12-01")).toBe(false);
   });
 
   it("count across months and years", () => {

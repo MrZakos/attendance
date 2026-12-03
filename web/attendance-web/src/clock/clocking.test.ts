@@ -8,7 +8,7 @@ import {
   testOrigin,
   type Handler,
 } from "../test/fakeServer";
-import { clock, forgetIdempotencyKeys, type ClockAction } from "./clocking";
+import { clock, forgetIdempotencyKeys, statusQuery, type ClockAction } from "./clocking";
 
 const shift = {
   shiftId: "0b9f4f9e-0000-4000-8000-000000000001",
@@ -36,6 +36,15 @@ function clockServer(...answers: Handler[]) {
   let call = 0;
   const server = fakeServer({
     "GET /auth/antiforgery": antiforgeryTokens(),
+    "GET /api/v1/me/status": () =>
+      json(200, {
+        state: "In",
+        since: shift.clockIn.utc,
+        openShift: shift,
+        flaggedShifts: [],
+        timeZone: "Europe/Zurich",
+      }),
+    "POST /api/v1/me/clock-out": () => json(200, { ...shift, status: "Closed" }),
     "POST /api/v1/me/clock-in": (request) => {
       const answer = answers[Math.min(call, answers.length - 1)];
       call += 1;
@@ -46,12 +55,12 @@ function clockServer(...answers: Handler[]) {
       return answer(request);
     },
   });
-  const { api } = createServices(testOrigin, server.send);
+  const { api, queryClient } = createServices(testOrigin, server.send);
   const keys = () =>
     server.requests
       .filter((request) => request.url.endsWith("/clock-in"))
       .map((request) => request.headers.get("Idempotency-Key"));
-  return { api, server, keys };
+  return { api, queryClient, server, keys };
 }
 
 const recorded: Handler = () => json(201, shift);
@@ -127,6 +136,49 @@ describe("a clock action", () => {
     expect(outcome.kind).toBe("recorded");
     expect(keys()).toHaveLength(2);
     expect(new Set(keys()).size).toBe(1);
+  });
+
+  it("keeps its key after a server error, since the action may have gone through", async () => {
+    const { api, keys } = clockServer(() => problem(500, "server-error"), recorded);
+
+    const [failed, retried] = await tapTwice(api);
+
+    expect(failed).toMatchObject({ kind: "unsettled", uncertain: true });
+    expect(retried?.kind).toBe("recorded");
+    expect(new Set(keys()).size).toBe(1);
+  });
+
+  it("drops a kept key once a status read shows how things stand", async () => {
+    const { api, queryClient, keys } = clockServer(lost, recorded);
+
+    await clock(api, person, "clock-in", 0);
+    await queryClient.fetchQuery(statusQuery(api));
+    await clock(api, person, "clock-in", 0);
+
+    expect(new Set(keys()).size).toBe(2);
+  });
+
+  it("keeps the key of a refusal that stored nothing, even after a status read", async () => {
+    const { api, queryClient, keys } = clockServer(
+      () => problem(503, "time-source-unavailable", { "Retry-After": "5" }),
+      recorded,
+    );
+
+    await clock(api, person, "clock-in", 0);
+    await queryClient.fetchQuery(statusQuery(api));
+    await clock(api, person, "clock-in", 0);
+
+    expect(new Set(keys()).size).toBe(1);
+  });
+
+  it("drops a kept clock-in key when the person clocks out, so it can never replay later", async () => {
+    const { api, keys } = clockServer(lost, recorded);
+
+    await clock(api, person, "clock-in", 0);
+    await clock(api, person, "clock-out", 0);
+    await clock(api, person, "clock-in", 0);
+
+    expect(new Set(keys()).size).toBe(2);
   });
 
   it("gives another person a key of their own", async () => {

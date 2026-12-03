@@ -13,6 +13,7 @@ import ToggleButton from "@mui/material/ToggleButton";
 import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 import Typography from "@mui/material/Typography";
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink, useSearchParams } from "react-router";
 import { FailureError, failureFromError, failureOf } from "../api/problems";
@@ -22,6 +23,7 @@ import { displayTimeZone, platformTimeZone, useSession } from "../auth/session";
 import {
   daysOf,
   formatCalendarDate,
+  formatCalendarRange,
   isCalendarDate,
   isPeriodView,
   movePeriod,
@@ -31,6 +33,7 @@ import {
   type Period,
   type PeriodView,
 } from "../format/calendar";
+import { shownTimeZone } from "../format/dateTime";
 import { LoadFailure, Loading } from "../layout/LoadState";
 import { timesheetQueryKey, type Shift } from "./clocking";
 import { ShiftChips, useDuration, useShiftTimes } from "./ShiftParts";
@@ -43,7 +46,7 @@ export function TimesheetPage() {
   const { data: session } = useSession();
   const [params, setParams] = useSearchParams();
   const zone = session === undefined ? platformTimeZone : displayTimeZone(session);
-  const today = todayIn(zone);
+  const [today] = useState(() => todayIn(zone));
   const requestedView = params.get("view");
   const requestedDate = params.get("date");
   const view: PeriodView = isPeriodView(requestedView) ? requestedView : "week";
@@ -137,7 +140,12 @@ export function TimesheetPage() {
                 </Typography>
               </CardContent>
             </Card>
-            <Days view={view} period={period} days={sheet.data.days} zone={sheet.data.timeZone} />
+            <Days
+              view={view}
+              period={period}
+              days={sheet.data.days}
+              zone={shownTimeZone(sheet.data.timeZone, platformTimeZone)}
+            />
           </>
         )}
       </Stack>
@@ -154,10 +162,7 @@ function periodLabel(view: PeriodView, period: Period, language: string): string
     return formatCalendarDate(period.from, language, { month: "long", year: "numeric" });
   }
 
-  return new Intl.DateTimeFormat(language, { dateStyle: "medium", timeZone: "UTC" }).formatRange(
-    new Date(`${period.from}T00:00:00Z`),
-    new Date(`${period.to}T00:00:00Z`),
-  );
+  return formatCalendarRange(period, language);
 }
 
 function Days({
@@ -270,7 +275,7 @@ function ShiftRow({ shift, dateLabel, zone }: { shift: Shift; dateLabel: string;
       <Link
         component={RouterLink}
         to={`/shifts/${shift.shiftId}`}
-        aria-label={t("shift.history", { date: `${dateLabel}, ${times(shift)}` })}
+        aria-label={t("shift.historyAt", { date: dateLabel, times: times(shift) })}
         sx={{ justifySelf: "end" }}
       >
         {t("clock.history")}

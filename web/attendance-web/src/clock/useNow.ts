@@ -1,17 +1,23 @@
 import { useCallback, useEffect, useState } from "react";
 
-export function useNow(running: boolean, everyMilliseconds = 1000): [number, () => void] {
+export function useNow(always: boolean, until?: number): [number, () => void] {
   const [now, setNow] = useState(() => Date.now());
   const refresh = useCallback(() => setNow(Date.now()), []);
 
   useEffect(() => {
-    if (!running) {
+    if (!always && until === undefined) {
       return undefined;
     }
 
-    const timer = window.setInterval(refresh, everyMilliseconds);
+    const timer = window.setInterval(() => {
+      const current = Date.now();
+      setNow(current);
+      if (!always && until !== undefined && current >= until) {
+        window.clearInterval(timer);
+      }
+    }, 1000);
     return () => window.clearInterval(timer);
-  }, [running, everyMilliseconds, refresh]);
+  }, [always, until]);
 
   return [now, refresh];
 }
