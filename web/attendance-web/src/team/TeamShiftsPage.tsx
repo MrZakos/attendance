@@ -135,9 +135,13 @@ export function TeamShiftsPage() {
     void queryClient.invalidateQueries({ queryKey: ["shift-history"] });
   };
 
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: teamQueryKey });
+  };
+
   const closed = () => {
     setOpen(undefined);
-    void queryClient.invalidateQueries({ queryKey: teamQueryKey });
+    refresh();
   };
 
   const loadMore = async () => {
@@ -222,7 +226,10 @@ export function TeamShiftsPage() {
             <Alert
               severity="success"
               role="none"
-              onClose={() => setNotice(undefined)}
+              onClose={() => {
+                setNotice(undefined);
+                noticeRef.current?.focus();
+              }}
               closeText={t("close", { ns: "common" })}
             >
               {t(`shifts.${notice}`)}
@@ -281,6 +288,7 @@ export function TeamShiftsPage() {
           zone={zone}
           actor={session?.userId ?? ""}
           onClose={closed}
+          onUnsettled={refresh}
           onSaved={() => saved("added")}
         />
       )}
@@ -290,6 +298,7 @@ export function TeamShiftsPage() {
           zone={zone}
           actor={session?.userId ?? ""}
           onClose={closed}
+          onUnsettled={refresh}
           onSaved={() => saved("corrected")}
         />
       )}
@@ -299,6 +308,7 @@ export function TeamShiftsPage() {
           zone={zone}
           actor={session?.userId ?? ""}
           onClose={closed}
+          onUnsettled={refresh}
           onSaved={() => saved("voided")}
         />
       )}

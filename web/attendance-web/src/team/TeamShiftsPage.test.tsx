@@ -351,6 +351,35 @@ describe("Team shifts", () => {
     });
   });
 
+  it("fetch the list again when a save cancelled meanwhile ends uncertain", async () => {
+    const losses: ((reason: unknown) => void)[] = [];
+    const server = shiftsServer({
+      "POST /api/v1/attendance/shifts": () =>
+        new Promise<Response>((_resolve, reject) => {
+          losses.push(reject);
+        }),
+    });
+    renderApp(page, server);
+    const dialog = await openAddDialog();
+    setTime("Start", "2026-10-24T08:00");
+    setTime("End", "2026-10-24T12:00");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => {
+      expect(sentTo(server, "POST", "/attendance/shifts")).toHaveLength(1);
+    });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+    const fetched = sentTo(server, "GET", "/attendance/shifts").length;
+
+    losses[0]?.(new TypeError("Failed to fetch"));
+
+    await waitFor(() => {
+      expect(sentTo(server, "GET", "/attendance/shifts").length).toBeGreaterThan(fetched);
+    });
+  });
+
   it("keep the focus on Save while saving, and ignore a second press", async () => {
     const answers: ((response: Response) => void)[] = [];
     const server = shiftsServer({
@@ -419,7 +448,11 @@ describe("Team shifts", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
 
     expect(await screen.findByText("Shift corrected.")).toBeVisible();
-    expect(screen.getByText("Shift corrected.").closest("output")).toHaveFocus();
+    const notice = screen.getByText("Shift corrected.").closest("output");
+    expect(notice).toHaveFocus();
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByText("Shift corrected.")).not.toBeInTheDocument();
+    expect(notice).toHaveFocus();
     const sent = sentTo(server, "PATCH", annaShift.shiftId)[0] ?? never();
     expect(sent.headers.get("If-Match")).toBe('"3"');
     expect(await readBody(sent)).toEqual({ reason: "Left earlier", end: "2026-10-20T16:30" });

@@ -297,6 +297,7 @@ export function AddShiftDialog({
   actor,
   onClose,
   onSaved,
+  onUnsettled,
 }: {
   people: People;
   person: string | undefined;
@@ -304,6 +305,7 @@ export function AddShiftDialog({
   actor: string;
   onClose: () => void;
   onSaved: (shift: Shift) => void;
+  onUnsettled: () => void;
 }) {
   const { t } = useTranslation("team");
   const { api } = useServices();
@@ -344,6 +346,7 @@ export function AddShiftDialog({
     });
     await settle(outcome, {
       onSaved,
+      onUnsettled,
       onInvalid: (field, code, offsets) => {
         if (code === "offset-required" && isTimeName(field)) {
           ask(field, offsets);
@@ -463,6 +466,7 @@ async function settle(
   outcome: EditOutcome,
   handlers: {
     onSaved: (shift: Shift) => void;
+    onUnsettled: () => void;
     onInvalid: (field: EditField, code: string, offsets: readonly string[]) => void;
     onStale: () => void | Promise<void>;
     onFailed: (trouble: Trouble) => void;
@@ -479,6 +483,10 @@ async function settle(
       await handlers.onStale();
       return;
     case "failed":
+      if (outcome.uncertain) {
+        handlers.onUnsettled();
+      }
+
       handlers.onFailed({ failure: outcome.failure, uncertain: outcome.uncertain });
   }
 }
@@ -534,12 +542,14 @@ export function CorrectShiftDialog({
   actor,
   onClose,
   onSaved,
+  onUnsettled,
 }: {
   item: TeamShift;
   zone: string;
   actor: string;
   onClose: () => void;
   onSaved: (shift: Shift) => void;
+  onUnsettled: () => void;
 }) {
   const { t } = useTranslation("team");
   const { api } = useServices();
@@ -602,6 +612,7 @@ export function CorrectShiftDialog({
 
     await settle(await correctShift(api, actor, shift, body), {
       onSaved,
+      onUnsettled,
       onInvalid: (field, code, offsets) => {
         if (code === "offset-required" && isTimeName(field)) {
           ask(field, offsets);
@@ -702,12 +713,14 @@ export function VoidShiftDialog({
   actor,
   onClose,
   onSaved,
+  onUnsettled,
 }: {
   item: TeamShift;
   zone: string;
   actor: string;
   onClose: () => void;
   onSaved: (shift: Shift) => void;
+  onUnsettled: () => void;
 }) {
   const { t } = useTranslation("team");
   const { api } = useServices();
@@ -727,6 +740,7 @@ export function VoidShiftDialog({
     setTrouble(undefined);
     await settle(await voidShift(api, actor, shift, values.reason), {
       onSaved,
+      onUnsettled,
       onInvalid: (field, code) => {
         if (field === "reason") {
           setError(field, { type: "server", message: code }, { shouldFocus: true });
