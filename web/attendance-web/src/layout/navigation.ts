@@ -1,3 +1,5 @@
+import AccessTimeOutlined from "@mui/icons-material/AccessTimeOutlined";
+import CalendarMonthOutlined from "@mui/icons-material/CalendarMonthOutlined";
 import HomeOutlined from "@mui/icons-material/HomeOutlined";
 import BusinessOutlined from "@mui/icons-material/BusinessOutlined";
 import InfoOutlined from "@mui/icons-material/InfoOutlined";
@@ -6,15 +8,24 @@ import type { Role } from "../auth/session";
 
 export type NavigationItem = {
   to: string;
-  label: "nav.home" | "nav.companies" | "nav.about";
+  label: "nav.clock" | "nav.timesheet" | "nav.home" | "nav.companies" | "nav.about";
   icon: SvgIconComponent;
   roles?: readonly Role[];
+  unless?: readonly Role[];
 };
 
 export const companyRoles: readonly Role[] = ["Employee", "Manager", "CompanyAdmin"];
 
 const items: readonly NavigationItem[] = [
-  { to: "/", label: "nav.home", icon: HomeOutlined, roles: companyRoles },
+  { to: "/clock", label: "nav.clock", icon: AccessTimeOutlined, roles: ["Employee"] },
+  { to: "/timesheet", label: "nav.timesheet", icon: CalendarMonthOutlined, roles: ["Employee"] },
+  {
+    to: "/",
+    label: "nav.home",
+    icon: HomeOutlined,
+    roles: ["Manager", "CompanyAdmin"],
+    unless: ["Employee"],
+  },
   {
     to: "/platform/companies",
     label: "nav.companies",
@@ -26,7 +37,9 @@ const items: readonly NavigationItem[] = [
 
 export function navigationFor(held: readonly Role[]): NavigationItem[] {
   return items.filter(
-    (item) => item.roles === undefined || item.roles.some((role) => held.includes(role)),
+    (item) =>
+      (item.roles === undefined || item.roles.some((role) => held.includes(role))) &&
+      !(item.unless ?? []).some((role) => held.includes(role)),
   );
 }
 

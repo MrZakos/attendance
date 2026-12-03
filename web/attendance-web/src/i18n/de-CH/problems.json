@@ -30,6 +30,17 @@
     "authenticator-not-enabled": "Wiederherstellungscodes brauchen zuerst eine Authenticator-App.",
     "company-code-taken": "Eine andere Firma verwendet dieses Kürzel bereits.",
     "company-has-admin": "Diese Firma hat bereits einen aktivierten Admin.",
-    "sign-in-name-taken": "Dieser Anmeldename ist vergeben."
+    "sign-in-name-taken": "Dieser Anmeldename ist vergeben.",
+    "not-an-employee": "Ihr Konto hat keinen Personaleintrag und kann deshalb nicht stempeln.",
+    "employee-inactive": "Ihr Personaleintrag ist deaktiviert, deshalb können Sie nicht stempeln. Bitte wenden Sie sich an Ihre Administration.",
+    "already-clocked-in": "Sie sind bereits eingestempelt.",
+    "not-clocked-in": "Sie sind nicht eingestempelt.",
+    "clock-out-past-limit": "Diese Schicht war länger offen, als die Firma erlaubt, deshalb wurde die Ausstempelung nicht erfasst. Die Schicht ist als ohne Ausstempelung markiert, und Ihre Teamleitung korrigiert sie.",
+    "clock-out-before-clock-in": "Der Zeitdienst lieferte eine Ausstempelzeit vor der Einstempelzeit. Versuchen Sie es gleich nochmals.",
+    "request-in-progress": "Ihre Stempelung wird noch verarbeitet. Versuchen Sie es gleich nochmals.",
+    "concurrent-change": "Ihre Schicht wurde im selben Moment geändert. Versuchen Sie es nochmals.",
+    "idempotency-key-reused": "Dieser Versuch passt nicht zum vorherigen. Versuchen Sie es nochmals.",
+    "idempotency-key-required": "Die Anfrage war unvollständig. Versuchen Sie es nochmals.",
+    "time-source-unavailable": "Der Zeitdienst ist nicht erreichbar, deshalb wurde nichts erfasst."
   }
 }

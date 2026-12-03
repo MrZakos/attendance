@@ -4,6 +4,9 @@ import { ActivatePage } from "../auth/ActivatePage";
 import { EnrolPage } from "../auth/EnrolPage";
 import { RequireRole, RequireSession } from "../auth/RequireSession";
 import { SignInPage } from "../auth/SignInPage";
+import { ClockPage } from "../clock/ClockPage";
+import { ShiftHistoryPage } from "../clock/ShiftHistoryPage";
+import { TimesheetPage } from "../clock/TimesheetPage";
 import { AppShell } from "../layout/AppShell";
 import { AboutPage } from "../pages/AboutPage";
 import { ErrorPage } from "../pages/ErrorPage";
@@ -28,6 +31,14 @@ export const routes: RouteObject[] = [
         children: [
           { index: true, element: <HomePage /> },
           { path: "account", element: <AccountPage /> },
+          { path: "shifts/:id", element: <ShiftHistoryPage /> },
+          {
+            element: <RequireRole needs="Employee" />,
+            children: [
+              { path: "clock", element: <ClockPage /> },
+              { path: "timesheet", element: <TimesheetPage /> },
+            ],
+          },
           {
             element: <RequireRole needs="Operator" />,
             children: [{ path: "platform/companies", element: <CompaniesPage /> }],

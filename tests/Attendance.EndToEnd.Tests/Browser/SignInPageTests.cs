@@ -18,7 +18,7 @@ public sealed class SignInPageTests(AppHostFixture fixture, BrowserFixture brows
     };
 
     [Fact]
-    public async Task AnEmployeeSignsInSeesTheOverviewInTheCompanysZoneAndSignsOut()
+    public async Task AnEmployeeSignsInLandsOnTheClockInTheCompanysZoneAndSignsOut()
     {
         var employee = await EmployeeAsync();
         await using var web = await WebPage.OpenAsync(browser, fixture.GatewayAddress, "de-CH", WebPage.Desktop);
@@ -27,8 +27,8 @@ public sealed class SignInPageTests(AppHostFixture fixture, BrowserFixture brows
 
         await web.SignInAsync(employee, People.Password, "Anmeldename", "Passwort", "Anmelden");
 
-        await Expect(web.Heading($"Willkommen, {EmployeeName}")).ToBeVisibleAsync();
-        await Expect(web.Page.GetByText("Alle Zeiten werden in der Zeitzone Europe/Zurich angezeigt.")).ToBeVisibleAsync();
+        await Expect(web.Heading("Stempeln")).ToBeVisibleAsync();
+        await Expect(web.Page.GetByText("Zeiten in Europe/Zurich, von einem Zeitdienst, nie von Ihrem Gerät.")).ToBeVisibleAsync();
         await Expect(web.Page.GetByRole(AriaRole.Banner).GetByText(CompanyName)).ToBeVisibleAsync();
         await web.ShouldBeCleanAsync();
 
@@ -74,8 +74,8 @@ public sealed class SignInPageTests(AppHostFixture fixture, BrowserFixture brows
             german ? "Anmeldename" : "Sign-in name",
             german ? "Passwort" : "Password",
             german ? "Anmelden" : "Sign in");
-        await Expect(web.Heading(german ? $"Willkommen, {EmployeeName}" : $"Welcome, {EmployeeName}")).ToBeVisibleAsync();
-        await web.ScreenshotAsync("overview");
+        await Expect(web.Heading(german ? "Stempeln" : "Clock")).ToBeVisibleAsync();
+        await web.ScreenshotAsync("clock");
 
         await web.Page.GetByRole(AriaRole.Link, new PageGetByRoleOptions { Name = german ? "Über die App" : "About" }).ClickAsync();
         await Expect(web.Heading(german ? "Über Attendance" : "About Attendance")).ToBeVisibleAsync();
