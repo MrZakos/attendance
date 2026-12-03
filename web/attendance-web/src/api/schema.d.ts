@@ -1531,6 +1531,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/attendance/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PeopleResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/attendance/shifts": {
         parameters: {
             query?: never;
@@ -3299,6 +3334,19 @@ export interface components {
         };
         /** @enum {unknown} */
         PayrollMonthStatus: "Open" | "Locked";
+        PeopleResponse: {
+            teams: components["schemas"]["TeamItemResponse"][];
+            people: components["schemas"]["PersonItemResponse"][];
+        };
+        PersonItemResponse: {
+            /** Format: uuid */
+            employeeId: string;
+            personnelNumber: string;
+            displayName: null | string;
+            /** Format: uuid */
+            teamId: null | string;
+            active: boolean;
+        };
         PresenceResponse: {
             people: components["schemas"]["ShiftListItemResponse"][];
             timeZone: string;
@@ -3408,6 +3456,11 @@ export interface components {
         };
         /** Format: binary */
         Stream: string;
+        TeamItemResponse: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
         TeamManagersRequest: {
             employeeIds: null | string[];
         };

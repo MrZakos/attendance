@@ -1,16 +1,10 @@
-import ChevronLeft from "@mui/icons-material/ChevronLeft";
-import ChevronRight from "@mui/icons-material/ChevronRight";
 import Box from "@mui/material/Box";
-import Button from "@mui/material/Button";
 import Card from "@mui/material/Card";
 import CardContent from "@mui/material/CardContent";
 import Container from "@mui/material/Container";
 import Divider from "@mui/material/Divider";
-import IconButton from "@mui/material/IconButton";
 import Link from "@mui/material/Link";
 import Stack from "@mui/material/Stack";
-import ToggleButton from "@mui/material/ToggleButton";
-import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 import Typography from "@mui/material/Typography";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -23,18 +17,17 @@ import { displayTimeZone, platformTimeZone, useSession } from "../auth/session";
 import {
   daysOf,
   formatCalendarDate,
-  formatCalendarRange,
+  formatPeriod,
   isCalendarDate,
   isPeriodView,
-  movePeriod,
   periodOf,
-  periodViews,
   todayIn,
   type Period,
   type PeriodView,
 } from "../format/calendar";
 import { shownTimeZone } from "../format/dateTime";
 import { LoadFailure, Loading } from "../layout/LoadState";
+import { PeriodControls } from "../layout/PeriodControls";
 import { timesheetQueryKey, type Shift } from "./clocking";
 import { ShiftChips, useDuration, useShiftTimes } from "./ShiftParts";
 
@@ -76,46 +69,9 @@ export function TimesheetPage() {
         <Typography variant="h4" component="h1">
           {t("timesheet.title")}
         </Typography>
-        <Stack
-          direction="row"
-          useFlexGap
-          sx={{ gap: 1.5, flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}
-        >
-          <ToggleButtonGroup
-            exclusive
-            size="small"
-            value={view}
-            aria-label={t("timesheet.view")}
-            onChange={(_, chosen: unknown) => {
-              if (typeof chosen === "string" && isPeriodView(chosen)) {
-                go(chosen, date);
-              }
-            }}
-          >
-            {periodViews.map((option) => (
-              <ToggleButton key={option} value={option} sx={{ px: 2 }}>
-                {t(`timesheet.${option}`)}
-              </ToggleButton>
-            ))}
-          </ToggleButtonGroup>
-          <Stack direction="row" sx={{ alignItems: "center", gap: 0.5 }}>
-            <IconButton
-              aria-label={t("timesheet.earlier")}
-              onClick={() => go(view, movePeriod(view, date, -1))}
-            >
-              <ChevronLeft />
-            </IconButton>
-            <Button onClick={() => go(view, todayIn(zone))}>{t("timesheet.today")}</Button>
-            <IconButton
-              aria-label={t("timesheet.later")}
-              onClick={() => go(view, movePeriod(view, date, 1))}
-            >
-              <ChevronRight />
-            </IconButton>
-          </Stack>
-        </Stack>
+        <PeriodControls view={view} date={date} zone={zone} onChange={go} />
         <Typography variant="h5" component="h2" aria-live="polite">
-          {periodLabel(view, period, i18n.language)}
+          {formatPeriod(view, period, i18n.language)}
         </Typography>
         {sheet.data === undefined ? (
           sheet.error === null ? (
@@ -151,18 +107,6 @@ export function TimesheetPage() {
       </Stack>
     </Container>
   );
-}
-
-function periodLabel(view: PeriodView, period: Period, language: string): string {
-  if (view === "day") {
-    return formatCalendarDate(period.from, language, { dateStyle: "full" });
-  }
-
-  if (view === "month") {
-    return formatCalendarDate(period.from, language, { month: "long", year: "numeric" });
-  }
-
-  return formatCalendarRange(period, language);
 }
 
 function Days({

@@ -31,6 +31,8 @@ internal sealed class FakeAccountDirectory : IAccountDirectory
 
     public int LockedRuns { get; private set; }
 
+    public int Descriptions { get; private set; }
+
     public int RoleSyncs { get; private set; }
 
     public HashSet<UserId> Managers { get; } = [];
@@ -53,8 +55,10 @@ internal sealed class FakeAccountDirectory : IAccountDirectory
     public Task<IReadOnlyDictionary<UserId, AccountFacts>> DescribeAsync(
         TenantId company,
         IReadOnlyCollection<UserId> users,
-        CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlyDictionary<UserId, AccountFacts>>(users.Distinct().Where(user => Accounts.Values.Any(account => account.UserId == user)).ToDictionary(
+        CancellationToken cancellationToken)
+    {
+        Descriptions++;
+        return Task.FromResult<IReadOnlyDictionary<UserId, AccountFacts>>(users.Distinct().Where(user => Accounts.Values.Any(account => account.UserId == user)).ToDictionary(
             user => user,
             user => new AccountFacts(
                 Accounts.First(entry => entry.Value.UserId == user).Key,
@@ -62,6 +66,7 @@ internal sealed class FakeAccountDirectory : IAccountDirectory
                 ActivatedUsers.Contains(user),
                 !Inactive.Contains(user),
                 $"a{_versions.GetValueOrDefault(user)}")));
+    }
 
     public Task RenameAsync(TenantId company, UserId user, string displayName, CancellationToken cancellationToken)
     {

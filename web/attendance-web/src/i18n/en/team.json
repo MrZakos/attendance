@@ -1,0 +1,82 @@
+{
+  "zone": "Times in {{zone}}.",
+  "tabs": {
+    "label": "Team pages",
+    "presence": "Present",
+    "shifts": "Shifts"
+  },
+  "presence": {
+    "title": "Present now",
+    "count_one": "{{count}} person clocked in",
+    "count_other": "{{count}} people clocked in",
+    "none": "No one is clocked in right now.",
+    "since": "Since {{time}}",
+    "asOf": "As of {{time}}, updated every minute.",
+    "historyLabel": "History of the shift of {{name}} since {{time}}"
+  },
+  "filters": {
+    "team": "Team",
+    "allTeams": "All teams",
+    "person": "Person",
+    "allPeople": "Everyone",
+    "mark": "Mark",
+    "allMarks": "All shifts",
+    "personOption": "{{name}}, {{number}}",
+    "formerOption": "{{person}}, no longer active"
+  },
+  "shifts": {
+    "title": "Team shifts",
+    "add": "Add shift",
+    "none": "No shifts in this period.",
+    "more": "Load more",
+    "person": "Person",
+    "day": "Day",
+    "times": "Times",
+    "duration": "Duration",
+    "marks": "Marks",
+    "actions": "Actions",
+    "correct": "Correct",
+    "void": "Void",
+    "correctLabel": "Correct the shift of {{name}} on {{date}}, {{times}}",
+    "voidLabel": "Void the shift of {{name}} on {{date}}, {{times}}",
+    "historyLabel": "History of the shift of {{name}} on {{date}}, {{times}}",
+    "added": "Shift added.",
+    "corrected": "Shift corrected.",
+    "voided": "Shift voided."
+  },
+  "edit": {
+    "addTitle": "Add a shift",
+    "correctTitle": "Correct a shift",
+    "voidTitle": "Void a shift",
+    "person": "Person",
+    "start": "Start",
+    "end": "End",
+    "reason": "Reason",
+    "reasonHint": "The employee sees it in the shift's history.",
+    "current": "Currently: {{times}}",
+    "shiftOf": "{{name}}, {{date}}",
+    "cancel": "Cancel",
+    "save": "Save",
+    "saving": "Saving…",
+    "voidConfirm": "Void shift",
+    "voiding": "Voiding…",
+    "voidIntro": "A voided shift stays in the history but no longer counts.",
+    "nothingChanged": "Change the start, the end or both.",
+    "stale": "This shift has changed since it was loaded. Its current times are shown above. Fields you changed keep your entries; the others now show the current times. Check them and save again.",
+    "staleVoid": "This shift has changed since it was loaded. Its current times are shown above. Void it again if you still want to.",
+    "unsettled": "It is not certain this was saved. Saving the same entries again is safe: they are recorded only once. If you change anything, check the list first, since the first attempt may already be there.",
+    "twice": "The clocks went back that night, so {{time}} happened twice. Which one do you mean?",
+    "first": "The first {{time}} ({{offset}})",
+    "second": "The second {{time}} ({{offset}})",
+    "invalid": {
+      "employeeId": "Choose a person.",
+      "start": "Enter a date and time.",
+      "end": "Enter a date and time.",
+      "reason": "Give a reason of at most 500 characters."
+    },
+    "noPeople": "No one with that name",
+    "openPeople": "Show people",
+    "closePeople": "Hide people",
+    "clearPerson": "Clear the person"
+  }
+}

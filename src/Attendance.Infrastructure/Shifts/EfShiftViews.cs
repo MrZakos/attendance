@@ -54,6 +54,36 @@ internal sealed class EfShiftViews(AttendanceDbContext db) : IShiftViews
         return [.. found.Select(Listed)];
     }
 
+    public async Task<Reach> ReachAsync(TenantId company, ShiftAudience audience, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(audience);
+
+        var teams = db.Teams.AsNoTracking().Where(team => team.TenantId == company);
+        var employees = db.Employees.AsNoTracking().Where(employee => employee.TenantId == company);
+        if (!audience.Everyone)
+        {
+            var managed = db.TeamManagers
+                .Where(link => link.TenantId == company
+                    && db.Employees.Any(manager => manager.TenantId == company && manager.Id == link.EmployeeId && manager.UserId == audience.Actor))
+                .Select(link => link.TeamId);
+            teams = teams.Where(team => managed.Contains(team.Id));
+            employees = employees.Where(employee => employee.UserId == audience.Actor
+                || (employee.TeamId != null && managed.Contains(employee.TeamId.Value)));
+        }
+
+        var reachedTeams = await teams
+            .OrderBy(team => team.Name)
+            .ThenBy(team => team.Id)
+            .Select(team => new ReachableTeam(team.Id, team.Name))
+            .ToListAsync(cancellationToken);
+        var reachedEmployees = await employees
+            .OrderBy(employee => employee.PersonnelNumber)
+            .ThenBy(employee => employee.Id)
+            .Select(employee => new ReachableEmployee(employee.Id, employee.UserId, employee.PersonnelNumber, employee.TeamId, employee.Status == EmployeeStatus.Active))
+            .ToListAsync(cancellationToken);
+        return new Reach(reachedTeams, reachedEmployees);
+    }
+
     private static ListedShift Listed(ShiftRow row) =>
         new(ShiftView.From(row.Shift), row.Employee.Id, row.Employee.UserId, row.Employee.PersonnelNumber, row.Employee.TeamId);
 

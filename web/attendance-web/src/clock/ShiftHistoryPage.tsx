@@ -10,7 +10,7 @@ import Typography from "@mui/material/Typography";
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Link as RouterLink, useParams } from "react-router";
+import { Link as RouterLink, useLocation, useParams } from "react-router";
 import { FailureError, failureFromError, failureOf } from "../api/problems";
 import type { components } from "../api/schema";
 import { useServices } from "../app/services";
@@ -29,10 +29,15 @@ const snapshotSchema = z.object({
   status: z.string().nullish(),
 });
 
+const returnState = z.object({ back: z.string().regex(/^\/team\/(?:presence|shifts)(?:\?|$)/) });
+
 export function ShiftHistoryPage() {
   const { t, i18n } = useTranslation("clock");
   const { api } = useServices();
   const { id = "" } = useParams();
+  const { state } = useLocation();
+  const returning = returnState.safeParse(state);
+  const back = returning.success ? returning.data.back : undefined;
   const duration = useDuration();
   const history = useQuery({
     queryKey: ["shift-history", id],
@@ -76,11 +81,11 @@ export function ShiftHistoryPage() {
       <Stack spacing={2.5}>
         <Button
           component={RouterLink}
-          to={`/timesheet?view=week&date=${shift.workDate}`}
+          to={back ?? `/timesheet?view=week&date=${shift.workDate}`}
           startIcon={<ArrowBack />}
           sx={{ alignSelf: "flex-start" }}
         >
-          {t("history.back")}
+          {back === undefined ? t("history.back") : t("history.backToTeam")}
         </Button>
         <Typography variant="h4" component="h1">
           {t("history.title", { date })}

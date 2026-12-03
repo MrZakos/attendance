@@ -2,13 +2,14 @@ import AccessTimeOutlined from "@mui/icons-material/AccessTimeOutlined";
 import CalendarMonthOutlined from "@mui/icons-material/CalendarMonthOutlined";
 import HomeOutlined from "@mui/icons-material/HomeOutlined";
 import BusinessOutlined from "@mui/icons-material/BusinessOutlined";
+import GroupsOutlined from "@mui/icons-material/GroupsOutlined";
 import InfoOutlined from "@mui/icons-material/InfoOutlined";
 import type { SvgIconComponent } from "@mui/icons-material";
 import type { Role } from "../auth/session";
 
 export type NavigationItem = {
   to: string;
-  label: "nav.clock" | "nav.timesheet" | "nav.home" | "nav.companies" | "nav.about";
+  label: "nav.clock" | "nav.timesheet" | "nav.team" | "nav.home" | "nav.companies" | "nav.about";
   icon: SvgIconComponent;
   roles?: readonly Role[];
   unless?: readonly Role[];
@@ -19,6 +20,7 @@ export const companyRoles: readonly Role[] = ["Employee", "Manager", "CompanyAdm
 const items: readonly NavigationItem[] = [
   { to: "/clock", label: "nav.clock", icon: AccessTimeOutlined, roles: ["Employee"] },
   { to: "/timesheet", label: "nav.timesheet", icon: CalendarMonthOutlined, roles: ["Employee"] },
+  { to: "/team", label: "nav.team", icon: GroupsOutlined, roles: ["Manager", "CompanyAdmin"] },
   {
     to: "/",
     label: "nav.home",

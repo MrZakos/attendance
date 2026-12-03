@@ -8,4 +8,7 @@ Object.defineProperty(window, "matchMedia", { configurable: true, value: matchMe
 afterEach(() => {
   cleanup();
   setWideScreen(false);
+  for (const style of document.head.querySelectorAll("style[data-emotion]")) {
+    style.remove();
+  }
 });

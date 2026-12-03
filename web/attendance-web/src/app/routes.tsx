@@ -1,4 +1,4 @@
-import type { RouteObject } from "react-router";
+import { Navigate, type RouteObject } from "react-router";
 import { AccountPage } from "../auth/AccountPage";
 import { ActivatePage } from "../auth/ActivatePage";
 import { EnrolPage } from "../auth/EnrolPage";
@@ -13,6 +13,8 @@ import { ErrorPage } from "../pages/ErrorPage";
 import { HomePage } from "../pages/HomePage";
 import { NotFoundPage } from "../pages/NotFoundPage";
 import { CompaniesPage } from "../platform/CompaniesPage";
+import { PresencePage } from "../team/PresencePage";
+import { TeamShiftsPage } from "../team/TeamShiftsPage";
 
 export const routes: RouteObject[] = [
   {
@@ -37,6 +39,14 @@ export const routes: RouteObject[] = [
             children: [
               { path: "clock", element: <ClockPage /> },
               { path: "timesheet", element: <TimesheetPage /> },
+            ],
+          },
+          {
+            element: <RequireRole needs={["Manager", "CompanyAdmin"]} />,
+            children: [
+              { path: "team", element: <Navigate to="/team/presence" replace /> },
+              { path: "team/presence", element: <PresencePage /> },
+              { path: "team/shifts", element: <TeamShiftsPage /> },
             ],
           },
           {

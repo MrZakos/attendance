@@ -7,6 +7,7 @@ import {
   adminSession,
   employeeSession,
   fakeServer,
+  managerSession,
   json,
   problem,
 } from "../test/fakeServer";
@@ -61,6 +62,53 @@ describe("the app's pages", () => {
     );
     expect(within(navigation).getByRole("link", { name: /Timesheet/ })).toBeInTheDocument();
     expect(within(navigation).queryByRole("link", { name: /Overview/ })).not.toBeInTheDocument();
+  });
+
+  it("give a team lead the team pages beside the clock, opening on who is present", async () => {
+    const { router } = renderApp(
+      "/team",
+      fakeServer({
+        "GET /auth/session": () => json(200, managerSession),
+        "GET /api/v1/attendance/people": () => json(200, { teams: [], people: [] }),
+        "GET /api/v1/attendance/presence": () =>
+          json(200, { people: [], timeZone: "Europe/Zurich" }),
+      }),
+    );
+
+    await waitFor(() => expect(router.state.location.pathname).toBe("/team/presence"));
+    const navigation = await screen.findByRole("navigation", { name: "Main navigation" });
+    expect(within(navigation).getByRole("link", { name: /Team/ })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(within(navigation).getByRole("link", { name: /Clock/ })).toBeInTheDocument();
+    const pages = await screen.findByRole("navigation", { name: "Team pages" });
+    expect(within(pages).getByRole("tab", { name: "Present" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(await screen.findByText("No one is clocked in right now.")).toBeVisible();
+  });
+
+  it("keep the team pages from an employee who leads no team", async () => {
+    const { router } = renderApp(
+      "/team/shifts",
+      fakeServer({
+        "GET /auth/session": () => json(200, employeeSession),
+        "GET /api/v1/me/status": () =>
+          json(200, {
+            state: "Out",
+            since: null,
+            openShift: null,
+            flaggedShifts: [],
+            timeZone: "Europe/Zurich",
+          }),
+      }),
+    );
+
+    await waitFor(() => expect(router.state.location.pathname).toBe("/clock"));
+    const navigation = await screen.findByRole("navigation", { name: "Main navigation" });
+    expect(within(navigation).queryByRole("link", { name: /Team/ })).not.toBeInTheDocument();
   });
 
   it("greet a signed-in person with the company and times in the company's zone", async () => {

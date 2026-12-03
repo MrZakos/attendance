@@ -20,7 +20,9 @@ public sealed class ClockFlowTests(AppHostFixture fixture, BrowserFixture browse
         var clockIn = await web.Page.RunAndWaitForRequestAsync(
             () => web.Button("Einstempeln").DblClickAsync(),
             request => request.Url.EndsWith(ClockInPath, StringComparison.Ordinal));
-        clockIn.PostData.ShouldBeNull();
+        var clockInBodies = await web.BodiesSentAsync("POST", ClockInPath);
+        clockInBodies.ShouldNotBeEmpty();
+        clockInBodies.ShouldAllBe(body => body.Length == 0);
         (await clockIn.HeaderValueAsync("idempotency-key")).ShouldNotBeNullOrWhiteSpace();
         await Expect(web.Page.Locator("output")).ToHaveTextAsync("Um 08:00 eingestempelt.");
         await Expect(web.Page.GetByText(WebPage.Pattern(@"^Seit 08:00, Zeit von time\.(?:now|foo)$"))).ToBeVisibleAsync();
