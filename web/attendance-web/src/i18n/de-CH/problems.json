@@ -37,10 +37,20 @@
     "not-clocked-in": "Sie sind nicht eingestempelt.",
     "clock-out-past-limit": "Diese Schicht war länger offen, als die Firma erlaubt, deshalb wurde die Ausstempelung nicht erfasst. Die Schicht ist als ohne Ausstempelung markiert, und Ihre Teamleitung korrigiert sie.",
     "clock-out-before-clock-in": "Der Zeitdienst lieferte eine Ausstempelzeit vor der Einstempelzeit. Versuchen Sie es gleich nochmals.",
-    "request-in-progress": "Ihre Stempelung wird noch verarbeitet. Versuchen Sie es gleich nochmals.",
-    "concurrent-change": "Ihre Schicht wurde im selben Moment geändert. Versuchen Sie es nochmals.",
+    "request-in-progress": "Dieselbe Anfrage wird noch verarbeitet. Versuchen Sie es gleich nochmals.",
+    "concurrent-change": "Das wurde im selben Moment geändert. Versuchen Sie es nochmals.",
     "idempotency-key-reused": "Dieser Versuch passt nicht zum vorherigen. Versuchen Sie es nochmals.",
     "idempotency-key-required": "Die Anfrage war unvollständig. Versuchen Sie es nochmals.",
-    "time-source-unavailable": "Der Zeitdienst ist nicht erreichbar, deshalb wurde nichts erfasst."
+    "time-source-unavailable": "Der Zeitdienst ist nicht erreichbar, deshalb wurde nichts erfasst.",
+    "time-skipped": "Diese Zeit gibt es an diesem Tag nicht: Die Uhren wurden vorgestellt.",
+    "time-in-future": "Diese Zeit liegt in der Zukunft.",
+    "end-not-after-start": "Das Ende muss nach dem Beginn liegen.",
+    "shift-too-long": "Diese Schicht ist länger, als die Firma erlaubt.",
+    "offset-required": "Wählen Sie, welche der beiden Zeiten gemeint ist.",
+    "offset-invalid": "Diese Wahl passt nicht zu dieser Zeit. Wählen Sie nochmals.",
+    "shift-overlaps": "Eine andere Schicht dieser Person überschneidet sich mit diesen Zeiten.",
+    "shift-voided": "Diese Schicht ist storniert und kann nicht geändert werden.",
+    "stale-version": "Das wurde inzwischen geändert. Laden Sie die Seite neu und versuchen Sie es nochmals.",
+    "precondition-required": "Die Änderung war unvollständig. Laden Sie die Seite neu und versuchen Sie es nochmals."
   }
 }

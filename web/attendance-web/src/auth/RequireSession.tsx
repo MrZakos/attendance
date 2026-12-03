@@ -32,7 +32,12 @@ export function RequireSession({ allowEnrolment = false }: { allowEnrolment?: bo
   return <Outlet />;
 }
 
-export function RequireRole({ needs }: { needs: Role }) {
+export function RequireRole({ needs }: { needs: Role | readonly Role[] }) {
   const { data } = useSession();
-  return data?.roles.includes(needs) === true ? <Outlet /> : <Navigate to="/" replace />;
+  const wanted: readonly Role[] = typeof needs === "string" ? [needs] : needs;
+  return wanted.some((role) => data?.roles.includes(role) === true) ? (
+    <Outlet />
+  ) : (
+    <Navigate to="/" replace />
+  );
 }

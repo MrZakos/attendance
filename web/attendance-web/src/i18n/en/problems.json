@@ -37,10 +37,20 @@
     "not-clocked-in": "You are not clocked in.",
     "clock-out-past-limit": "This shift stayed open longer than the company allows, so the clock-out was not recorded. The shift is marked as missing a clock-out, and your team lead corrects it.",
     "clock-out-before-clock-in": "The time service gave a clock-out before the clock-in. Try again in a moment.",
-    "request-in-progress": "Your clock action is still being processed. Try again in a moment.",
-    "concurrent-change": "Your shift changed at the same moment. Try again.",
+    "request-in-progress": "The same request is still being processed. Try again in a moment.",
+    "concurrent-change": "This changed at the same moment. Try again.",
     "idempotency-key-reused": "This attempt does not match the one before it. Try again.",
     "idempotency-key-required": "The request was incomplete. Try again.",
-    "time-source-unavailable": "The time service cannot be reached, so nothing was recorded."
+    "time-source-unavailable": "The time service cannot be reached, so nothing was recorded.",
+    "time-skipped": "This time does not exist on that day: the clocks moved forward.",
+    "time-in-future": "This time is later than now.",
+    "end-not-after-start": "The end must be after the start.",
+    "shift-too-long": "This shift is longer than the company allows.",
+    "offset-required": "Choose which of the two times you mean.",
+    "offset-invalid": "This choice does not fit this time. Choose again.",
+    "shift-overlaps": "Another shift of this person overlaps these times.",
+    "shift-voided": "This shift is voided and cannot be changed.",
+    "stale-version": "This changed meanwhile. Reload the page and try again.",
+    "precondition-required": "The change was incomplete. Reload the page and try again."
   }
 }

@@ -10,7 +10,7 @@ export function shownTimeZone(timeZone: string, fallback: string): string {
 
 const hour = 3_600_000;
 
-function wallClock(moment: number, timeZone: string): string {
+function wallFormat(timeZone: string): Intl.DateTimeFormat {
   return dateTimeFormat("en", {
     timeZone,
     year: "numeric",
@@ -19,7 +19,24 @@ function wallClock(moment: number, timeZone: string): string {
     hour: "2-digit",
     minute: "2-digit",
     hourCycle: "h23",
-  }).format(new Date(moment));
+  });
+}
+
+function wallClock(moment: number, timeZone: string): string {
+  return wallFormat(timeZone).format(new Date(moment));
+}
+
+export function wallTime(instant: string, timeZone: string): string {
+  const parts = wallFormat(timeZone).formatToParts(new Date(instant));
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((found) => found.type === type)?.value ?? "";
+  return `${part("year")}-${part("month")}-${part("day")}T${part("hour")}:${part("minute")}`;
+}
+
+export function formatWallTime(wall: string, language: string): string {
+  return dateTimeFormat(language, { timeStyle: "short", timeZone: "UTC" }).format(
+    new Date(`${wall}:00Z`),
+  );
 }
 
 function inRepeatedHour(instant: string, timeZone: string): boolean {

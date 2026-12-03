@@ -1,0 +1,76 @@
+{
+  "zone": "Zeiten in {{zone}}.",
+  "tabs": {
+    "label": "Teamseiten",
+    "presence": "Anwesend",
+    "shifts": "Schichten"
+  },
+  "presence": {
+    "title": "Jetzt anwesend",
+    "count_one": "{{count}} Person eingestempelt",
+    "count_other": "{{count}} Personen eingestempelt",
+    "none": "Zurzeit ist niemand eingestempelt.",
+    "since": "Seit {{time}}",
+    "asOf": "Stand {{time}}, jede Minute aktualisiert.",
+    "historyLabel": "Verlauf der Schicht von {{name}} seit {{time}}"
+  },
+  "filters": {
+    "team": "Team",
+    "allTeams": "Alle Teams",
+    "person": "Person",
+    "allPeople": "Alle Personen",
+    "mark": "Markierung",
+    "allMarks": "Alle Schichten"
+  },
+  "shifts": {
+    "title": "Schichten des Teams",
+    "add": "Schicht erfassen",
+    "none": "Keine Schichten in diesem Zeitraum.",
+    "more": "Weitere laden",
+    "person": "Person",
+    "day": "Tag",
+    "times": "Zeiten",
+    "duration": "Dauer",
+    "marks": "Markierungen",
+    "actions": "Aktionen",
+    "correct": "Korrigieren",
+    "void": "Stornieren",
+    "correctLabel": "Schicht von {{name}} am {{date}}, {{times}} korrigieren",
+    "voidLabel": "Schicht von {{name}} am {{date}}, {{times}} stornieren",
+    "historyLabel": "Verlauf der Schicht von {{name}} am {{date}}, {{times}}",
+    "added": "Schicht erfasst.",
+    "corrected": "Schicht korrigiert.",
+    "voided": "Schicht storniert."
+  },
+  "edit": {
+    "addTitle": "Schicht erfassen",
+    "correctTitle": "Schicht korrigieren",
+    "voidTitle": "Schicht stornieren",
+    "person": "Person",
+    "start": "Beginn",
+    "end": "Ende",
+    "reason": "Grund",
+    "reasonHint": "Die Person sieht ihn im Verlauf der Schicht.",
+    "current": "Aktuell: {{times}}",
+    "shiftOf": "{{name}}, {{date}}",
+    "cancel": "Abbrechen",
+    "save": "Speichern",
+    "saving": "Wird gespeichert…",
+    "voidConfirm": "Schicht stornieren",
+    "voiding": "Wird storniert…",
+    "voidIntro": "Eine stornierte Schicht bleibt im Verlauf, zählt aber nicht mehr.",
+    "nothingChanged": "Ändern Sie den Beginn, das Ende oder beides.",
+    "stale": "Jemand hat diese Schicht inzwischen geändert. Oben stehen ihre aktuellen Zeiten; Ihre Eingaben bleiben erhalten. Prüfen Sie sie und speichern Sie nochmals.",
+    "staleVoid": "Jemand hat diese Schicht inzwischen geändert. Oben stehen ihre aktuellen Zeiten. Stornieren Sie sie nochmals, wenn Sie das weiterhin wollen.",
+    "unsettled": "Es ist nicht sicher, ob gespeichert wurde. Nochmals speichern ist sicher: Eine Änderung, die schon angekommen ist, wird nie doppelt ausgeführt.",
+    "twice": "In dieser Nacht wurden die Uhren zurückgestellt, deshalb gab es {{time}} zweimal. Welche Zeit ist gemeint?",
+    "first": "Das erste Mal {{time}} ({{offset}})",
+    "second": "Das zweite Mal {{time}} ({{offset}})",
+    "invalid": {
+      "employeeId": "Wählen Sie eine Person.",
+      "start": "Geben Sie Datum und Uhrzeit ein.",
+      "end": "Geben Sie Datum und Uhrzeit ein.",
+      "reason": "Geben Sie einen Grund mit höchstens 500 Zeichen ein."
+    }
+  }
+}

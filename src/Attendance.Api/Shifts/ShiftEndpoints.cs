@@ -10,10 +10,12 @@ using Attendance.Application.Corrections.GetShiftHistory;
 using Attendance.Application.Corrections.VoidShift;
 using Attendance.Application.Messaging;
 using Attendance.Application.Shifts.GetPresence;
+using Attendance.Application.Shifts.ListPeople;
 using Attendance.Application.Shifts.ListShifts;
 using Attendance.Application.Tenancy;
 using Attendance.Domain.Identity;
 using Attendance.Infrastructure.Accounts;
+using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace Attendance.Api.Shifts;
 
@@ -28,6 +30,9 @@ public static class ShiftEndpoints
             .RequireAuthorization(Policies.Manager)
             .Produces<PresenceResponse>()
             .ProducesProblem(StatusCodes.Status404NotFound);
+        attendance.MapGet("/people", PeopleAsync)
+            .RequireAuthorization(Policies.Manager)
+            .Produces<PeopleResponse>();
         var shifts = attendance.MapGroup("/shifts");
         shifts.MapGet("/", ListAsync)
             .RequireAuthorization(Policies.Manager)
@@ -101,6 +106,14 @@ public static class ShiftEndpoints
             PresenceListed listed => TypedResults.Ok(ShiftListViews.Presence(listed)),
             PresenceNotFound => Problems.NotFound("No such team."),
         };
+
+    private static async Task<Ok<PeopleResponse>> PeopleAsync(
+        ClaimsPrincipal principal,
+        ITenantContext tenants,
+        IQueryHandler<ListPeopleQuery, PeopleListed> handler,
+        CancellationToken cancellationToken) =>
+        TypedResults.Ok(ShiftListViews.People(
+            await handler.HandleAsync(new ListPeopleQuery(tenants.RequiredCompany(), SessionFacts.User(principal), ActsAsAdmin(principal)), cancellationToken)));
 
     private static async Task<IResult> AddAsync(
         ManualShiftRequest request,

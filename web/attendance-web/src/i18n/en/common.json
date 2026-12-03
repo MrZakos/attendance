@@ -7,9 +7,19 @@
     "label": "Main navigation",
     "clock": "Clock",
     "timesheet": "Timesheet",
+    "team": "Team",
     "home": "Overview",
     "about": "About",
     "companies": "Companies"
+  },
+  "period": {
+    "view": "Period",
+    "day": "Day",
+    "week": "Week",
+    "month": "Month",
+    "earlier": "Earlier",
+    "later": "Later",
+    "today": "Today"
   },
   "language": {
     "choose": "Language {{short}} ({{language}}). Choose another language"

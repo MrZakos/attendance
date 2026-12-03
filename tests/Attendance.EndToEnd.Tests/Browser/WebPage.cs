@@ -107,7 +107,8 @@ public sealed class WebPage : IAsyncDisposable
             return;
         }
 
-        await Page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { NameRegex = new Regex("^(?:Sprache|Language) ", RegexOptions.None, TimeSpan.FromSeconds(1)) }).ClickAsync();
+        await Page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { NameRegex = new Regex("^(?:Sprache|Language) ", RegexOptions.None, TimeSpan.FromSeconds(1)), IncludeHidden = true })
+            .DispatchEventAsync("click");
         var nativeName = string.Equals(language, "en", StringComparison.Ordinal) ? "English" : "Deutsch";
         await Page.GetByRole(AriaRole.Menuitem, new PageGetByRoleOptions { Name = nativeName, Exact = true }).ClickAsync();
         await Assertions.Expect(Page.Locator("html")).ToHaveAttributeAsync("lang", language);
