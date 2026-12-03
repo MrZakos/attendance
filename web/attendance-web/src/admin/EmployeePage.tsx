@@ -58,7 +58,7 @@ type EditForm = z.infer<typeof editForm>;
 function backOf(state: unknown): string {
   if (typeof state === "object" && state !== null && "back" in state) {
     const { back } = state;
-    if (typeof back === "string" && back.startsWith("/admin/employees")) {
+    if (typeof back === "string" && /^\/admin\/(?:employees|audit)(?:\?|$)/.test(back)) {
       return back;
     }
   }
@@ -107,7 +107,9 @@ export function EmployeePage() {
         <AdminTabs />
         <Box>
           <Button component={RouterLink} to={backOf(state)} startIcon={<ArrowBack />}>
-            {t("employee.back")}
+            {backOf(state).startsWith("/admin/audit")
+              ? t("employee.backToAudit")
+              : t("employee.back")}
           </Button>
         </Box>
         {employee.data === undefined || teams.data === undefined ? (

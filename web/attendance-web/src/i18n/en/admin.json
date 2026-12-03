@@ -2,7 +2,11 @@
   "tabs": {
     "label": "Administration pages",
     "employees": "Employees",
-    "import": "Import"
+    "import": "Import",
+    "teams": "Teams",
+    "payroll": "Payroll",
+    "audit": "Audit log",
+    "settings": "Settings"
   },
   "employees": {
     "title": "Employees",
@@ -106,7 +110,8 @@
     "confirmDeactivate": "Deactivate",
     "confirmReactivate": "Reactivate",
     "confirmReset": "Reset",
-    "resetting": "Resetting…"
+    "resetting": "Resetting…",
+    "backToAudit": "Back to the audit log"
   },
   "import": {
     "title": "Import employees",
@@ -172,5 +177,188 @@
       "invalid-localName": "The sign-in name is not valid."
     }
   },
-  "inactive": "This employee is inactive. Reactivate them first."
+  "inactive": "This employee is inactive. Reactivate them first.",
+  "teams": {
+    "title": "Teams",
+    "add": "Add team",
+    "none": "No teams yet. Add the first one.",
+    "team": "Team",
+    "name": "Name",
+    "managers": "Managers",
+    "actions": "Actions",
+    "noManagers": "No managers yet",
+    "unknownPerson": "Unknown person",
+    "inactive": "deactivated",
+    "rename": "Rename",
+    "chooseManagers": "Choose managers",
+    "addTitle": "Add a team",
+    "renameTitle": "Rename {{name}}",
+    "managersTitle": "Managers of {{name}}",
+    "taken": "Another team has this name.",
+    "invalidName": "Enter a name of at most 100 characters, without line breaks or invisible control characters.",
+    "cancel": "Cancel",
+    "save": "Save",
+    "saving": "Saving…",
+    "added": "The team {{name}} was added.",
+    "renamed": "The team is now called {{name}}.",
+    "managersSaved": "The managers of {{name}} are saved.",
+    "unchanged": "Nothing was changed.",
+    "stale": "Someone changed this team since the page was loaded. The list now shows its current state; make your change again.",
+    "managersLimit": "At most {{count}} managers.",
+    "managersHint": "Managers see their teams' presence and shifts, and add and correct shifts. Every manager must use a second step: at their next sign-in they set one up if they have none.",
+    "managerRefused": "Someone you chose was deactivated or no longer exists, so nothing was saved. The list now shows who can manage; check the choice and save again.",
+    "noPeople": "No active employee matches."
+  },
+  "settings": {
+    "title": "Settings",
+    "limit": "Missing clock-out after (hours)",
+    "limitHint": "A shift still open after this many hours is marked as missing its clock-out, and its clock-out is refused. From 1 to 24 hours; clocking follows a change within a minute.",
+    "invalidLimit": "Enter a number of hours from 1 to 24.",
+    "retention": "Retention (years)",
+    "retentionHint": "Stored for the record only: attendance records are kept, and nothing is ever deleted automatically. From 5 to 30 years.",
+    "invalidRetention": "Enter whole years from 5 to 30.",
+    "mfa": "Employees must use a second step",
+    "mfaHint": "An authenticator app or a passkey besides the password. Employees without one set it up at their next sign-in; those already signed in are asked within about a minute.",
+    "save": "Save",
+    "saving": "Saving…",
+    "saved": "Saved.",
+    "unchanged": "Nothing was changed.",
+    "stale": "The settings changed since the page was loaded. The page now shows the current values; make your change again."
+  },
+  "audit": {
+    "title": "Audit log",
+    "intro": "Who did what and when, newest first. Entries are only ever added, never changed.",
+    "action": "Action",
+    "allActions": "All actions",
+    "groups": {
+      "auth": "Sign-in",
+      "clock": "Clocking",
+      "shift": "Shifts",
+      "employee": "Employees",
+      "team": "Teams",
+      "company": "Company",
+      "demo": "Demo accounts"
+    },
+    "actions": {
+      "auth": {
+        "signed-in": "Signed in",
+        "signed-in-to-enrol": "Signed in to set up a second step",
+        "sign-in-failed": "Sign-in failed",
+        "sign-in-refused": "Sign-in refused",
+        "signed-out": "Signed out",
+        "activated": "Account activated",
+        "activation-failed": "Activation failed",
+        "authenticator-enabled": "Authenticator app set up",
+        "recovery-codes-renewed": "Recovery codes renewed",
+        "passkey-added": "Passkey added",
+        "passkey-removed": "Passkey removed"
+      },
+      "clock": {
+        "in": "Clocked in",
+        "out": "Clocked out",
+        "refused": "Clocking refused",
+        "out-refused": "Clock-out refused"
+      },
+      "shift": {
+        "added": "Shift added",
+        "corrected": "Shift corrected",
+        "voided": "Shift voided",
+        "flagged": "Shift marked as missing its clock-out"
+      },
+      "employee": {
+        "added": "Employee added",
+        "code-reissued": "Activation code issued again",
+        "renamed": "Employee renamed",
+        "team-changed": "Team changed",
+        "deactivated": "Employee deactivated",
+        "reactivated": "Employee reactivated",
+        "password-reset": "Password reset",
+        "second-factor-reset": "Second step reset",
+        "data-exported": "Data exported"
+      },
+      "employees": {
+        "imported": "Employees imported"
+      },
+      "team": {
+        "created": "Team added",
+        "renamed": "Team renamed",
+        "managers-replaced": "Managers changed"
+      },
+      "company": {
+        "created": "Company created",
+        "admin-added": "Administrator invited",
+        "settings-changed": "Settings changed",
+        "suspended": "Company suspended",
+        "resumed": "Company resumed"
+      },
+      "demo": {
+        "team-created": "Demo team created",
+        "employee-created": "Demo employee created",
+        "employee-restored": "Demo employee restored",
+        "managers-restored": "Demo managers restored",
+        "account-restored": "Demo account restored",
+        "company-suspended": "Demo company suspended",
+        "company-restored": "Demo company restored",
+        "visitor-company-suspended": "Visitor's company suspended"
+      }
+    },
+    "onlyThis": "Only this person",
+    "onlyOne": "Only entries by {{name}}.",
+    "chosenPerson": "the chosen person",
+    "everyone": "Show everyone",
+    "none": "No entries for this period and these filters.",
+    "more": "Load more",
+    "zone": "Times in {{zone}}.",
+    "columns": {
+      "at": "Time",
+      "action": "Action",
+      "actor": "Who",
+      "subject": "Concerns",
+      "details": "Details"
+    },
+    "unknownAccount": "Unknown account",
+    "operator": "Platform operator",
+    "system": "System",
+    "jobs": {
+      "missing-clock-out-sweep": "Missing clock-out check",
+      "demo-accounts": "Demo accounts job"
+    },
+    "openShift": "Shift history",
+    "openEmployee": "Employee page",
+    "entities": {
+      "Team": "Team",
+      "Company": "Company",
+      "Account": "Account"
+    },
+    "details": "Recorded details"
+  },
+  "payroll": {
+    "title": "Payroll",
+    "sampleTitle": "Sample data",
+    "sampleBody": "Payroll is a demonstration: nothing is stored, no month is ever locked, and the files hold made-up people.",
+    "status": {
+      "Open": "Open",
+      "Locked": "Locked"
+    },
+    "lockBody": "A lock would refuse corrections in the month until someone reopens it with a reason. Here every answer is a sample.",
+    "lock": "Lock month",
+    "reopen": "Reopen month",
+    "lockTitle": "Lock {{month}}?",
+    "lockConfirm": "Corrections in this month would be refused until it is reopened. This is a sample: nothing is stored.",
+    "reopenTitle": "Reopen {{month}}",
+    "reason": "Reason",
+    "reasonHint": "One line, at most 500 characters.",
+    "invalidReason": "Enter a reason of at most 500 characters on one line.",
+    "working": "Sending…",
+    "cancel": "Cancel",
+    "lockAnswered": "The sample answered that {{month}} is locked. Nothing is stored, so the month still shows as open.",
+    "reopenAnswered": "The sample answered that {{month}} is open. Nothing is stored.",
+    "export": "Export",
+    "exportBody": "A sample file for the month with made-up people, as CSV or Excel.",
+    "download": {
+      "csv": "Download CSV",
+      "xlsx": "Download Excel"
+    },
+    "downloading": "Downloading…"
+  }
 }

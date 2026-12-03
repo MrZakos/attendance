@@ -2,7 +2,11 @@
   "tabs": {
     "label": "Seiten der Verwaltung",
     "employees": "Personal",
-    "import": "Import"
+    "import": "Import",
+    "teams": "Teams",
+    "payroll": "Lohn",
+    "audit": "Prüfprotokoll",
+    "settings": "Einstellungen"
   },
   "employees": {
     "title": "Personal",
@@ -106,7 +110,8 @@
     "confirmDeactivate": "Deaktivieren",
     "confirmReactivate": "Reaktivieren",
     "confirmReset": "Zurücksetzen",
-    "resetting": "Wird zurückgesetzt…"
+    "resetting": "Wird zurückgesetzt…",
+    "backToAudit": "Zurück zum Prüfprotokoll"
   },
   "import": {
     "title": "Personal importieren",
@@ -172,5 +177,188 @@
       "invalid-localName": "Der Anmeldename ist ungültig."
     }
   },
-  "inactive": "Diese Person ist deaktiviert. Reaktivieren Sie sie zuerst."
+  "inactive": "Diese Person ist deaktiviert. Reaktivieren Sie sie zuerst.",
+  "teams": {
+    "title": "Teams",
+    "add": "Team erfassen",
+    "none": "Noch keine Teams. Erfassen Sie das erste.",
+    "team": "Team",
+    "name": "Name",
+    "managers": "Leitung",
+    "actions": "Aktionen",
+    "noManagers": "Noch keine Leitung",
+    "unknownPerson": "Unbekannte Person",
+    "inactive": "deaktiviert",
+    "rename": "Umbenennen",
+    "chooseManagers": "Leitung wählen",
+    "addTitle": "Team erfassen",
+    "renameTitle": "{{name}} umbenennen",
+    "managersTitle": "Leitung von {{name}}",
+    "taken": "Ein anderes Team hat diesen Namen.",
+    "invalidName": "Geben Sie einen Namen mit höchstens 100 Zeichen ein, ohne Zeilenumbrüche oder unsichtbare Steuerzeichen.",
+    "cancel": "Abbrechen",
+    "save": "Speichern",
+    "saving": "Wird gespeichert…",
+    "added": "Das Team {{name}} wurde erfasst.",
+    "renamed": "Das Team heisst jetzt {{name}}.",
+    "managersSaved": "Die Leitung von {{name}} ist gespeichert.",
+    "unchanged": "Es wurde nichts geändert.",
+    "stale": "Dieses Team wurde geändert, seit die Seite geladen wurde. Die Liste zeigt jetzt den aktuellen Stand; nehmen Sie Ihre Änderung nochmals vor.",
+    "managersLimit": "Höchstens {{count}} Personen.",
+    "managersHint": "Die Leitung sieht, wer im Team anwesend ist, und die Schichten, und erfasst und korrigiert Schichten. Wer ein Team leitet, braucht einen zweiten Schritt: Fehlt er, wird er bei der nächsten Anmeldung eingerichtet.",
+    "managerRefused": "Eine gewählte Person wurde deaktiviert oder existiert nicht mehr, deshalb wurde nichts gespeichert. Die Liste zeigt jetzt, wer leiten kann; prüfen Sie die Auswahl und speichern Sie nochmals.",
+    "noPeople": "Keine aktive Person passt."
+  },
+  "settings": {
+    "title": "Einstellungen",
+    "limit": "Fehlendes Ausstempeln nach (Stunden)",
+    "limitHint": "Eine Schicht, die nach so vielen Stunden noch offen ist, wird als ohne Ausstempeln markiert, und ihr Ausstempeln wird abgewiesen. 1 bis 24 Stunden; das Stempeln folgt einer Änderung innert einer Minute.",
+    "invalidLimit": "Geben Sie 1 bis 24 Stunden ein.",
+    "retention": "Aufbewahrung (Jahre)",
+    "retentionHint": "Nur festgehalten: Die Präsenzdaten bleiben erhalten, und nichts wird je automatisch gelöscht. 5 bis 30 Jahre.",
+    "invalidRetention": "Geben Sie ganze Jahre von 5 bis 30 ein.",
+    "mfa": "Personal muss einen zweiten Schritt verwenden",
+    "mfaHint": "Eine Authenticator-App oder ein Passkey zusätzlich zum Passwort. Wer keinen hat, richtet ihn bei der nächsten Anmeldung ein; wer angemeldet ist, wird innert etwa einer Minute dazu aufgefordert.",
+    "save": "Speichern",
+    "saving": "Wird gespeichert…",
+    "saved": "Gespeichert.",
+    "unchanged": "Es wurde nichts geändert.",
+    "stale": "Die Einstellungen wurden geändert, seit die Seite geladen wurde. Die Seite zeigt jetzt die aktuellen Werte; nehmen Sie Ihre Änderung nochmals vor."
+  },
+  "audit": {
+    "title": "Prüfprotokoll",
+    "intro": "Wer wann was getan hat, das Neuste zuerst. Einträge werden nur hinzugefügt, nie geändert.",
+    "action": "Aktion",
+    "allActions": "Alle Aktionen",
+    "groups": {
+      "auth": "Anmeldung",
+      "clock": "Stempeln",
+      "shift": "Schichten",
+      "employee": "Personal",
+      "team": "Teams",
+      "company": "Firma",
+      "demo": "Demo-Konten"
+    },
+    "actions": {
+      "auth": {
+        "signed-in": "Angemeldet",
+        "signed-in-to-enrol": "Angemeldet, um einen zweiten Schritt einzurichten",
+        "sign-in-failed": "Anmeldung fehlgeschlagen",
+        "sign-in-refused": "Anmeldung abgewiesen",
+        "signed-out": "Abgemeldet",
+        "activated": "Konto aktiviert",
+        "activation-failed": "Aktivierung fehlgeschlagen",
+        "authenticator-enabled": "Authenticator-App eingerichtet",
+        "recovery-codes-renewed": "Wiederherstellungscodes erneuert",
+        "passkey-added": "Passkey hinzugefügt",
+        "passkey-removed": "Passkey entfernt"
+      },
+      "clock": {
+        "in": "Eingestempelt",
+        "out": "Ausgestempelt",
+        "refused": "Stempeln abgewiesen",
+        "out-refused": "Ausstempeln abgewiesen"
+      },
+      "shift": {
+        "added": "Schicht erfasst",
+        "corrected": "Schicht korrigiert",
+        "voided": "Schicht storniert",
+        "flagged": "Schicht als ohne Ausstempeln markiert"
+      },
+      "employee": {
+        "added": "Person erfasst",
+        "code-reissued": "Aktivierungscode neu ausgestellt",
+        "renamed": "Name geändert",
+        "team-changed": "Team gewechselt",
+        "deactivated": "Person deaktiviert",
+        "reactivated": "Person reaktiviert",
+        "password-reset": "Passwort zurückgesetzt",
+        "second-factor-reset": "Zweiter Schritt zurückgesetzt",
+        "data-exported": "Daten exportiert"
+      },
+      "employees": {
+        "imported": "Personal importiert"
+      },
+      "team": {
+        "created": "Team erfasst",
+        "renamed": "Team umbenannt",
+        "managers-replaced": "Leitung geändert"
+      },
+      "company": {
+        "created": "Firma eröffnet",
+        "admin-added": "Administration eingeladen",
+        "settings-changed": "Einstellungen geändert",
+        "suspended": "Firma gesperrt",
+        "resumed": "Firma entsperrt"
+      },
+      "demo": {
+        "team-created": "Demo-Team erstellt",
+        "employee-created": "Demo-Person erstellt",
+        "employee-restored": "Demo-Person wiederhergestellt",
+        "managers-restored": "Demo-Leitung wiederhergestellt",
+        "account-restored": "Demo-Konto wiederhergestellt",
+        "company-suspended": "Demo-Firma gesperrt",
+        "company-restored": "Demo-Firma wiederhergestellt",
+        "visitor-company-suspended": "Firma eines Besuchers gesperrt"
+      }
+    },
+    "onlyThis": "Nur diese Person",
+    "onlyOne": "Nur Einträge von {{name}}.",
+    "chosenPerson": "der gewählten Person",
+    "everyone": "Alle zeigen",
+    "none": "Keine Einträge in diesem Zeitraum mit diesen Filtern.",
+    "more": "Mehr laden",
+    "zone": "Zeiten in {{zone}}.",
+    "columns": {
+      "at": "Zeit",
+      "action": "Aktion",
+      "actor": "Wer",
+      "subject": "Betrifft",
+      "details": "Angaben"
+    },
+    "unknownAccount": "Unbekanntes Konto",
+    "operator": "Plattformbetrieb",
+    "system": "System",
+    "jobs": {
+      "missing-clock-out-sweep": "Prüfung auf fehlendes Ausstempeln",
+      "demo-accounts": "Auftrag für die Demo-Konten"
+    },
+    "openShift": "Verlauf der Schicht",
+    "openEmployee": "Seite der Person",
+    "entities": {
+      "Team": "Team",
+      "Company": "Firma",
+      "Account": "Konto"
+    },
+    "details": "Erfasste Angaben"
+  },
+  "payroll": {
+    "title": "Lohn",
+    "sampleTitle": "Beispieldaten",
+    "sampleBody": "Der Lohnteil ist eine Vorführung: Nichts wird gespeichert, kein Monat wird je gesperrt, und die Dateien enthalten erfundene Personen.",
+    "status": {
+      "Open": "Offen",
+      "Locked": "Gesperrt"
+    },
+    "lockBody": "Eine Sperre würde Korrekturen im Monat abweisen, bis jemand ihn mit einer Begründung wieder öffnet. Hier ist jede Antwort ein Beispiel.",
+    "lock": "Monat sperren",
+    "reopen": "Monat öffnen",
+    "lockTitle": "{{month}} sperren?",
+    "lockConfirm": "Korrekturen in diesem Monat würden abgewiesen, bis er wieder geöffnet wird. Dies ist ein Beispiel: Nichts wird gespeichert.",
+    "reopenTitle": "{{month}} öffnen",
+    "reason": "Begründung",
+    "reasonHint": "Eine Zeile, höchstens 500 Zeichen.",
+    "invalidReason": "Geben Sie eine Begründung mit höchstens 500 Zeichen auf einer Zeile ein.",
+    "working": "Wird gesendet…",
+    "cancel": "Abbrechen",
+    "lockAnswered": "Das Beispiel antwortete, {{month}} sei gesperrt. Nichts wird gespeichert, deshalb zeigt der Monat weiterhin «Offen».",
+    "reopenAnswered": "Das Beispiel antwortete, {{month}} sei offen. Nichts wird gespeichert.",
+    "export": "Export",
+    "exportBody": "Eine Beispieldatei für den Monat mit erfundenen Personen, als CSV oder Excel.",
+    "download": {
+      "csv": "CSV herunterladen",
+      "xlsx": "Excel herunterladen"
+    },
+    "downloading": "Wird heruntergeladen…"
+  }
 }
