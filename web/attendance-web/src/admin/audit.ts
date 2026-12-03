@@ -35,6 +35,7 @@ export const auditActionGroups = {
     "company.resumed",
   ],
   demo: [
+    "demo.company-created",
     "demo.team-created",
     "demo.employee-created",
     "demo.employee-restored",
@@ -128,24 +129,35 @@ function guidOf(hex: string): string {
 
 export type AuditDetail = { name: string; value: string };
 
-export function detailsOf(data: unknown): AuditDetail[] {
+const instantPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/;
+
+export function detailsOf(data: unknown, timeOf: (instant: string) => string): AuditDetail[] {
   if (typeof data !== "object" || data === null || Array.isArray(data)) {
     return [];
   }
 
-  return Object.entries(data).map(([name, value]) => ({ name, value: shownValue(value) }));
+  return Object.entries(data).map(([name, value]) => ({ name, value: shownValue(value, timeOf) }));
 }
 
-function shownValue(value: unknown): string {
-  if (value === null || value === undefined) {
-    return "–";
-  }
-
+function shownValue(value: unknown, timeOf: (instant: string) => string): string {
   if (typeof value === "string") {
-    return value;
+    return instantPattern.test(value) && !Number.isNaN(Date.parse(value)) ? timeOf(value) : value;
   }
 
-  return typeof value === "number" || typeof value === "boolean"
-    ? String(value)
-    : JSON.stringify(value);
+  if (typeof value === "number" || typeof value === "boolean") {
+    return String(value);
+  }
+
+  if (Array.isArray(value)) {
+    return value.length === 0 ? "–" : value.map((item) => shownValue(item, timeOf)).join(", ");
+  }
+
+  if (typeof value === "object" && value !== null) {
+    const parts = Object.entries(value).map(
+      ([name, item]) => `${name}: ${shownValue(item, timeOf)}`,
+    );
+    return parts.length === 0 ? "–" : parts.join("; ");
+  }
+
+  return "–";
 }

@@ -188,7 +188,7 @@
     "actions": "Aktionen",
     "noManagers": "Noch keine Leitung",
     "unknownPerson": "Unbekannte Person",
-    "inactive": "deaktiviert",
+    "clearManagers": "Alle entfernen",
     "rename": "Umbenennen",
     "chooseManagers": "Leitung wählen",
     "addTitle": "Team erfassen",
@@ -292,6 +292,7 @@
         "resumed": "Firma entsperrt"
       },
       "demo": {
+        "company-created": "Demo-Firma eröffnet",
         "team-created": "Demo-Team erstellt",
         "employee-created": "Demo-Person erstellt",
         "employee-restored": "Demo-Person wiederhergestellt",

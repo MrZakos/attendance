@@ -5,7 +5,7 @@ using static Microsoft.Playwright.Assertions;
 namespace Attendance.EndToEnd.Tests.Browser;
 
 [Collection(SerialBrowser.Name)]
-public sealed class AuditFlowTests(AppHostFixture fixture, BrowserFixture browser)
+public sealed class AuditFlowTests(AppHostFixture fixture, BrowserFixture browser) : IDisposable
 {
     private const string ShiftsPath = "/api/v1/attendance/shifts";
 
@@ -82,6 +82,8 @@ public sealed class AuditFlowTests(AppHostFixture fixture, BrowserFixture browse
         await Expect(Row(log, "Schicht korrigiert")).ToBeVisibleAsync();
         web.Page.Url.ShouldBe(listed);
     }
+
+    public void Dispose() => fixture.TimeSources.Reset();
 
     private static ILocator Row(ILocator table, string text) =>
         table.GetByRole(AriaRole.Row).Filter(new LocatorFilterOptions { HasText = text }).First;

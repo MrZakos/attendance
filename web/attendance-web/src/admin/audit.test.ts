@@ -10,6 +10,8 @@ import {
   isAuditActorFilter,
 } from "./audit";
 
+const timeOf = (instant: string) => `time(${instant})`;
+
 describe("the audit log's helpers", () => {
   it("lists every group once and every action under one group", () => {
     expect(auditActionGroupNames.toSorted()).toEqual(Object.keys(auditActionGroups).toSorted());
@@ -60,17 +62,40 @@ describe("the audit log's helpers", () => {
     expect(entityOf("Shift/not-an-id")).toEqual({ kind: "other" });
   });
 
-  it("lists the recorded fields as text", () => {
+  it("lists the recorded fields as text, with times through the given formatter", () => {
     expect(
-      detailsOf({ Name: "Bar", Count: 3, Done: true, Missing: null, Before: { A: 1 } }),
+      detailsOf(
+        {
+          Name: "Bar",
+          Count: 3,
+          Done: true,
+          Missing: null,
+          At: "2026-11-30T07:00:00Z",
+          Local: "2026-11-30T08:00:00.1234567+01:00",
+          Day: "2026-11-30",
+          Wrong: "2026-13-45T25:00Z",
+          Before: { Start: "2026-11-30T07:30:00Z", End: null },
+          Ids: ["a", "b"],
+          None: [],
+          Empty: {},
+        },
+        timeOf,
+      ),
     ).toEqual([
       { name: "Name", value: "Bar" },
       { name: "Count", value: "3" },
       { name: "Done", value: "true" },
       { name: "Missing", value: "–" },
-      { name: "Before", value: '{"A":1}' },
+      { name: "At", value: "time(2026-11-30T07:00:00Z)" },
+      { name: "Local", value: "time(2026-11-30T08:00:00.1234567+01:00)" },
+      { name: "Day", value: "2026-11-30" },
+      { name: "Wrong", value: "2026-13-45T25:00Z" },
+      { name: "Before", value: "Start: time(2026-11-30T07:30:00Z); End: –" },
+      { name: "Ids", value: "a, b" },
+      { name: "None", value: "–" },
+      { name: "Empty", value: "–" },
     ]);
-    expect(detailsOf(["a"])).toEqual([]);
-    expect(detailsOf(null)).toEqual([]);
+    expect(detailsOf(["a"], timeOf)).toEqual([]);
+    expect(detailsOf(null, timeOf)).toEqual([]);
   });
 });

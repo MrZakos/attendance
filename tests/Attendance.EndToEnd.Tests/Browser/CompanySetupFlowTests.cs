@@ -38,8 +38,8 @@ public sealed class CompanySetupFlowTests(AppHostFixture fixture, BrowserFixture
 
         await web.Page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Leitung wählen: Bar und Lounge", Exact = true }).ClickAsync();
         var managers = web.Dialog("Leitung von Bar und Lounge");
-        await ChooseAsync(web, managers, "Anna", "Anna Keller (P-1001)");
-        await ChooseAsync(web, managers, "Ben", "Ben Huber (P-1002)");
+        await ChooseAsync(web, managers, "Anna", "Anna Keller, P-1001");
+        await ChooseAsync(web, managers, "Ben", "Ben Huber, P-1002");
         await web.ScreenshotEveryLookAsync("admin-team-managers", fullPage: false);
         await Save(managers).ClickAsync();
         await Expect(AdminPages.Notice(web)).ToHaveTextAsync("Die Leitung von Bar und Lounge ist gespeichert.");
@@ -75,6 +75,7 @@ public sealed class CompanySetupFlowTests(AppHostFixture fixture, BrowserFixture
         var stored = await Employees.ReadAsync(company, "/api/v1/company/settings", cancellationToken);
         stored.GetProperty("missingClockOutLimitHours").GetDouble().ShouldBe(10.5);
         stored.GetProperty("requireEmployeeMfa").GetBoolean().ShouldBeTrue();
+        (await fixture.AuditAsync(company.Id, "company.settings-changed", cancellationToken)).ShouldHaveSingleItem();
         await web.Page.ReloadAsync();
         await Expect(limit).ToHaveValueAsync("10.5");
         await web.ShouldBeCleanAsync();

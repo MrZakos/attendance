@@ -60,7 +60,10 @@ const events = [
     "shift.flagged",
     `Shift/${"e5".repeat(16)}`,
   ),
-  event(4, "2026-11-30T04:00:00Z", stranger, null, "probe.order", "Probe/x", { Name: "Kitchen" }),
+  event(4, "2026-11-30T04:00:00Z", stranger, null, "probe.order", "Probe/x", {
+    Name: "Kitchen",
+    ReceivedAt: "2026-11-30T06:15:00Z",
+  }),
   event(
     6,
     "2026-11-30T02:00:00Z",
@@ -161,6 +164,7 @@ describe("the audit log", () => {
       `/shifts/${shiftId}`,
     );
     expect(screen.getByText("Kitchen")).toBeInTheDocument();
+    expect(screen.getByText(/^Nov 30, 2026, 7:15\sAM$/)).toBeInTheDocument();
     expect(screen.getByText("Times in Europe/Zurich.")).toBeVisible();
     const [query] = auditQueries(server);
     expect(query?.get("from")).toBe("2026-11-30");

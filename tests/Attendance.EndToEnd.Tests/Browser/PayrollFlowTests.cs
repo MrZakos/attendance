@@ -36,11 +36,10 @@ public sealed class PayrollFlowTests(AppHostFixture fixture, BrowserFixture brow
         await Expect(reason).ToHaveAccessibleDescriptionAsync("Geben Sie eine Begründung mit höchstens 500 Zeichen auf einer Zeile ein.");
         await reason.FillAsync("Korrektur für Anna nachgetragen");
         await web.ScreenshotEveryLookAsync("admin-payroll-reopen", fullPage: false);
-        var sent = await web.Page.RunAndWaitForRequestAsync(
-            () => reopen.GetByRole(AriaRole.Button, new LocatorGetByRoleOptions { Name = "Monat öffnen", Exact = true }).ClickAsync(),
-            request => string.Equals(request.Method, "POST", StringComparison.Ordinal) && request.Url.EndsWith("/api/v1/months/2026-11/reopen", StringComparison.Ordinal));
-        JsonElement.Parse(sent.PostData ?? "{}").GetProperty("reason").GetString().ShouldBe("Korrektur für Anna nachgetragen");
+        await reopen.GetByRole(AriaRole.Button, new LocatorGetByRoleOptions { Name = "Monat öffnen", Exact = true }).ClickAsync();
         await Expect(AdminPages.Notice(web)).ToHaveTextAsync("Das Beispiel antwortete, November 2026 sei offen. Nichts wird gespeichert.");
+        JsonElement.Parse((await web.BodiesSentAsync("POST", "/api/v1/months/2026-11/reopen")).ShouldHaveSingleItem())
+            .GetProperty("reason").GetString().ShouldBe("Korrektur für Anna nachgetragen");
 
         var csv = await web.Page.RunAndWaitForDownloadAsync(() => web.Button("CSV herunterladen").ClickAsync());
         csv.SuggestedFilename.ShouldBe("payroll-sample-2026-11.csv");

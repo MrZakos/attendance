@@ -54,6 +54,8 @@ export function settingsQuery(api: ApiClient) {
 
       return { ...data, version: versionOf(response) };
     },
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
 }
 

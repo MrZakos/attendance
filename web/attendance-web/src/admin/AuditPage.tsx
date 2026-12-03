@@ -307,9 +307,9 @@ function Subject({ entity, back }: { entity: string; back: string }) {
   );
 }
 
-function Details({ data }: { data: unknown }) {
-  const { t } = useTranslation("admin");
-  const details = detailsOf(data);
+function Details({ data, zone }: { data: unknown; zone: string }) {
+  const { t, i18n } = useTranslation("admin");
+  const details = detailsOf(data, (instant) => formatDateTime(instant, zone, i18n.language));
   if (details.length === 0) {
     return null;
   }
@@ -369,7 +369,7 @@ function EventList({ items, zone, back, filtered, focusEvent, focusRef, onOnly }
                 <Typography color="text.secondary">{when(event)}</Typography>
                 <Who event={event} filtered={filtered} onOnly={onOnly} />
                 <Subject entity={event.entity} back={back} />
-                <Details data={event.data} />
+                <Details data={event.data} zone={zone} />
               </Stack>
             </CardContent>
           </Card>
@@ -407,7 +407,7 @@ function EventList({ items, zone, back, filtered, focusEvent, focusRef, onOnly }
                 <Subject entity={event.entity} back={back} />
               </TableCell>
               <TableCell>
-                <Details data={event.data} />
+                <Details data={event.data} zone={zone} />
               </TableCell>
             </TableRow>
           ))}

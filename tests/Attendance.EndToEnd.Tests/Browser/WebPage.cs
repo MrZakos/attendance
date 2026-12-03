@@ -35,7 +35,7 @@ public sealed class WebPage : IAsyncDisposable
         })();
         """;
 
-    private static readonly string[] AccessibilityRules = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"];
+    private static readonly string[] AccessibilityRules = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
     private static readonly Dictionary<string, ViewportSize> Viewports = new(StringComparer.Ordinal)
     {

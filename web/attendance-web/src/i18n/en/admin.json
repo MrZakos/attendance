@@ -188,7 +188,7 @@
     "actions": "Actions",
     "noManagers": "No managers yet",
     "unknownPerson": "Unknown person",
-    "inactive": "deactivated",
+    "clearManagers": "Remove everyone",
     "rename": "Rename",
     "chooseManagers": "Choose managers",
     "addTitle": "Add a team",
@@ -292,6 +292,7 @@
         "resumed": "Company resumed"
       },
       "demo": {
+        "company-created": "Demo company created",
         "team-created": "Demo team created",
         "employee-created": "Demo employee created",
         "employee-restored": "Demo employee restored",

@@ -137,14 +137,15 @@ describe("the teams page", () => {
 
     await user.click(await screen.findByRole("button", { name: "Choose managers: Kitchen" }));
     const dialog = await screen.findByRole("dialog", { name: "Managers of Kitchen" });
-    expect(within(dialog).getByText("Lea Frei (P-3)")).toBeVisible();
+    expect(within(dialog).getByText("Lea Frei, P-3")).toBeVisible();
+    expect(within(dialog).getByRole("button", { name: "Show people" })).toBeVisible();
     await user.click(within(dialog).getByRole("combobox", { name: "Managers" }));
     const options = await screen.findAllByRole("option");
     expect(options.map((option) => option.textContent)).toEqual([
-      "Anna Keller (P-1)",
-      "Ben Huber (P-2)",
+      "Anna Keller, P-1",
+      "Ben Huber, P-2",
     ]);
-    await user.click(screen.getByRole("option", { name: "Anna Keller (P-1)" }));
+    await user.click(screen.getByRole("option", { name: "Anna Keller, P-1" }));
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
 
     await expectFocusedNotice("The managers of Kitchen are saved.");
@@ -176,7 +177,7 @@ describe("the teams page", () => {
     await user.click(await screen.findByRole("button", { name: "Choose managers: Kitchen" }));
     const dialog = await screen.findByRole("dialog", { name: "Managers of Kitchen" });
     await user.click(within(dialog).getByRole("combobox", { name: "Managers" }));
-    await user.click(await screen.findByRole("option", { name: "Ben Huber (P-2)" }));
+    await user.click(await screen.findByRole("option", { name: "Ben Huber, P-2" }));
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
 
     expect(

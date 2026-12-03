@@ -19,6 +19,7 @@ import { useServices } from "../app/services";
 import { z } from "../app/validation";
 import { ProblemAlert } from "../auth/ProblemAlert";
 import { personName, type People, type Person } from "../team/people";
+import { usePersonLabel } from "../team/TeamFilters";
 import type { Team } from "./employees";
 
 export const mostManagers = 20;
@@ -164,6 +165,8 @@ export function ManagersDialog({
   onClose: () => void;
 }) {
   const { t } = useTranslation("admin");
+  const { t: teamT } = useTranslation("team");
+  const personLabel = usePersonLabel();
   const { api } = useServices();
   const titleId = useId();
   const [chosen, setChosen] = useState<readonly string[]>(team.managers);
@@ -185,9 +188,7 @@ export function ManagersDialog({
       },
   );
   const label = (person: Person) =>
-    known.has(person.employeeId)
-      ? `${personName(person)} (${person.personnelNumber})${person.active ? "" : ` · ${t("teams.inactive")}`}`
-      : t("teams.unknownPerson");
+    known.has(person.employeeId) ? personLabel(person) : t("teams.unknownPerson");
 
   const save = async () => {
     if (busy) {
@@ -258,6 +259,9 @@ export function ManagersDialog({
             }
             filterSelectedOptions
             noOptionsText={t("teams.noPeople")}
+            openText={teamT("edit.openPeople")}
+            closeText={teamT("edit.closePeople")}
+            clearText={t("teams.clearManagers")}
             renderInput={(params) => (
               <TextField
                 {...params}
