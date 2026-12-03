@@ -7,7 +7,6 @@ import TableHead from "@mui/material/TableHead";
 import TableRow from "@mui/material/TableRow";
 import { useRef, useState, type FocusEvent, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { touchTarget } from "../app/theme";
 import { addDays, formatCalendarDate, periodOf, weeksOf, type Period } from "../format/calendar";
 import { listFormat } from "../format/formatters";
 import type { TimesheetDay } from "./clocking";
@@ -171,7 +170,7 @@ function DayButton({
       onKeyDown={(event) => onMove(event, date)}
       sx={{
         width: "100%",
-        minHeight: { xs: touchTarget, sm: 64 },
+        minHeight: { xs: 52, sm: 64 },
         display: "flex",
         flexDirection: "column",
         justifyContent: "flex-start",
