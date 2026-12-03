@@ -26,9 +26,9 @@ Monitoring during a local `aspire run`, in the dark theme:
 
 | Aspire dashboard: the app's parts | Aspire dashboard: one clock-out, traced through the gateway, the API and the time service |
 | --- | --- |
-| ![The Aspire dashboard's resources: SQL Server, Redis, the API, gateway, worker, web app, Prometheus and Grafana](docs/screens/aspire-resources.png) | ![A clock-out traced from the gateway through the API's ClockOutCommand to the time service](docs/screens/aspire-trace.png) |
+| ![The Aspire dashboard's resources: SQL Server, Redis, the API, gateway, worker, migrations job, web app, Prometheus and Grafana, and the run's parameter names without their values](docs/screens/aspire-resources.png) | ![A clock-out traced from the gateway through the API's ClockOutCommand to the time service](docs/screens/aspire-trace.png) |
 | **Aspire dashboard: the API's response times** | **Grafana: the "Attendance core metrics" dashboard** |
-| ![The API's request duration chart with P50, P90 and P99](docs/screens/aspire-metrics.png) | ![Grafana with requests per second, API response times by route, rate-limit refusals, clock actions and time sources](docs/screens/grafana.png) |
+| ![The API's request duration chart with P50, P90 and P99](docs/screens/aspire-metrics.png) | ![Grafana with requests per second, API response times by route, an empty rate-limit refusals panel, clock actions and time sources](docs/screens/grafana.png) |
 
 ## Architecture
 
@@ -271,27 +271,27 @@ The system is **complete as a tested demo, and not ready for paying customers ye
 
 ### Rate limits
 
-The gateway limits each client address before anything reaches the API. The API adds the limits only it can apply, because only it knows who is signed in. A rate limit answers 429 with the problem code `rate-limited` and a `Retry-After` header. The numbers below are defaults that can be changed in settings.
+The gateway limits each client address before anything reaches the API. The API adds the limits only it can apply, because only it knows who is signed in. A rate limit answers 429 with the problem code `rate-limited` and a `Retry-After` header. The numbers below are defaults; the bullets under the table say which settings change them and which are fixed in code. The gateway's own `/health` and `/alive` are outside every limit.
 
 | Where | Counted per | Limit | When it is reached |
 | --- | --- | --- | --- |
-| Gateway | Client address (IPv4, or IPv6 /64) | API calls: a bucket of 600 that refills by 10 a second; reading the app's `/assets/` costs nothing | 429 |
+| Gateway | Client address (IPv4, or IPv6 /64) | Every request: a bucket of 600 that refills by 10 a second; only reading the app's `/assets/` (GET or HEAD) costs nothing | 429 |
 | Gateway | Client address | 50 requests in flight at once, assets included | 429 |
 | Gateway | All clients together | 1,000 requests in flight at once | 429 |
-| Gateway | Request | Body up to 1 MB, and 64 KB under `/auth`; an upload must send at least 1 KB a second after its first 5 seconds | 413 `request-too-large`; a slower upload is cut off |
+| Gateway | Request | Body up to 1 MB, and 64 KB under `/auth`; an upload must send at least 1 KB a second after its first 5 seconds; gRPC bodies are not accepted | 413 `request-too-large`; a slower upload is cut off; 415 `unsupported-media-type` |
 | Gateway | Request | 30 seconds, and 3 minutes for the CSV import | 504 `gateway-timeout` |
 | API | Client address | Sign-in steps, activation and passkey sign-in options: 60 a minute | 429 |
 | API | Signed-in person | Clock-in and clock-out: 30 a minute | 429 |
 | API | Company | Clock-in and clock-out: 1,200 a minute | 429 |
-| Accounts | Account | 5 wrong passwords or second-step codes in a row lock the account for 15 minutes | Sign-in refused with `invalid-credentials`, as for a wrong password |
+| Accounts | Account | 5 wrong passwords, authenticator or recovery codes, or activation codes in a row block the password, the code steps and activation for 15 minutes; a passkey still signs in | 401 `invalid-credentials`, as for a wrong password; activation answers 400 `activation-code-invalid` |
 
 - **Settings:**
   - `Gateway:RateLimits` (`TokensPerAddress`, `TokensPerPeriod`, `TokenPeriod`, `ConcurrentRequestsPerAddress`, `ConcurrentRequests`, `MaxRequestBodyBytes`, `MinRequestBodyBytesPerSecond`, `RequestTimeout`, `ImportRequestTimeout`);
   - `Auth:SignInAttemptsPerMinute`;
   - `Clocking:ActionsPerUserPerMinute` and `Clocking:ActionsPerCompanyPerMinute`.
 - **The 64 KB sign-in limit** is a constant shared by the gateway and the API (`SignInRequests`).
-- **The lockout** is fixed in code (`AccountsRegistration`).
-- **Each running copy keeps its own counters in memory** (not in Redis), so N copies of the gateway or the API allow N times these numbers. The Phase 8 load test tunes them.
+- **Fixed in code:** the lockout (`AccountsRegistration`), the 5-second upload grace period (`GatewayRegistration`) and the one-minute windows of the API's limits.
+- **Each running copy keeps its own rate and in-flight counters in memory** (not in Redis), so N copies of the gateway or the API allow N times those numbers. The Phase 8 load test tunes them. The lockout count is stored with the account in the database, so every copy shares it; the body and time limits apply to each request.
 
 ### Next steps
 
