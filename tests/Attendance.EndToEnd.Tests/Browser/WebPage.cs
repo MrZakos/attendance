@@ -57,8 +57,15 @@ public sealed class WebPage : IAsyncDisposable
 
     public ILocator Button(string name) => Page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = name, Exact = true });
 
-    public ILocator Field(string label) =>
-        Page.GetByLabel(new Regex($@"^{Regex.Escape(label)}(\s*\*)?$", RegexOptions.None, TimeSpan.FromSeconds(1)));
+    public static IReadOnlyList<(string Language, string Device)> Looks { get; } =
+        [("de-CH", Phone), ("de-CH", Desktop), ("en", Phone), ("en", Desktop)];
+
+    public static Regex Label(string label) =>
+        new($@"^{Regex.Escape(label)}(\s*\*)?$", RegexOptions.None, TimeSpan.FromSeconds(1));
+
+    public ILocator Field(string label) => Page.GetByLabel(Label(label));
+
+    public ILocator Dialog(string name) => Page.GetByRole(AriaRole.Dialog, new PageGetByRoleOptions { Name = name });
 
     public async Task SignInAsync(string signInName, string password, string nameLabel, string passwordLabel, string submit)
     {
@@ -73,16 +80,82 @@ public sealed class WebPage : IAsyncDisposable
         _pageErrors.ShouldBeEmpty();
     }
 
-    public async Task ScreenshotAsync(string name)
+    public async Task UseVirtualAuthenticatorAsync()
+    {
+        var session = await _context.NewCDPSessionAsync(Page);
+        await session.SendAsync("WebAuthn.enable", new Dictionary<string, object>(StringComparer.Ordinal) { ["enableUI"] = false });
+        await session.SendAsync("WebAuthn.addVirtualAuthenticator", new Dictionary<string, object>(StringComparer.Ordinal)
+        {
+            ["options"] = new Dictionary<string, object>(StringComparer.Ordinal)
+            {
+                ["protocol"] = "ctap2",
+                ["transport"] = "internal",
+                ["hasResidentKey"] = true,
+                ["hasUserVerification"] = true,
+                ["isUserVerified"] = true,
+                ["automaticPresenceSimulation"] = true,
+            },
+        });
+    }
+
+    public async Task SwitchLanguageAsync(string language)
+    {
+        if (string.Equals(await Page.Locator("html").GetAttributeAsync("lang"), language, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        await Page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { NameRegex = new Regex("^(?:Sprache|Language) ", RegexOptions.None, TimeSpan.FromSeconds(1)) }).ClickAsync();
+        var nativeName = string.Equals(language, "en", StringComparison.Ordinal) ? "English" : "Deutsch";
+        await Page.GetByRole(AriaRole.Menuitem, new PageGetByRoleOptions { Name = nativeName, Exact = true }).ClickAsync();
+        await Assertions.Expect(Page.Locator("html")).ToHaveAttributeAsync("lang", language);
+    }
+
+    public async Task ScreenshotEveryLookAsync(string name, bool fullPage = true)
+    {
+        var startSize = Page.ViewportSize;
+        var startLanguage = await Page.Locator("html").GetAttributeAsync("lang") ?? "de-CH";
+        foreach (var (language, device) in Looks)
+        {
+            await SwitchLanguageAsync(language);
+            var size = Viewports[device];
+            await Page.SetViewportSizeAsync(size.Width, size.Height);
+            await Page.WaitForFunctionAsync("width => window.innerWidth === width", size.Width);
+            await Page.WaitForTimeoutAsync(250);
+            await ShootAsync($"{name}-{language}-{device}", fullPage);
+        }
+
+        await SwitchLanguageAsync(startLanguage);
+        if (startSize is not null)
+        {
+            await Page.SetViewportSizeAsync(startSize.Width, startSize.Height);
+        }
+    }
+
+    public Task ScreenshotAsync(string name, bool fullPage = true) => ShootAsync($"{name}-{_look}", fullPage);
+
+    private async Task ShootAsync(string file, bool fullPage)
     {
         var folder = RepositoryFiles.PathOf("artifacts", "screenshots");
         Directory.CreateDirectory(folder);
+        var size = Page.ViewportSize ?? throw new InvalidOperationException("The page has no viewport.");
+        var height = fullPage ? await Page.EvaluateAsync<int>("() => document.documentElement.scrollHeight") : size.Height;
+        if (height > size.Height)
+        {
+            await Page.SetViewportSizeAsync(size.Width, height);
+            await Page.WaitForFunctionAsync("height => window.innerHeight === height", height);
+        }
+
         await Page.ScreenshotAsync(new PageScreenshotOptions
         {
-            Path = Path.Combine(folder, $"{name}-{_look}.png"),
-            FullPage = true,
+            Path = Path.Combine(folder, $"{file}.png"),
             Animations = ScreenshotAnimations.Disabled,
         });
+
+        if (height > size.Height)
+        {
+            await Page.SetViewportSizeAsync(size.Width, size.Height);
+        }
     }
 
     public async ValueTask DisposeAsync() => await _context.DisposeAsync();

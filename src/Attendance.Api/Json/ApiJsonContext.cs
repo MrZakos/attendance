@@ -24,6 +24,7 @@ namespace Attendance.Api.Json;
 [JsonSerializable(typeof(CreateCompanyRequest))]
 [JsonSerializable(typeof(AddAdminRequest))]
 [JsonSerializable(typeof(CompanyCreatedResponse))]
+[JsonSerializable(typeof(CompanyListItemResponse[]))]
 [JsonSerializable(typeof(CompanyAdminResponse))]
 [JsonSerializable(typeof(CompanySettingsResponse))]
 [JsonSerializable(typeof(UpdateSettingsRequest))]

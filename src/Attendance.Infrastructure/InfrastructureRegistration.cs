@@ -28,6 +28,7 @@ public static class InfrastructureRegistration
     {
         services.AddPersistence(connectionString);
         services.AddSingleton<ICompanyRegistry, CompanyRegistry>();
+        services.AddSingleton<ICompanyDirectory, CompanyDirectory>();
         services.AddSingleton<IAuditLog, SqlAuditLog>();
         services.AddScoped<IEmployeeRoster, EfEmployeeRoster>();
         services.AddScoped<ITeamDirectory, EfTeamDirectory>();

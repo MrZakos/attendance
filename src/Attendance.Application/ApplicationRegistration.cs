@@ -1,4 +1,6 @@
 using Attendance.Application.Audit.ListAuditEvents;
+using Attendance.Application.Companies;
+using Attendance.Application.Platform.ListCompanies;
 using Attendance.Application.Clocking;
 using Attendance.Application.Clocking.ClockIn;
 using Attendance.Application.Clocking.ClockOut;
@@ -77,6 +79,7 @@ public static class ApplicationRegistration
         services.AddQueryHandler<ListShiftsQuery, ShiftListResult, ListShiftsHandler>();
         services.AddQueryHandler<GetPresenceQuery, PresenceResult, GetPresenceHandler>();
         services.AddQueryHandler<ListAuditEventsQuery, AuditListResult, ListAuditEventsHandler>();
+        services.AddQueryHandler<ListCompaniesQuery, IReadOnlyList<CompanyListing>, ListCompaniesHandler>();
         return services;
     }
 }
