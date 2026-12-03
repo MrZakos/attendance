@@ -59,7 +59,7 @@ public sealed class OperatorFlowTests(AppHostFixture fixture, BrowserFixture bro
 
         await ChangeStatusAsync(platform, "Entsperren", companyName, "Sperren");
         await employee.SignInAsync(hired.SignInName, People.Password, "Anmeldename", "Passwort", "Anmelden");
-        await Expect(employee.Heading("Willkommen, Pausing Person")).ToBeVisibleAsync();
+        await Expect(employee.Heading("Stempeln")).ToBeVisibleAsync();
         await platform.ShouldBeCleanAsync();
         await employee.ShouldBeCleanAsync();
     }

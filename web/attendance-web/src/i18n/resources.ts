@@ -1,8 +1,10 @@
 import deAuth from "./de-CH/auth.json";
+import deClock from "./de-CH/clock.json";
 import deCommon from "./de-CH/common.json";
 import dePlatform from "./de-CH/platform.json";
 import deProblems from "./de-CH/problems.json";
 import enAuth from "./en/auth.json";
+import enClock from "./en/clock.json";
 import enCommon from "./en/common.json";
 import enPlatform from "./en/platform.json";
 import enProblems from "./en/problems.json";
@@ -17,11 +19,23 @@ export const nativeNames: Record<Language, string> = { "de-CH": "Deutsch", en: "
 
 export const shortNames: Record<Language, string> = { "de-CH": "DE", en: "EN" };
 
-export const namespaces = ["common", "auth", "problems", "platform"] as const;
+export const namespaces = ["common", "auth", "problems", "platform", "clock"] as const;
 
 export const resources = {
-  "de-CH": { common: deCommon, auth: deAuth, problems: deProblems, platform: dePlatform },
-  en: { common: enCommon, auth: enAuth, problems: enProblems, platform: enPlatform },
+  "de-CH": {
+    common: deCommon,
+    auth: deAuth,
+    problems: deProblems,
+    platform: dePlatform,
+    clock: deClock,
+  },
+  en: {
+    common: enCommon,
+    auth: enAuth,
+    problems: enProblems,
+    platform: enPlatform,
+    clock: enClock,
+  },
 } as const;
 
 export function isLanguage(value: unknown): value is Language {

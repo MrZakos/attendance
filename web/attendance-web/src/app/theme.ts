@@ -37,5 +37,8 @@ export const theme = createTheme({
     MuiMenuItem: {
       styleOverrides: { root: { minHeight: touchTarget } },
     },
+    MuiToggleButton: {
+      styleOverrides: { root: { minHeight: touchTarget } },
+    },
   },
 });

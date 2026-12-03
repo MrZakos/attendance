@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDateTime, shownTimeZone } from "./dateTime";
+import { formatDateTime, formatTime, shownTimeZone } from "./dateTime";
 
 describe("the zone times are shown in", () => {
   it("is the company's zone when the browser knows it", () => {
@@ -8,6 +8,14 @@ describe("the zone times are shown in", () => {
 
   it("falls back when the browser does not know the zone, instead of failing", () => {
     expect(shownTimeZone("Mars/Olympus_Mons", "Europe/Zurich")).toBe("Europe/Zurich");
+  });
+});
+
+describe("a moment in the hour that repeats when the clocks go back", () => {
+  it("names its offset, since the time alone could mean two moments", () => {
+    expect(formatTime("2026-10-25T00:30:00Z", "Europe/Zurich", "de-CH")).toBe("02:30 GMT+2");
+    expect(formatTime("2026-10-25T01:30:00Z", "Europe/Zurich", "de-CH")).toBe("02:30 GMT+1");
+    expect(formatTime("2026-10-25T03:30:00Z", "Europe/Zurich", "de-CH")).toBe("04:30");
   });
 });
 

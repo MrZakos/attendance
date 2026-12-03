@@ -63,6 +63,8 @@ public sealed class WebPage : IAsyncDisposable
     public static Regex Label(string label) =>
         new($@"^{Regex.Escape(label)}(\s*\*)?$", RegexOptions.None, TimeSpan.FromSeconds(1));
 
+    public static Regex Pattern(string pattern) => new(pattern, RegexOptions.None, TimeSpan.FromSeconds(1));
+
     public ILocator Field(string label) => Page.GetByLabel(Label(label));
 
     public ILocator Dialog(string name) => Page.GetByRole(AriaRole.Dialog, new PageGetByRoleOptions { Name = name });

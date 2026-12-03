@@ -5,6 +5,8 @@
   "close": "Close",
   "nav": {
     "label": "Main navigation",
+    "clock": "Clock",
+    "timesheet": "Timesheet",
     "home": "Overview",
     "about": "About",
     "companies": "Companies"
