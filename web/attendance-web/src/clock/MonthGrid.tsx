@@ -106,7 +106,7 @@ export function MonthGrid({
         {weeks.map((week, row) => (
           <TableRow key={week.find((date) => date !== null) ?? row}>
             {week.map((date, column) => (
-              <TableCell key={date ?? `empty-${column}`} sx={{ p: 0.25 }}>
+              <TableCell key={date ?? `empty-${column}`} sx={{ p: 0.25, height: "1px" }}>
                 {date !== null && (
                   <DayButton
                     date={date}
@@ -170,6 +170,7 @@ function DayButton({
       onKeyDown={(event) => onMove(event, date)}
       sx={{
         width: "100%",
+        height: "100%",
         minHeight: { xs: 52, sm: 64 },
         display: "flex",
         flexDirection: "column",
