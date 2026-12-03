@@ -90,6 +90,18 @@ export function formatCalendarRange(period: Period, language: string): string {
   );
 }
 
+export function formatPeriod(view: PeriodView, period: Period, language: string): string {
+  if (view === "day") {
+    return formatCalendarDate(period.from, language, { dateStyle: "full" });
+  }
+
+  if (view === "month") {
+    return formatCalendarDate(period.from, language, { month: "long", year: "numeric" });
+  }
+
+  return formatCalendarRange(period, language);
+}
+
 export function formatCalendarDate(
   date: string,
   language: string,

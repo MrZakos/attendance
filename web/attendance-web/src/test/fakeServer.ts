@@ -117,6 +117,18 @@ export const adminSession = {
   recoveryCodesLeft: 10,
 };
 
+export const managerSession = {
+  ...employeeSession,
+  userId: "6f1c2c6e-2a4b-4f5e-9a51-0e7d3b9b1a95",
+  signInName: "manager@demo",
+  displayName: "Demo manager",
+  roles: ["Employee", "Manager"],
+  mfaRequired: true,
+  mfaEnrolled: true,
+  authenticatorEnabled: true,
+  recoveryCodesLeft: 10,
+};
+
 export const enrolmentSession = {
   ...employeeSession,
   signInName: "admin@demo",

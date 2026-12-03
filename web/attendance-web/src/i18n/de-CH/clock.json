@@ -22,13 +22,6 @@
   },
   "timesheet": {
     "title": "Arbeitszeiten",
-    "view": "Zeitraum",
-    "day": "Tag",
-    "week": "Woche",
-    "month": "Monat",
-    "earlier": "Früher",
-    "later": "Später",
-    "today": "Heute",
     "total": "Total",
     "noShifts": "Keine Schichten.",
     "voidedNote": "Stornierte Schichten werden aufgeführt, aber nicht gezählt."
@@ -64,6 +57,7 @@
     "beforeSpan": "Vorher: {{span}}",
     "afterSpan": "Nachher: {{span}}",
     "voidedSpan": "{{span}}, storniert",
-    "back": "Zu den Arbeitszeiten"
+    "back": "Zu den Arbeitszeiten",
+    "backToTeam": "Zum Team"
   }
 }

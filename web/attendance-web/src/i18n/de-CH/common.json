@@ -7,9 +7,19 @@
     "label": "Hauptnavigation",
     "clock": "Stempeln",
     "timesheet": "Arbeitszeiten",
+    "team": "Team",
     "home": "Übersicht",
     "about": "Über die App",
     "companies": "Firmen"
+  },
+  "period": {
+    "view": "Zeitraum",
+    "day": "Tag",
+    "week": "Woche",
+    "month": "Monat",
+    "earlier": "Früher",
+    "later": "Später",
+    "today": "Heute"
   },
   "language": {
     "choose": "Sprache {{short}} ({{language}}). Andere Sprache wählen"

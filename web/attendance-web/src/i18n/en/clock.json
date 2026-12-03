@@ -22,13 +22,6 @@
   },
   "timesheet": {
     "title": "Timesheet",
-    "view": "Period",
-    "day": "Day",
-    "week": "Week",
-    "month": "Month",
-    "earlier": "Earlier",
-    "later": "Later",
-    "today": "Today",
     "total": "Total",
     "noShifts": "No shifts.",
     "voidedNote": "Voided shifts are listed but not counted."
@@ -64,6 +57,7 @@
     "beforeSpan": "Before: {{span}}",
     "afterSpan": "After: {{span}}",
     "voidedSpan": "{{span}}, voided",
-    "back": "To the timesheet"
+    "back": "To the timesheet",
+    "backToTeam": "To the team"
   }
 }

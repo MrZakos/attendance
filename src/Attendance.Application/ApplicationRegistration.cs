@@ -12,6 +12,7 @@ using Attendance.Application.Corrections.CorrectShift;
 using Attendance.Application.Corrections.GetShiftHistory;
 using Attendance.Application.Corrections.VoidShift;
 using Attendance.Application.Shifts.GetPresence;
+using Attendance.Application.Shifts.ListPeople;
 using Attendance.Application.Shifts.ListShifts;
 using Attendance.Application.Company;
 using Attendance.Application.Employees;
@@ -78,6 +79,7 @@ public static class ApplicationRegistration
         services.AddQueryHandler<GetShiftHistoryQuery, ShiftHistoryResult, GetShiftHistoryHandler>();
         services.AddQueryHandler<ListShiftsQuery, ShiftListResult, ListShiftsHandler>();
         services.AddQueryHandler<GetPresenceQuery, PresenceResult, GetPresenceHandler>();
+        services.AddQueryHandler<ListPeopleQuery, PeopleListed, ListPeopleHandler>();
         services.AddQueryHandler<ListAuditEventsQuery, AuditListResult, ListAuditEventsHandler>();
         services.AddQueryHandler<ListCompaniesQuery, IReadOnlyList<CompanyListing>, ListCompaniesHandler>();
         return services;

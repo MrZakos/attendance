@@ -3,11 +3,13 @@ import deClock from "./de-CH/clock.json";
 import deCommon from "./de-CH/common.json";
 import dePlatform from "./de-CH/platform.json";
 import deProblems from "./de-CH/problems.json";
+import deTeam from "./de-CH/team.json";
 import enAuth from "./en/auth.json";
 import enClock from "./en/clock.json";
 import enCommon from "./en/common.json";
 import enPlatform from "./en/platform.json";
 import enProblems from "./en/problems.json";
+import enTeam from "./en/team.json";
 
 export const languages = ["de-CH", "en"] as const;
 
@@ -19,7 +21,7 @@ export const nativeNames: Record<Language, string> = { "de-CH": "Deutsch", en: "
 
 export const shortNames: Record<Language, string> = { "de-CH": "DE", en: "EN" };
 
-export const namespaces = ["common", "auth", "problems", "platform", "clock"] as const;
+export const namespaces = ["common", "auth", "problems", "platform", "clock", "team"] as const;
 
 export const resources = {
   "de-CH": {
@@ -28,6 +30,7 @@ export const resources = {
     problems: deProblems,
     platform: dePlatform,
     clock: deClock,
+    team: deTeam,
   },
   en: {
     common: enCommon,
@@ -35,6 +38,7 @@ export const resources = {
     problems: enProblems,
     platform: enPlatform,
     clock: enClock,
+    team: enTeam,
   },
 } as const;
 

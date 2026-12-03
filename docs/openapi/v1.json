@@ -1589,6 +1589,25 @@
         }
       }
     },
+    "/api/v1/attendance/people": {
+      "get": {
+        "tags": [
+          "Shifts"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeopleResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/attendance/shifts": {
       "get": {
         "tags": [
@@ -4157,6 +4176,62 @@
           "Locked"
         ]
       },
+      "PeopleResponse": {
+        "required": [
+          "teams",
+          "people"
+        ],
+        "type": "object",
+        "properties": {
+          "teams": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TeamItemResponse"
+            }
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonItemResponse"
+            }
+          }
+        }
+      },
+      "PersonItemResponse": {
+        "required": [
+          "employeeId",
+          "personnelNumber",
+          "displayName",
+          "teamId",
+          "active"
+        ],
+        "type": "object",
+        "properties": {
+          "employeeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "personnelNumber": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "teamId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "active": {
+            "type": "boolean"
+          }
+        }
+      },
       "PresenceResponse": {
         "required": [
           "people",
@@ -4643,6 +4718,22 @@
       "Stream": {
         "type": "string",
         "format": "binary"
+      },
+      "TeamItemResponse": {
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
       },
       "TeamManagersRequest": {
         "required": [

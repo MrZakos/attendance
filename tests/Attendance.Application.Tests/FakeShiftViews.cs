@@ -13,6 +13,8 @@ internal sealed class FakeShiftViews : IShiftViews
 
     public TeamId? PresenceTeam { get; private set; }
 
+    public Reach Reached { get; set; } = new([], []);
+
     public Task<IReadOnlyList<ListedShift>> ShiftsAsync(TenantId company, ShiftAudience audience, ShiftFilter filter, CancellationToken cancellationToken)
     {
         Audience = audience;
@@ -25,5 +27,11 @@ internal sealed class FakeShiftViews : IShiftViews
         Audience = audience;
         PresenceTeam = team;
         return Task.FromResult<IReadOnlyList<ListedShift>>(Rows);
+    }
+
+    public Task<Reach> ReachAsync(TenantId company, ShiftAudience audience, CancellationToken cancellationToken)
+    {
+        Audience = audience;
+        return Task.FromResult(Reached);
     }
 }

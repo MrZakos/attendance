@@ -2,6 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { employeeSession, fakeServer, json } from "../test/fakeServer";
+import { cardOf } from "../test/cards";
 import { renderApp } from "../test/renderApp";
 
 const zurich = "Europe/Zurich";
@@ -56,15 +57,6 @@ function sheetServer() {
       });
     },
   });
-}
-
-function cardOf(heading: HTMLElement): HTMLElement {
-  const card = heading.closest<HTMLElement>(".MuiCard-root");
-  if (card === null) {
-    throw new Error("The heading is not in a card.");
-  }
-
-  return card;
 }
 
 function asked(server: ReturnType<typeof sheetServer>) {

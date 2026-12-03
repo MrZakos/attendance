@@ -9,13 +9,22 @@ namespace Attendance.EndToEnd.Tests;
 
 internal static class Crew
 {
-    public static async Task<Hired> HireAsync(People.Company company, string localName, Guid? teamId, CancellationToken cancellationToken)
+    public static Task<Hired> HireAsync(People.Company company, string localName, Guid? teamId, CancellationToken cancellationToken) =>
+        HireAsync(company, localName, teamId, $"Person {localName}", $"C-{Guid.NewGuid():N}"[..14], cancellationToken);
+
+    public static async Task<Hired> HireAsync(
+        People.Company company,
+        string localName,
+        Guid? teamId,
+        string displayName,
+        string personnelNumber,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(company);
 
         using var response = await company.Admin.PostAsync(
             "/api/v1/employees",
-            new { personnelNumber = $"C-{Guid.NewGuid():N}"[..14], displayName = $"Person {localName}", localName, teamId },
+            new { personnelNumber, displayName, localName, teamId },
             cancellationToken);
         response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync(cancellationToken));
         var body = await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken);
@@ -64,6 +73,14 @@ internal static class Crew
             company.Id,
             new EmployeeId(employee),
             ClockTime.External(DateTimeOffset.Parse(start, CultureInfo.InvariantCulture), "time.now"));
+    }
+
+    public static Shift Closed(People.Company company, Guid employee, string start, string end)
+    {
+        var shift = Open(company, employee, start);
+        shift.Close(ClockTime.External(DateTimeOffset.Parse(end, CultureInfo.InvariantCulture), "time.now"), TimeSpan.FromHours(16))
+            .ShouldBeOfType<ShiftClosed>();
+        return shift;
     }
 
     public static Shift Flagged(People.Company company, Guid employee, string start)
