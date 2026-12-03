@@ -11,4 +11,8 @@
     <PackageReference Include="Aspire.Hosting.JavaScript" />
     <PackageReference Include="Aspire.Hosting.Redis" />
   </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Attendance.EndToEnd.Tests" />
+  </ItemGroup>
 </Project>

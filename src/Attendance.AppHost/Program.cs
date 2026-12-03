@@ -1,3 +1,5 @@
+using Attendance.AppHost;
+
 const string DatabaseName = "attendance";
 const string ApiConnectionName = "attendance-api";
 const string ApiLoginName = "attendance_api";
@@ -5,6 +7,7 @@ const string WorkerConnectionName = "attendance-worker";
 const string WorkerLoginName = "attendance_worker";
 const string PrometheusSetting = "Observability__PrometheusOtlpEndpoint";
 const int WebDevServerPort = 5173;
+const string WebAppDirectory = "../../web/attendance-web";
 
 var builder = DistributedApplication.CreateBuilder(args);
 
@@ -94,7 +97,8 @@ if (!builder.ExecutionContext.IsPublishMode)
 
     if (!string.Equals(builder.Configuration["Web:DevServer"], "false", StringComparison.OrdinalIgnoreCase))
     {
-        builder.AddViteApp("web", "../../web/attendance-web")
+        await NodeRequirement.EnsureAsync(Path.GetFullPath(Path.Combine(builder.AppHostDirectory, WebAppDirectory)), CancellationToken.None);
+        builder.AddViteApp("web", WebAppDirectory)
             .WithNpm(installCommand: "ci")
             .WithEndpoint("http", endpoint =>
             {
