@@ -1,4 +1,3 @@
-using System.Linq.Expressions;
 using System.Text.Json;
 using Attendance.Application.Accounts;
 using Attendance.Application.Audit;
@@ -408,9 +407,7 @@ public sealed partial class DemoAccounts(
     private static async Task<bool> RepairFactorsAsync(AccountRepair account, List<string> repaired, CancellationToken cancellationToken)
     {
         var user = await account.FreshAsync();
-        var factors = await account.Db.UserPasskeys.CountAsync(passkey => passkey.UserId == user.Id, cancellationToken)
-            + await account.Db.UserTokens.Where(token => token.UserId == user.Id).CountAsync(SecondFactorTokens, cancellationToken);
-        if (!user.TwoFactorEnabled && factors == 0)
+        if (!user.TwoFactorEnabled && await CountFactorsAsync(account, user.Id, cancellationToken) == 0)
         {
             return true;
         }
@@ -424,7 +421,15 @@ public sealed partial class DemoAccounts(
         }
 
         await account.Db.AuthSessions.Where(session => session.UserId == user.Id).ExecuteDeleteAsync(cancellationToken);
-        return true;
+        return await CountFactorsAsync(account, user.Id, cancellationToken) == 0;
+    }
+
+    private static async Task<int> CountFactorsAsync(AccountRepair account, Guid user, CancellationToken cancellationToken)
+    {
+        var tokens = account.Db.UserTokens.Where(token => token.UserId == user);
+        return await account.Db.UserPasskeys.CountAsync(passkey => passkey.UserId == user, cancellationToken)
+            + await tokens.CountAsync(SecondFactorTokens.AuthenticatorKey, cancellationToken)
+            + await tokens.CountAsync(SecondFactorTokens.RecoveryCodesOrPendingKey, cancellationToken);
     }
 
     private static Task<bool> RemoveSecondFactorsAsync(AccountRepair account, Guid user, CancellationToken cancellationToken)
@@ -432,17 +437,14 @@ public sealed partial class DemoAccounts(
         async Task<bool> RemoveAsync(CancellationToken token)
         {
             await account.Db.UserPasskeys.Where(passkey => passkey.UserId == user).ExecuteDeleteAsync(token);
-            await account.Db.UserTokens.Where(candidate => candidate.UserId == user).Where(SecondFactorTokens).ExecuteDeleteAsync(token);
+            var tokens = account.Db.UserTokens.Where(candidate => candidate.UserId == user);
+            await tokens.Where(SecondFactorTokens.AuthenticatorKey).ExecuteDeleteAsync(token);
+            await tokens.Where(SecondFactorTokens.RecoveryCodesOrPendingKey).ExecuteDeleteAsync(token);
             return true;
         }
 
         return account.IsOperator ? RemoveAsync(cancellationToken) : account.Accounts.UnderCompanyLockAsync(Company, RemoveAsync, cancellationToken);
     }
-
-    private static readonly Expression<Func<IdentityUserToken<Guid>, bool>> SecondFactorTokens = token =>
-        (token.LoginProvider == AttendanceUserStore.IdentityTokenProvider
-            && (token.Name == AttendanceUserStore.AuthenticatorKeyToken || token.Name == AttendanceUserStore.RecoveryCodesToken))
-        || (token.LoginProvider == TotpReplay.StateProvider && token.Name == AuthenticatorEnrollment.PendingKeyToken);
 
     private static void Note(List<string> repaired, string what)
     {
