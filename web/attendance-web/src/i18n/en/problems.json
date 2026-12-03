@@ -45,7 +45,7 @@
     "time-skipped": "This time does not exist on that day: the clocks moved forward.",
     "time-in-future": "This time is later than now.",
     "end-not-after-start": "The end must be after the start.",
-    "shift-too-long": "This shift is longer than the company allows.",
+    "shift-too-long": "A shift must be shorter than 24 hours.",
     "offset-required": "Choose which of the two times you mean.",
     "offset-invalid": "This choice does not fit this time. Choose again.",
     "shift-overlaps": "Another shift of this person overlaps these times.",

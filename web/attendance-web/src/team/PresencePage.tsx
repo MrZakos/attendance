@@ -48,6 +48,7 @@ export function PresencePage() {
     platformTimeZone,
   );
   const teamNames = new Map(people.data?.teams.map((entry) => [entry.id, entry.name]));
+  const back = params.size === 0 ? "/team/presence" : `/team/presence?${params.toString()}`;
   const [now] = useNow((presence.data?.people.length ?? 0) > 0);
   const failure = people.error ?? presence.error;
 
@@ -89,6 +90,7 @@ export function PresencePage() {
                   team={item.teamId === null ? undefined : teamNames.get(item.teamId)}
                   zone={zone}
                   now={now}
+                  back={back}
                 />
               ))}
             </Stack>
@@ -114,11 +116,13 @@ function PresentPerson({
   team,
   zone,
   now,
+  back,
 }: {
   item: TeamShift;
   team: string | undefined;
   zone: string;
   now: number;
+  back: string;
 }) {
   const { t, i18n } = useTranslation(["team", "clock"]);
   const duration = useDuration();
@@ -152,7 +156,7 @@ function PresentPerson({
           <Button
             component={RouterLink}
             to={`/shifts/${item.shift.shiftId}`}
-            state={{ back: "/team/presence" }}
+            state={{ back }}
             aria-label={t("presence.historyLabel", { name, time: since })}
           >
             {t("clock.history", { ns: "clock" })}

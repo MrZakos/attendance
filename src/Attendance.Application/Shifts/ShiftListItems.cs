@@ -14,10 +14,7 @@ public static class ShiftListItems
         ArgumentNullException.ThrowIfNull(accounts);
         ArgumentNullException.ThrowIfNull(shifts);
 
-        var users = shifts.Select(shift => shift.User).Distinct().ToList();
-        IReadOnlyDictionary<UserId, AccountFacts> names = users.Count == 0
-            ? new Dictionary<UserId, AccountFacts>()
-            : await accounts.DescribeAsync(company, users, cancellationToken);
-        return [.. shifts.Select(shift => new ShiftListItem(shift, names.TryGetValue(shift.User, out var facts) ? facts.DisplayName : null))];
+        var names = await AccountNames.OfAsync(accounts, company, shifts.Select(shift => shift.User), cancellationToken);
+        return [.. shifts.Select(shift => new ShiftListItem(shift, names.GetValueOrDefault(shift.User)))];
     }
 }

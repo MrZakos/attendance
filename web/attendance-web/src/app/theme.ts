@@ -34,6 +34,9 @@ export const theme = createTheme({
     MuiIconButton: {
       styleOverrides: { root: { minWidth: touchTarget, minHeight: touchTarget } },
     },
+    MuiRadio: {
+      styleOverrides: { root: { padding: 12 } },
+    },
     MuiMenuItem: {
       styleOverrides: { root: { minHeight: touchTarget } },
     },

@@ -74,6 +74,28 @@ describe("Presence", () => {
     expect(new URL(last?.url ?? testUrl).searchParams.get("teamId")).toBe(service);
   });
 
+  it("comes back from a shift's history with the team still chosen", async () => {
+    const server = presenceServer();
+    server.routes["GET /api/v1/attendance/shifts/0b9f4f9e-0000-4000-8000-0000000000e3/history"] =
+      () =>
+        json(200, {
+          shift: present(lea, "2026-12-03T08:00:00Z").shift,
+          punches: [],
+          corrections: [],
+        });
+    const { router } = renderApp(`/team/presence?team=${service}`, server);
+
+    await userEvent.click(
+      await screen.findByRole("link", { name: /^History of the shift of Lea Frei since / }),
+    );
+    await userEvent.click(await screen.findByRole("link", { name: "To the team" }));
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/team/presence");
+    });
+    expect(router.state.location.search).toBe(`?team=${service}`);
+  });
+
   it("offers no team filter to a manager of one team", async () => {
     renderApp(
       "/team/presence",

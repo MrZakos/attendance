@@ -20,7 +20,9 @@
     "person": "Person",
     "allPeople": "Everyone",
     "mark": "Mark",
-    "allMarks": "All shifts"
+    "allMarks": "All shifts",
+    "personOption": "{{name}}, {{number}}",
+    "formerOption": "{{person}}, no longer active"
   },
   "shifts": {
     "title": "Team shifts",
@@ -51,7 +53,7 @@
     "end": "End",
     "reason": "Reason",
     "reasonHint": "The employee sees it in the shift's history.",
-    "current": "Now: {{times}}",
+    "current": "Currently: {{times}}",
     "shiftOf": "{{name}}, {{date}}",
     "cancel": "Cancel",
     "save": "Save",
@@ -60,9 +62,9 @@
     "voiding": "Voiding…",
     "voidIntro": "A voided shift stays in the history but no longer counts.",
     "nothingChanged": "Change the start, the end or both.",
-    "stale": "Someone changed this shift meanwhile. Its current times are shown above and your entries are kept. Check them and save again.",
-    "staleVoid": "Someone changed this shift meanwhile. Its current times are shown above. Void it again if you still want to.",
-    "unsettled": "It is not certain this was saved. Saving again is safe: a change that already arrived is never made twice.",
+    "stale": "This shift has changed since it was loaded. Its current times are shown above. Fields you changed keep your entries; the others now show the current times. Check them and save again.",
+    "staleVoid": "This shift has changed since it was loaded. Its current times are shown above. Void it again if you still want to.",
+    "unsettled": "It is not certain this was saved. Saving the same entries again is safe: they are recorded only once. If you change anything, check the list first, since the first attempt may already be there.",
     "twice": "The clocks went back that night, so {{time}} happened twice. Which one do you mean?",
     "first": "The first {{time}} ({{offset}})",
     "second": "The second {{time}} ({{offset}})",
@@ -71,6 +73,10 @@
       "start": "Enter a date and time.",
       "end": "Enter a date and time.",
       "reason": "Give a reason of at most 500 characters."
-    }
+    },
+    "noPeople": "No one with that name",
+    "openPeople": "Show people",
+    "closePeople": "Hide people",
+    "clearPerson": "Clear the person"
   }
 }

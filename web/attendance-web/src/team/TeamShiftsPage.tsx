@@ -17,7 +17,7 @@ import TableRow from "@mui/material/TableRow";
 import Typography from "@mui/material/Typography";
 import useMediaQuery from "@mui/material/useMediaQuery";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink, useSearchParams } from "react-router";
 import { FailureError, failureFromError, failureOf } from "../api/problems";
@@ -63,6 +63,8 @@ export function TeamShiftsPage() {
   const [today] = useState(() => todayIn(sessionZone));
   const [open, setOpen] = useState<Open>();
   const [notice, setNotice] = useState<Notice>();
+  const [focusShift, setFocusShift] = useState<string>();
+  const noticeRef = useRef<HTMLDivElement>(null);
   const requestedView = params.get("view");
   const requestedDate = params.get("date");
   const requestedFlag = params.get("flag");
@@ -103,7 +105,14 @@ export function TeamShiftsPage() {
   const failure = people.error ?? shifts.error;
   const back = `/team/shifts?${params.toString()}`;
 
+  useEffect(() => {
+    if (notice !== undefined) {
+      noticeRef.current?.focus();
+    }
+  }, [notice]);
+
   const update = (changes: Record<string, string | undefined>) => {
+    setFocusShift(undefined);
     const next = new URLSearchParams(params);
     for (const [name, value] of Object.entries(changes)) {
       if (value === undefined) {
@@ -117,11 +126,19 @@ export function TeamShiftsPage() {
   };
 
   const saved = (done: Notice) => {
+    setFocusShift(undefined);
     setOpen(undefined);
     setNotice(done);
     void queryClient.invalidateQueries({ queryKey: teamQueryKey });
     void queryClient.invalidateQueries({ queryKey: ["me"] });
     void queryClient.invalidateQueries({ queryKey: ["shift-history"] });
+  };
+
+  const loadMore = async () => {
+    const shown = items.length;
+    const result = await shifts.fetchNextPage();
+    const loaded = result.data?.pages.flatMap((page) => page.items) ?? [];
+    setFocusShift(loaded[shown]?.shift.shiftId);
   };
 
   return (
@@ -189,6 +206,8 @@ export function TeamShiftsPage() {
         <Box component="output" aria-live="polite">
           {notice !== undefined && (
             <Alert
+              ref={noticeRef}
+              tabIndex={-1}
               severity="success"
               role="none"
               onClose={() => setNotice(undefined)}
@@ -216,6 +235,7 @@ export function TeamShiftsPage() {
               teams={new Map(people.data?.teams.map((entry) => [entry.id, entry.name]))}
               zone={zone}
               back={back}
+              focusShift={focusShift}
               onCorrect={(item) => {
                 setNotice(undefined);
                 setOpen({ kind: "correct", item });
@@ -230,7 +250,7 @@ export function TeamShiftsPage() {
                 variant="outlined"
                 sx={{ alignSelf: "center" }}
                 disabled={shifts.isFetchingNextPage}
-                onClick={() => void shifts.fetchNextPage()}
+                onClick={() => void loadMore()}
               >
                 {shifts.isFetchingNextPage ? t("loading", { ns: "common" }) : t("shifts.more")}
               </Button>
@@ -278,9 +298,14 @@ type ListProps = {
   teams: ReadonlyMap<string, string>;
   zone: string;
   back: string;
+  focusShift: string | undefined;
   onCorrect: (item: TeamShift) => void;
   onVoid: (item: TeamShift) => void;
 };
+
+function focusOnMount(element: HTMLElement | null) {
+  element?.focus();
+}
 
 function useRow(zone: string) {
   const { t, i18n } = useTranslation("team");
@@ -353,7 +378,7 @@ function struck(voided: boolean) {
   };
 }
 
-function ShiftList({ items, teams, zone, back, onCorrect, onVoid }: ListProps) {
+function ShiftList({ items, teams, zone, back, focusShift, onCorrect, onVoid }: ListProps) {
   const { t } = useTranslation("team");
   const wide = useMediaQuery((theme: Theme) => theme.breakpoints.up("md"), { noSsr: true });
   const rowOf = useRow(zone);
@@ -365,7 +390,12 @@ function ShiftList({ items, teams, zone, back, onCorrect, onVoid }: ListProps) {
           const row = rowOf(item);
           const team = item.teamId === null ? undefined : teams.get(item.teamId);
           return (
-            <Card key={item.shift.shiftId} variant="outlined">
+            <Card
+              key={item.shift.shiftId}
+              variant="outlined"
+              ref={item.shift.shiftId === focusShift ? focusOnMount : undefined}
+              tabIndex={item.shift.shiftId === focusShift ? -1 : undefined}
+            >
               <CardContent>
                 <Stack spacing={0.75}>
                   <Stack
@@ -418,7 +448,11 @@ function ShiftList({ items, teams, zone, back, onCorrect, onVoid }: ListProps) {
             const row = rowOf(item);
             const team = item.teamId === null ? undefined : teams.get(item.teamId);
             return (
-              <TableRow key={item.shift.shiftId}>
+              <TableRow
+                key={item.shift.shiftId}
+                ref={item.shift.shiftId === focusShift ? focusOnMount : undefined}
+                tabIndex={item.shift.shiftId === focusShift ? -1 : undefined}
+              >
                 <TableCell>
                   <Typography sx={{ fontWeight: 500 }}>{row.name}</Typography>
                   <Typography variant="body2" color="text.secondary">

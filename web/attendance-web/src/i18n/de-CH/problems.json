@@ -45,7 +45,7 @@
     "time-skipped": "Diese Zeit gibt es an diesem Tag nicht: Die Uhren wurden vorgestellt.",
     "time-in-future": "Diese Zeit liegt in der Zukunft.",
     "end-not-after-start": "Das Ende muss nach dem Beginn liegen.",
-    "shift-too-long": "Diese Schicht ist länger, als die Firma erlaubt.",
+    "shift-too-long": "Eine Schicht muss kürzer als 24 Stunden sein.",
     "offset-required": "Wählen Sie, welche der beiden Zeiten gemeint ist.",
     "offset-invalid": "Diese Wahl passt nicht zu dieser Zeit. Wählen Sie nochmals.",
     "shift-overlaps": "Eine andere Schicht dieser Person überschneidet sich mit diesen Zeiten.",

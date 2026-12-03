@@ -33,6 +33,7 @@ import { useShiftTimes } from "../clock/ShiftParts";
 import { formatCalendarDate } from "../format/calendar";
 import { formatWallTime, wallTime } from "../format/dateTime";
 import { personName, type People, type TeamShift } from "./people";
+import { usePersonLabel } from "./TeamFilters";
 import {
   addShift,
   correctShift,
@@ -44,7 +45,7 @@ import {
 
 type TimeName = "start" | "end";
 
-type Twice = { field: TimeName; offsets: readonly string[] };
+type Twice = Partial<Record<TimeName, readonly string[]>>;
 
 type Trouble = { failure: Failure; uncertain: boolean };
 
@@ -56,6 +57,15 @@ const staleFailure: Failure = {
   code: "stale-version",
   retryAfterSeconds: undefined,
 };
+
+const voidedFailure: Failure = {
+  kind: "problem",
+  status: 409,
+  code: "shift-voided",
+  retryAfterSeconds: undefined,
+};
+
+const timeNames = ["start", "end"] as const;
 
 function invalidFailure(code: string): Failure {
   return { kind: "problem", status: 400, code: knownCode(code), retryAfterSeconds: undefined };
@@ -85,6 +95,13 @@ type AddForm = z.infer<typeof addForm>;
 type CorrectForm = z.infer<typeof correctForm>;
 
 type VoidForm = z.infer<typeof voidForm>;
+
+function wallTimes(shift: Shift, zone: string) {
+  return {
+    start: wallTime(shift.clockIn.utc, zone),
+    end: shift.clockOut === null ? "" : wallTime(shift.clockOut.utc, zone),
+  };
+}
 
 function withOffset(value: string, offset: string | undefined): string {
   return offset === undefined ? value : `${value}${offset}`;
@@ -165,31 +182,29 @@ function TroubleAlert({ trouble }: { trouble: Trouble | undefined }) {
   }
 
   return (
-    <Stack spacing={1}>
-      <ProblemAlert failure={trouble.failure} />
-      {trouble.uncertain && <Typography variant="body2">{t("edit.unsettled")}</Typography>}
-    </Stack>
+    <ProblemAlert
+      failure={trouble.failure}
+      detail={trouble.uncertain ? t("edit.unsettled") : undefined}
+    />
   );
 }
 
 function TimeField({
-  field,
   label,
   registration,
   error,
   message,
-  twice,
+  offsets,
   chosen,
   onChoose,
   value,
   required,
 }: {
-  field: TimeName;
   label: string;
   registration: UseFormRegisterReturn;
   error: boolean;
   message: string | undefined;
-  twice: Twice | undefined;
+  offsets: readonly string[] | undefined;
   chosen: string | undefined;
   onChoose: (offset: string) => void;
   value: string;
@@ -197,7 +212,7 @@ function TimeField({
 }) {
   const { t, i18n } = useTranslation("team");
   const choiceId = useId();
-  const asked = twice?.field === field && twice.offsets.length === 2 && wall.test(value);
+  const asked = offsets !== undefined && offsets.length === 2 && wall.test(value);
 
   return (
     <Stack spacing={1}>
@@ -221,7 +236,7 @@ function TimeField({
             value={chosen ?? ""}
             onChange={(_, offset) => onChoose(offset)}
           >
-            {twice.offsets.map((offset, index) => (
+            {offsets.map((offset, index) => (
               <FormControlLabel
                 key={offset}
                 value={offset}
@@ -240,13 +255,16 @@ function TimeField({
 }
 
 function useTimeChoices() {
-  const [twice, setTwice] = useState<Twice>();
+  const [twice, setTwice] = useState<Twice>({});
   const [chosen, setChosen] = useState<Chosen>({});
+  const ask = (field: TimeName, offsets: readonly string[]) => {
+    setTwice((current) => ({ ...current, [field]: offsets }));
+  };
   const forget = (field: TimeName) => {
-    setTwice((current) => (current?.field === field ? undefined : current));
+    setTwice((current) => ({ ...current, [field]: undefined }));
     setChosen((current) => ({ ...current, [field]: undefined }));
   };
-  return { twice, setTwice, chosen, setChosen, forget };
+  return { twice, ask, chosen, setChosen, forget };
 }
 
 function isTimeName(field: EditField): field is TimeName {
@@ -271,8 +289,10 @@ export function AddShiftDialog({
   const { t } = useTranslation("team");
   const { api } = useServices();
   const message = useFieldMessage();
+  const label = usePersonLabel();
   const [trouble, setTrouble] = useState<Trouble>();
-  const { twice, setTwice, chosen, setChosen, forget } = useTimeChoices();
+  const { twice, ask, chosen, setChosen, forget } = useTimeChoices();
+  const choices = people.people.filter((entry) => entry.active);
   const {
     register,
     control,
@@ -282,14 +302,18 @@ export function AddShiftDialog({
     formState: { errors, isSubmitting },
   } = useForm<AddForm>({
     resolver: zodResolver(addForm),
-    defaultValues: { employeeId: person ?? "", start: "", end: "", reason: "" },
+    defaultValues: {
+      employeeId: choices.some((entry) => entry.employeeId === person) ? (person ?? "") : "",
+      start: "",
+      end: "",
+      reason: "",
+    },
   });
   const startValue = useWatch({ control, name: "start" });
   const endValue = useWatch({ control, name: "end" });
   const start = register("start", { onChange: () => forget("start") });
   const end = register("end", { onChange: () => forget("end") });
   const reasonField = register("reason");
-  const choices = people.people.filter((entry) => entry.active);
 
   const submit = handleSubmit(async (values) => {
     setTrouble(undefined);
@@ -303,7 +327,7 @@ export function AddShiftDialog({
       onSaved,
       onInvalid: (field, code, offsets) => {
         if (code === "offset-required" && isTimeName(field)) {
-          setTwice({ field, offsets });
+          ask(field, offsets);
         }
 
         setError(field, { type: "server", message: code }, { shouldFocus: true });
@@ -330,11 +354,11 @@ export function AddShiftDialog({
           <Autocomplete
             options={choices}
             value={choices.find((entry) => entry.employeeId === field.value) ?? null}
-            getOptionLabel={(entry) =>
-              entry.displayName === null
-                ? entry.personnelNumber
-                : `${personName(entry)}, ${entry.personnelNumber}`
-            }
+            getOptionLabel={label}
+            noOptionsText={t("edit.noPeople")}
+            openText={t("edit.openPeople")}
+            closeText={t("edit.closePeople")}
+            clearText={t("edit.clearPerson")}
             isOptionEqualToValue={(option, chosenOption) =>
               option.employeeId === chosenOption.employeeId
             }
@@ -354,12 +378,11 @@ export function AddShiftDialog({
         )}
       />
       <TimeField
-        field="start"
         label={t("edit.start")}
         registration={start}
         error={errors.start !== undefined}
         message={message("start", errors.start)}
-        twice={twice}
+        offsets={twice.start}
         chosen={chosen.start}
         onChoose={(offset) => {
           setChosen((current) => ({ ...current, start: offset }));
@@ -369,12 +392,11 @@ export function AddShiftDialog({
         required
       />
       <TimeField
-        field="end"
         label={t("edit.end")}
         registration={end}
         error={errors.end !== undefined}
         message={message("end", errors.end)}
-        twice={twice}
+        offsets={twice.end}
         chosen={chosen.end}
         onChoose={(offset) => {
           setChosen((current) => ({ ...current, end: offset }));
@@ -438,22 +460,24 @@ async function settle(
   }
 }
 
+type Reloaded = { kind: "loaded"; shift: Shift } | { kind: "failed"; failure: Failure };
+
 function useCurrentShift(item: TeamShift) {
   const { api } = useServices();
   const [shift, setShift] = useState(item.shift);
-  const reload = async (): Promise<Failure | undefined> => {
+  const reload = async (): Promise<Reloaded> => {
     try {
       const { data, error, response } = await api.GET("/api/v1/attendance/shifts/{id}/history", {
         params: { path: { id: item.shift.shiftId } },
       });
       if (data === undefined) {
-        return failureOf(response, error);
+        return { kind: "failed", failure: failureOf(response, error) };
       }
 
       setShift(data.shift);
-      return undefined;
+      return { kind: "loaded", shift: data.shift };
     } catch (error) {
-      return failureFromError(error);
+      return { kind: "failed", failure: failureFromError(error) };
     }
   };
   return { shift, reload };
@@ -501,17 +525,16 @@ export function CorrectShiftDialog({
   const [trouble, setTrouble] = useState<Trouble>();
   const [stale, setStale] = useState(false);
   const [unchanged, setUnchanged] = useState(false);
-  const { twice, setTwice, chosen, setChosen, forget } = useTimeChoices();
-  const [initial] = useState(() => ({
-    start: wallTime(item.shift.clockIn.utc, zone),
-    end: item.shift.clockOut === null ? "" : wallTime(item.shift.clockOut.utc, zone),
-  }));
+  const { twice, ask, chosen, setChosen, forget } = useTimeChoices();
+  const [initial, setInitial] = useState(() => wallTimes(item.shift, zone));
   const {
     register,
     control,
     handleSubmit,
     setError,
     clearErrors,
+    getValues,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<CorrectForm>({
     resolver: zodResolver(correctForm),
@@ -535,6 +558,11 @@ export function CorrectShiftDialog({
 
   const submit = handleSubmit(async (values) => {
     setTrouble(undefined);
+    if (initial.end !== "" && values.end === "") {
+      setError("end", { type: "required" }, { shouldFocus: true });
+      return;
+    }
+
     const body: ShiftCorrection = { reason: values.reason };
     if (values.start !== initial.start) {
       body.start = withOffset(values.start, chosen.start);
@@ -553,7 +581,7 @@ export function CorrectShiftDialog({
       onSaved,
       onInvalid: (field, code, offsets) => {
         if (code === "offset-required" && isTimeName(field)) {
-          setTwice({ field, offsets });
+          ask(field, offsets);
         }
 
         if (field === "employeeId") {
@@ -564,12 +592,29 @@ export function CorrectShiftDialog({
         setError(field, { type: "server", message: code }, { shouldFocus: true });
       },
       onStale: async () => {
-        const failure = await reload();
-        if (failure === undefined) {
-          setStale(true);
-        } else {
-          setTrouble({ failure, uncertain: false });
+        const reloaded = await reload();
+        if (reloaded.kind === "failed") {
+          setTrouble({ failure: reloaded.failure, uncertain: false });
+          return;
         }
+
+        if (reloaded.shift.status === "Voided") {
+          setStale(false);
+          setTrouble({ failure: voidedFailure, uncertain: false });
+          return;
+        }
+
+        const current = wallTimes(reloaded.shift, zone);
+        const entered = getValues();
+        for (const name of timeNames) {
+          if (entered[name] === initial[name] && current[name] !== initial[name]) {
+            setValue(name, current[name]);
+            forget(name);
+          }
+        }
+
+        setInitial(current);
+        setStale(true);
       },
       onFailed: setTrouble,
     });
@@ -589,12 +634,11 @@ export function CorrectShiftDialog({
       {unchanged && <Alert severity="info">{t("edit.nothingChanged")}</Alert>}
       <TroubleAlert trouble={trouble} />
       <TimeField
-        field="start"
         label={t("edit.start")}
         registration={start}
         error={errors.start !== undefined}
         message={message("start", errors.start)}
-        twice={twice}
+        offsets={twice.start}
         chosen={chosen.start}
         onChoose={(offset) => {
           setChosen((current) => ({ ...current, start: offset }));
@@ -604,19 +648,18 @@ export function CorrectShiftDialog({
         required
       />
       <TimeField
-        field="end"
         label={t("edit.end")}
         registration={end}
         error={errors.end !== undefined}
         message={message("end", errors.end)}
-        twice={twice}
+        offsets={twice.end}
         chosen={chosen.end}
         onChoose={(offset) => {
           setChosen((current) => ({ ...current, end: offset }));
           clearErrors("end");
         }}
         value={endValue}
-        required={false}
+        required={initial.end !== ""}
       />
       <ReasonField registration={reasonField} error={errors.reason} message={message} />
       <Typography variant="body2" color="text.secondary">
@@ -666,11 +709,14 @@ export function VoidShiftDialog({
         setTrouble({ failure: invalidFailure(code), uncertain: false });
       },
       onStale: async () => {
-        const failure = await reload();
-        if (failure === undefined) {
-          setStale(true);
+        const reloaded = await reload();
+        if (reloaded.kind === "failed") {
+          setTrouble({ failure: reloaded.failure, uncertain: false });
+        } else if (reloaded.shift.status === "Voided") {
+          setStale(false);
+          setTrouble({ failure: voidedFailure, uncertain: false });
         } else {
-          setTrouble({ failure, uncertain: false });
+          setStale(true);
         }
       },
       onFailed: setTrouble,

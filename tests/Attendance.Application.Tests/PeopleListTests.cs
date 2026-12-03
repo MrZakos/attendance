@@ -30,6 +30,7 @@ public sealed class PeopleListTests
             TestContext.Current.CancellationToken);
 
         _views.Audience.ShouldBe(new ShiftAudience(Manager, false));
+        _accounts.Descriptions.ShouldBe(1);
         listed.Teams.ShouldHaveSingleItem().Name.ShouldBe("Kitchen");
         listed.People.ShouldBe([
             new ReachablePerson(annaEmployee, "P-1", "Anna", Kitchen, true),
@@ -47,6 +48,7 @@ public sealed class PeopleListTests
         listed.Teams.ShouldBeEmpty();
         listed.People.ShouldBeEmpty();
         _views.Audience.ShouldBe(new ShiftAudience(Manager, true));
+        _accounts.Descriptions.ShouldBe(0);
     }
 
     private async Task<UserId> AccountAsync(string name)

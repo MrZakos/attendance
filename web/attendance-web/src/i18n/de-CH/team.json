@@ -20,7 +20,9 @@
     "person": "Person",
     "allPeople": "Alle Personen",
     "mark": "Markierung",
-    "allMarks": "Alle Schichten"
+    "allMarks": "Alle Schichten",
+    "personOption": "{{name}}, {{number}}",
+    "formerOption": "{{person}}, nicht mehr aktiv"
   },
   "shifts": {
     "title": "Schichten des Teams",
@@ -60,9 +62,9 @@
     "voiding": "Wird storniert…",
     "voidIntro": "Eine stornierte Schicht bleibt im Verlauf, zählt aber nicht mehr.",
     "nothingChanged": "Ändern Sie den Beginn, das Ende oder beides.",
-    "stale": "Jemand hat diese Schicht inzwischen geändert. Oben stehen ihre aktuellen Zeiten; Ihre Eingaben bleiben erhalten. Prüfen Sie sie und speichern Sie nochmals.",
-    "staleVoid": "Jemand hat diese Schicht inzwischen geändert. Oben stehen ihre aktuellen Zeiten. Stornieren Sie sie nochmals, wenn Sie das weiterhin wollen.",
-    "unsettled": "Es ist nicht sicher, ob gespeichert wurde. Nochmals speichern ist sicher: Eine Änderung, die schon angekommen ist, wird nie doppelt ausgeführt.",
+    "stale": "Diese Schicht wurde geändert, seit sie geladen wurde. Oben stehen ihre aktuellen Zeiten. Felder, die Sie geändert haben, behalten Ihre Eingaben; die anderen zeigen jetzt die aktuellen Zeiten. Prüfen Sie sie und speichern Sie nochmals.",
+    "staleVoid": "Diese Schicht wurde geändert, seit sie geladen wurde. Oben stehen ihre aktuellen Zeiten. Stornieren Sie sie nochmals, wenn Sie das weiterhin wollen.",
+    "unsettled": "Es ist nicht sicher, ob gespeichert wurde. Dieselben Eingaben nochmals zu speichern ist sicher: Sie werden nur einmal erfasst. Wenn Sie etwas ändern, prüfen Sie zuerst die Liste, denn der erste Versuch ist vielleicht schon dort.",
     "twice": "In dieser Nacht wurden die Uhren zurückgestellt, deshalb gab es {{time}} zweimal. Welche Zeit ist gemeint?",
     "first": "Das erste Mal {{time}} ({{offset}})",
     "second": "Das zweite Mal {{time}} ({{offset}})",
@@ -71,6 +73,10 @@
       "start": "Geben Sie Datum und Uhrzeit ein.",
       "end": "Geben Sie Datum und Uhrzeit ein.",
       "reason": "Geben Sie einen Grund mit höchstens 500 Zeichen ein."
-    }
+    },
+    "noPeople": "Niemand mit diesem Namen",
+    "openPeople": "Personen anzeigen",
+    "closePeople": "Personen ausblenden",
+    "clearPerson": "Person entfernen"
   }
 }

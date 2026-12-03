@@ -1,6 +1,6 @@
 import TextField from "@mui/material/TextField";
 import { useTranslation } from "react-i18next";
-import { personName, type People } from "./people";
+import type { People, Person } from "./people";
 
 export const shiftFlags = ["missing-clock-out", "manual", "corrected", "voided"] as const;
 
@@ -58,6 +58,7 @@ export function PersonFilter({
   onChange: (person: string | undefined) => void;
 }) {
   const { t } = useTranslation("team");
+  const label = usePersonLabel();
   const shown = people.people.filter(
     (person) => team === undefined || person.teamId === team || person.employeeId === value,
   );
@@ -73,11 +74,22 @@ export function PersonFilter({
       <option value="">{t("filters.allPeople")}</option>
       {shown.map((person) => (
         <option key={person.employeeId} value={person.employeeId}>
-          {personName(person)}
+          {label(person)}
         </option>
       ))}
     </TextField>
   );
+}
+
+export function usePersonLabel() {
+  const { t } = useTranslation("team");
+  return (person: Person) => {
+    const text =
+      person.displayName === null
+        ? person.personnelNumber
+        : t("filters.personOption", { name: person.displayName, number: person.personnelNumber });
+    return person.active ? text : t("filters.formerOption", { person: text });
+  };
 }
 
 export function FlagFilter({

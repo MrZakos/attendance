@@ -11,6 +11,7 @@ public sealed class TeamFlowTests(AppHostFixture fixture, BrowserFixture browser
 {
     private const string ShiftsPath = "/api/v1/attendance/shifts";
     private const string OctoberWeek = "/team/shifts?view=week&date=2026-10-20";
+    private const string BerlinTime = "Europe/Berlin";
 
     [Fact]
     public async Task AManagerSeesWhoIsInAndFindsShiftsByTeamPersonAndMark()
@@ -54,7 +55,7 @@ public sealed class TeamFlowTests(AppHostFixture fixture, BrowserFixture browser
         await web.Field("Team").SelectOptionAsync(new SelectOptionValue { Label = "Küche" });
         await Expect(web.Page.GetByText("Keine Schichten in diesem Zeitraum.")).ToBeVisibleAsync();
         await web.Field("Markierung").SelectOptionAsync(new SelectOptionValue { Label = "Alle Schichten" });
-        await web.Field("Person").SelectOptionAsync(new SelectOptionValue { Label = "Ben Huber" });
+        await web.Field("Person").SelectOptionAsync(new SelectOptionValue { Label = "Ben Huber, P-1002" });
         await Expect(web.Heading("Ben Huber")).ToBeVisibleAsync();
         await Expect(web.Heading("Anna Keller")).ToBeHiddenAsync();
         web.Page.Url.ShouldContain($"person={team.Ben.EmployeeId}");
@@ -117,8 +118,9 @@ public sealed class TeamFlowTests(AppHostFixture fixture, BrowserFixture browser
             () => correct.GetByRole(AriaRole.Button, new LocatorGetByRoleOptions { Name = "Speichern" }).ClickAsync(),
             response => string.Equals(response.Request.Method, "PATCH", StringComparison.Ordinal));
         stale.Status.ShouldBe(412);
-        await Expect(correct.GetByText(WebPage.Pattern("^Jemand hat diese Schicht inzwischen geändert\\."))).ToBeVisibleAsync();
+        await Expect(correct.GetByText(WebPage.Pattern(@"^Diese Schicht wurde geändert, seit sie geladen wurde\."))).ToBeVisibleAsync();
         await Expect(correct.GetByText("Aktuell: 07:30 – 17:00")).ToBeVisibleAsync();
+        await Expect(correct.GetByLabel(WebPage.Label("Beginn"))).ToHaveValueAsync("2026-10-20T07:30");
         await Expect(correct.GetByLabel(WebPage.Label("Ende"))).ToHaveValueAsync("2026-10-20T16:30");
         await web.ScreenshotEveryLookAsync("team-correct-stale", fullPage: false);
         var corrected = await web.Page.RunAndWaitForRequestAsync(
@@ -162,7 +164,7 @@ public sealed class TeamFlowTests(AppHostFixture fixture, BrowserFixture browser
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         var team = await TeamAsync(cancellationToken);
-        await using var web = await ManagerPageAsync(team, WebPage.Phone, cancellationToken);
+        await using var web = await ManagerPageAsync(team, WebPage.Phone, BerlinTime, cancellationToken);
         await web.Page.GotoAsync("/team/shifts?view=week&date=2026-10-25");
         await Expect(web.Heading("Schichten des Teams")).ToBeVisibleAsync();
 
@@ -176,11 +178,9 @@ public sealed class TeamFlowTests(AppHostFixture fixture, BrowserFixture browser
         await Expect(choice.GetByLabel("Das zweite Mal 02:30 (UTC+01:00)")).ToBeVisibleAsync();
         await web.ScreenshotEveryLookAsync("team-add-twice", fullPage: false);
         await choice.GetByLabel("Das zweite Mal 02:30 (UTC+01:00)").CheckAsync();
-        var sent = await web.Page.RunAndWaitForRequestAsync(
-            () => add.GetByRole(AriaRole.Button, new LocatorGetByRoleOptions { Name = "Speichern" }).ClickAsync(),
-            request => string.Equals(request.Method, "POST", StringComparison.Ordinal) && request.Url.EndsWith(ShiftsPath, StringComparison.Ordinal));
-        JsonElement.Parse(sent.PostData ?? "{}").GetProperty("start").GetString().ShouldBe("2026-10-25T02:30+01:00");
+        await add.GetByRole(AriaRole.Button, new LocatorGetByRoleOptions { Name = "Speichern" }).ClickAsync();
         await Expect(web.Page.Locator("output")).ToHaveTextAsync("Schicht erfasst.");
+        (await StartsSentAsync(web)).ShouldBe(["2026-10-25T02:30", "2026-10-25T02:30+01:00"]);
         await Expect(web.Page.GetByText(WebPage.Pattern("02:30 GMT\\+1"))).ToBeVisibleAsync();
         (await fixture.ShiftsAsync(team.Anna.SignInName, cancellationToken)).ShouldHaveSingleItem()[2].ShouldBe(TimeSpan.FromMinutes(210).Ticks);
 
@@ -188,12 +188,16 @@ public sealed class TeamFlowTests(AppHostFixture fixture, BrowserFixture browser
         await add.GetByRole(AriaRole.Button, new LocatorGetByRoleOptions { Name = "Speichern" }).ClickAsync();
         await Expect(add.GetByText("Diese Zeit gibt es an diesem Tag nicht: Die Uhren wurden vorgestellt.")).ToBeVisibleAsync();
         await Expect(add.GetByLabel(WebPage.Label("Beginn"))).ToBeFocusedAsync();
+        (await StartsSentAsync(web))[^1].ShouldBe("2026-03-29T02:30");
         await web.ScreenshotAsync("team-add-skipped", fullPage: false);
         (await fixture.ShiftsAsync(team.Anna.SignInName, cancellationToken)).Count.ShouldBe(1);
         await web.ShouldBeCleanAsync();
     }
 
     private static string Moment(DateTimeOffset moment) => moment.ToString("O", CultureInfo.InvariantCulture);
+
+    private static async Task<List<string?>> StartsSentAsync(WebPage web) =>
+        [.. (await web.BodiesSentAsync("POST", ShiftsPath)).Select(body => JsonElement.Parse(body).GetProperty("start").GetString())];
 
     private static async Task<ILocator> AddDialogAsync(WebPage web, string person, string start, string end, string reason)
     {
@@ -244,9 +248,12 @@ public sealed class TeamFlowTests(AppHostFixture fixture, BrowserFixture browser
         return new TeamSetup(company, anna, ben, lea, mona, manager);
     }
 
-    private async Task<WebPage> ManagerPageAsync(TeamSetup team, string device, CancellationToken cancellationToken)
+    private Task<WebPage> ManagerPageAsync(TeamSetup team, string device, CancellationToken cancellationToken) =>
+        ManagerPageAsync(team, device, WebPage.BrowserTimeZone, cancellationToken);
+
+    private async Task<WebPage> ManagerPageAsync(TeamSetup team, string device, string timeZone, CancellationToken cancellationToken)
     {
-        var web = await WebPage.OpenAsync(browser, fixture.GatewayAddress, "de-CH", device);
+        var web = await WebPage.OpenAsync(browser, fixture.GatewayAddress, "de-CH", device, timeZone);
         await web.Page.GotoAsync("/sign-in");
         await web.SignInAsync(team.Mona.SignInName, People.Password, "Anmeldename", "Passwort", "Anmelden");
         await web.Field("Code").FillAsync(await team.Manager.UnusedCodeAsync(cancellationToken));

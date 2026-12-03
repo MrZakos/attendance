@@ -17,6 +17,18 @@ public sealed class WebPage : IAsyncDisposable
             true);
         """;
 
+    private const string RecordBodies = """
+        (() => {
+            const send = window.fetch.bind(window);
+            window.sentBodies = [];
+            window.fetch = async (input, init) => {
+                const request = input instanceof Request && init === undefined ? input : new Request(input, init);
+                window.sentBodies.push({ method: request.method, path: new URL(request.url).pathname, body: await request.clone().text() });
+                return send(request);
+            };
+        })();
+        """;
+
     private static readonly Dictionary<string, ViewportSize> Viewports = new(StringComparer.Ordinal)
     {
         [Phone] = new ViewportSize { Width = 390, Height = 844 },
@@ -37,7 +49,10 @@ public sealed class WebPage : IAsyncDisposable
 
     public IPage Page { get; }
 
-    public static async Task<WebPage> OpenAsync(BrowserFixture browser, Uri address, string locale, string device)
+    public static Task<WebPage> OpenAsync(BrowserFixture browser, Uri address, string locale, string device) =>
+        OpenAsync(browser, address, locale, device, BrowserTimeZone);
+
+    public static async Task<WebPage> OpenAsync(BrowserFixture browser, Uri address, string locale, string device, string timeZone)
     {
         ArgumentNullException.ThrowIfNull(browser);
         ArgumentNullException.ThrowIfNull(address);
@@ -47,11 +62,17 @@ public sealed class WebPage : IAsyncDisposable
             BaseURL = address.ToString(),
             Locale = locale,
             ViewportSize = Viewports[device],
-            TimezoneId = BrowserTimeZone,
+            TimezoneId = timeZone,
         });
         await context.AddInitScriptAsync(RecordViolations);
+        await context.AddInitScriptAsync(RecordBodies);
         return new WebPage(context, await context.NewPageAsync(), $"{locale}-{device}");
     }
+
+    public async Task<IReadOnlyList<string>> BodiesSentAsync(string method, string path) =>
+        await Page.EvaluateAsync<string[]>(
+            "([method, path]) => window.sentBodies.filter((sent) => sent.method === method && sent.path === path).map((sent) => sent.body)",
+            new[] { method, path });
 
     public ILocator Heading(string name) => Page.GetByRole(AriaRole.Heading, new PageGetByRoleOptions { Name = name, Exact = true });
 
