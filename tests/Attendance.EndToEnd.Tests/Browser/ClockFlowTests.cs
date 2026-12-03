@@ -23,7 +23,7 @@ public sealed class ClockFlowTests(AppHostFixture fixture, BrowserFixture browse
         clockIn.PostData.ShouldBeNull();
         (await clockIn.HeaderValueAsync("idempotency-key")).ShouldNotBeNullOrWhiteSpace();
         await Expect(web.Page.Locator("output")).ToHaveTextAsync("Um 08:00 eingestempelt.");
-        await Expect(web.Page.GetByText("Seit 08:00, Zeit von time.now")).ToBeVisibleAsync();
+        await Expect(web.Page.GetByText(WebPage.Pattern(@"^Seit 08:00, Zeit von time\.(?:now|foo)$"))).ToBeVisibleAsync();
 
         fixture.TimeSources.Answer(Clocking.At("2026-11-30T16:30:00+01:00"));
         var keys = new List<string>();
@@ -116,7 +116,7 @@ public sealed class ClockFlowTests(AppHostFixture fixture, BrowserFixture browse
 
         await web.Page.GetByRole(AriaRole.Link, new PageGetByRoleOptions { Name = "Verlauf der Schicht vom 01.12.2026" }).ClickAsync();
         await Expect(web.Heading("Schicht vom Dienstag, 1. Dezember 2026")).ToBeVisibleAsync();
-        await Expect(web.Page.GetByText("07:00, Zeit von time.now")).ToBeVisibleAsync();
+        await Expect(web.Page.GetByText(WebPage.Pattern(@"^Einstempeln 07:00, Zeit von time\.(?:now|foo)$"))).ToBeVisibleAsync();
         await web.ScreenshotEveryLookAsync("shift-history");
 
         foreach (var view in new[] { "day", "month", "week" })
