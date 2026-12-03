@@ -1,6 +1,8 @@
+import { dateTimeFormat } from "./formatters";
+
 export function shownTimeZone(timeZone: string, fallback: string): string {
   try {
-    return new Intl.DateTimeFormat("en", { timeZone }).resolvedOptions().timeZone;
+    return dateTimeFormat("en", { timeZone }).resolvedOptions().timeZone;
   } catch {
     return fallback;
   }
@@ -9,7 +11,7 @@ export function shownTimeZone(timeZone: string, fallback: string): string {
 const hour = 3_600_000;
 
 function wallClock(moment: number, timeZone: string): string {
-  return new Intl.DateTimeFormat("en", {
+  return dateTimeFormat("en", {
     timeZone,
     year: "numeric",
     month: "2-digit",
@@ -31,14 +33,14 @@ function withOffset(text: string, instant: string, timeZone: string, language: s
     return text;
   }
 
-  const offset = new Intl.DateTimeFormat(language, { timeZone, timeZoneName: "shortOffset" })
+  const offset = dateTimeFormat(language, { timeZone, timeZoneName: "shortOffset" })
     .formatToParts(new Date(instant))
     .find((part) => part.type === "timeZoneName")?.value;
   return offset === undefined ? text : `${text} ${offset}`;
 }
 
 export function formatDateTime(instant: string, timeZone: string, language: string): string {
-  const text = new Intl.DateTimeFormat(language, {
+  const text = dateTimeFormat(language, {
     dateStyle: "medium",
     timeStyle: "short",
     timeZone,
@@ -47,15 +49,11 @@ export function formatDateTime(instant: string, timeZone: string, language: stri
 }
 
 export function formatDate(instant: string, timeZone: string, language: string): string {
-  return new Intl.DateTimeFormat(language, { dateStyle: "medium", timeZone }).format(
-    new Date(instant),
-  );
+  return dateTimeFormat(language, { dateStyle: "medium", timeZone }).format(new Date(instant));
 }
 
 export function formatTime(instant: string, timeZone: string, language: string): string {
-  const text = new Intl.DateTimeFormat(language, { timeStyle: "short", timeZone }).format(
-    new Date(instant),
-  );
+  const text = dateTimeFormat(language, { timeStyle: "short", timeZone }).format(new Date(instant));
   return withOffset(text, instant, timeZone, language);
 }
 

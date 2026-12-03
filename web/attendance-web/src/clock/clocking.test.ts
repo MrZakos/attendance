@@ -34,13 +34,14 @@ const colleague = "0d6b9a52-3f0e-4c3a-8e2a-5b1f7c9d4e21";
 
 function clockServer(...answers: Handler[]) {
   let call = 0;
+  const standing = { state: "In" };
   const server = fakeServer({
     "GET /auth/antiforgery": antiforgeryTokens(),
     "GET /api/v1/me/status": () =>
       json(200, {
-        state: "In",
+        state: standing.state,
         since: shift.clockIn.utc,
-        openShift: shift,
+        openShift: standing.state === "In" ? shift : null,
         flaggedShifts: [],
         timeZone: "Europe/Zurich",
       }),
@@ -60,7 +61,7 @@ function clockServer(...answers: Handler[]) {
     server.requests
       .filter((request) => request.url.endsWith("/clock-in"))
       .map((request) => request.headers.get("Idempotency-Key"));
-  return { api, queryClient, server, keys };
+  return { api, queryClient, server, keys, standing };
 }
 
 const recorded: Handler = () => json(201, shift);
@@ -148,7 +149,7 @@ describe("a clock action", () => {
     expect(new Set(keys()).size).toBe(1);
   });
 
-  it("drops a kept key once a status read shows how things stand", async () => {
+  it("drops a kept key once a status read shows that the action took effect", async () => {
     const { api, queryClient, keys } = clockServer(lost, recorded);
 
     await clock(api, person, "clock-in", 0);
@@ -158,11 +159,41 @@ describe("a clock action", () => {
     expect(new Set(keys()).size).toBe(2);
   });
 
-  it("keeps the key of a refusal that stored nothing, even after a status read", async () => {
+  it("drops a key that a 503 kept once a later lost answer shows as taken effect", async () => {
     const { api, queryClient, keys } = clockServer(
+      () => problem(503, "time-source-unavailable", { "Retry-After": "5" }),
+      lost,
+      recorded,
+    );
+
+    await clock(api, person, "clock-in", 0);
+    await clock(api, person, "clock-in", 0);
+    await queryClient.fetchQuery(statusQuery(api));
+    await clock(api, person, "clock-in", 0);
+
+    const [first, second, third] = keys();
+    expect(second).toBe(first);
+    expect(third).not.toBe(first);
+  });
+
+  it("keeps a key while the status does not yet show the action, so a retry replays it", async () => {
+    const { api, queryClient, keys, standing } = clockServer(lost, recorded);
+    standing.state = "Out";
+
+    await clock(api, person, "clock-in", 0);
+    await queryClient.fetchQuery(statusQuery(api));
+    await clock(api, person, "clock-in", 0);
+
+    expect(new Set(keys()).size).toBe(1);
+  });
+
+  it("keeps the key of a refusal that stored nothing, even after a status read", async () => {
+    const { api, queryClient, keys, standing } = clockServer(
       () => problem(503, "time-source-unavailable", { "Retry-After": "5" }),
       recorded,
     );
+
+    standing.state = "Out";
 
     await clock(api, person, "clock-in", 0);
     await queryClient.fetchQuery(statusQuery(api));

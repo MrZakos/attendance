@@ -34,26 +34,22 @@ const refusedForNow: ReadonlySet<number> = new Set([429, 503]);
 
 const uncertainStatuses: ReadonlySet<number> = new Set([500, 502, 504]);
 
-const pendingKeys = new Map<string, { key: string; since: number; uncertain: boolean }>();
+const keptFor = 10 * 60 * 1000;
 
-const order = { last: 0 };
+const effects: Record<ClockAction, string> = { "clock-in": "In", "clock-out": "Out" };
 
-function next(): number {
-  order.last += 1;
-  return order.last;
-}
+const pendingKeys = new Map<string, { key: string; action: ClockAction; createdAt: number }>();
 
 export function statusQuery(api: ApiClient) {
   return queryOptions({
     queryKey: statusQueryKey,
     queryFn: async (): Promise<Status> => {
-      const askedAt = next();
       const { data, error, response } = await api.GET("/api/v1/me/status");
       if (data === undefined) {
         throw new FailureError(failureOf(response, error));
       }
 
-      forgetKeysBefore(askedAt);
+      forgetSettledKeys(data.state);
       return data;
     },
   });
@@ -72,13 +68,14 @@ export function idempotencyKeyFor(person: string, action: ClockAction): string {
   }
 
   const key = crypto.randomUUID();
-  pendingKeys.set(slot, { key, since: next(), uncertain: true });
+  pendingKeys.set(slot, { key, action, createdAt: Date.now() });
   return key;
 }
 
-function forgetKeysBefore(moment: number): void {
+function forgetSettledKeys(state: string): void {
+  const now = Date.now();
   for (const [slot, pending] of pendingKeys) {
-    if (pending.uncertain && pending.since < moment) {
+    if (effects[pending.action] === state || now - pending.createdAt > keptFor) {
       pendingKeys.delete(slot);
     }
   }
@@ -158,11 +155,6 @@ export async function clock(
   }
 
   if (refusedForNow.has(result.status) && !settledConflicts.has(result.code)) {
-    const pending = pendingKeys.get(slot);
-    if (pending !== undefined) {
-      pending.uncertain = false;
-    }
-
     return { kind: "unsettled", failure: result.failure, uncertain: false, retryAt };
   }
 

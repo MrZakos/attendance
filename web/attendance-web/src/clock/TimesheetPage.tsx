@@ -105,7 +105,7 @@ export function TimesheetPage() {
             >
               <ChevronLeft />
             </IconButton>
-            <Button onClick={() => go(view, today)}>{t("timesheet.today")}</Button>
+            <Button onClick={() => go(view, todayIn(zone))}>{t("timesheet.today")}</Button>
             <IconButton
               aria-label={t("timesheet.later")}
               onClick={() => go(view, movePeriod(view, date, 1))}

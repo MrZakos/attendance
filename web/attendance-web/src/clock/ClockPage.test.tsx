@@ -96,7 +96,10 @@ describe("the clock", () => {
     expect(await screen.findByRole("status")).toHaveTextContent(/Clocked in at 8:30\sAM\./);
     expect(await screen.findByRole("heading", { name: "Clocked in" })).toBeInTheDocument();
     expect(screen.getByText(/Since 8:30\sAM, time from time\.now/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Clock out" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Clock out" })).toHaveAttribute(
+      "aria-disabled",
+      "false",
+    );
     const sent = server.requests.find((request) => request.url.endsWith("/clock-in"));
     expect(sent?.headers.get("Idempotency-Key")).toMatch(/^[0-9a-f-]{36}$/);
   });
@@ -135,7 +138,10 @@ describe("the clock", () => {
     await user.click(await screen.findByRole("button", { name: "Clock in" }));
 
     expect(await screen.findByText(/never recorded twice/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Clock in" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Clock in" })).toHaveAttribute(
+      "aria-disabled",
+      "false",
+    );
   });
 
   it("clocks out and tells the length of the shift", async () => {

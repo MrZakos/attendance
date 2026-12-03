@@ -1,3 +1,5 @@
+import { dateTimeFormat } from "./formatters";
+
 export type PeriodView = "day" | "week" | "month";
 
 export type Period = { from: string; to: string };
@@ -28,7 +30,7 @@ export function isPeriodView(value: string | null): value is PeriodView {
 }
 
 export function todayIn(timeZone: string, now: Date = new Date()): string {
-  const parts = new Intl.DateTimeFormat("en", {
+  const parts = dateTimeFormat("en", {
     timeZone,
     year: "numeric",
     month: "2-digit",
@@ -82,7 +84,7 @@ export function daysOf(period: Period): string[] {
 }
 
 export function formatCalendarRange(period: Period, language: string): string {
-  return new Intl.DateTimeFormat(language, { dateStyle: "medium", timeZone: "UTC" }).formatRange(
+  return dateTimeFormat(language, { dateStyle: "medium", timeZone: "UTC" }).formatRange(
     moment(period.from),
     moment(period.to),
   );
@@ -93,5 +95,5 @@ export function formatCalendarDate(
   language: string,
   options: Intl.DateTimeFormatOptions,
 ): string {
-  return new Intl.DateTimeFormat(language, { ...options, timeZone: "UTC" }).format(moment(date));
+  return dateTimeFormat(language, { ...options, timeZone: "UTC" }).format(moment(date));
 }
