@@ -61,7 +61,10 @@ export function PayrollPage() {
   const zone = session === undefined ? platformTimeZone : displayTimeZone(session);
   const [lastMonth] = useState(() => movePeriod("month", todayIn(zone), -1));
   const [open, setOpen] = useState<"lock" | "reopen">();
-  const [notice, setNotice] = useState<string>();
+  const [notice, setNotice] = useState<{
+    answer: MonthStatus;
+    period: ReturnType<typeof periodOf>;
+  }>();
   const [said, setSaid] = useState(0);
   const requestedDate = params.get("date");
   const period = periodOf("month", isCalendarDate(requestedDate) ? requestedDate : lastMonth);
@@ -85,11 +88,7 @@ export function PayrollPage() {
 
   const answered = (answer: MonthStatus) => {
     setOpen(undefined);
-    setNotice(
-      t(answer === "Locked" ? "payroll.lockAnswered" : "payroll.reopenAnswered", {
-        month: monthName,
-      }),
-    );
+    setNotice({ answer, period });
     setSaid((count) => count + 1);
     void months.refetch();
   };
@@ -127,7 +126,17 @@ export function PayrollPage() {
             setParams({ date: periodOf("month", date).from });
           }}
         />
-        <Notice key={said} message={notice} onClose={() => setNotice(undefined)} />
+        <Notice
+          key={said}
+          message={
+            notice === undefined
+              ? undefined
+              : t(notice.answer === "Locked" ? "payroll.lockAnswered" : "payroll.reopenAnswered", {
+                  month: formatPeriod("month", notice.period, i18n.language),
+                })
+          }
+          onClose={() => setNotice(undefined)}
+        />
         <Card variant="outlined">
           <CardContent>
             <Stack spacing={2}>

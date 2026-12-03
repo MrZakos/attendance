@@ -252,10 +252,12 @@ function Who({
   event,
   filtered,
   onOnly,
+  stacked = false,
 }: {
   event: AuditEvent;
   filtered: boolean;
   onOnly: (actor: string) => void;
+  stacked?: boolean;
 }) {
   const { t } = useTranslation("admin");
   const labels = useAuditLabels();
@@ -263,8 +265,16 @@ function Who({
   const kind = actorOf(event.actor).kind;
 
   return (
-    <Stack direction="row" useFlexGap sx={{ gap: 0.5, flexWrap: "wrap", alignItems: "center" }}>
-      <Typography component="span" sx={{ overflowWrap: "anywhere" }}>
+    <Stack
+      direction={stacked ? "column" : "row"}
+      useFlexGap
+      sx={{
+        gap: stacked ? 0 : 0.5,
+        flexWrap: "wrap",
+        alignItems: stacked ? "flex-start" : "center",
+      }}
+    >
+      <Typography component="span" variant="inherit" sx={{ overflowWrap: "anywhere" }}>
         {name}
       </Typography>
       {!filtered && (kind === "user" || kind === "operator") && (
@@ -272,6 +282,7 @@ function Who({
           size="small"
           aria-label={`${t("audit.onlyThis")}: ${name}`}
           onClick={() => onOnly(event.actor)}
+          sx={stacked ? { ml: "-5px" } : undefined}
         >
           {t("audit.onlyThis")}
         </Button>
@@ -301,7 +312,7 @@ function Subject({ entity, back }: { entity: string; back: string }) {
   }
 
   return (
-    <Typography component="span" sx={{ overflowWrap: "anywhere" }}>
+    <Typography component="span" variant="inherit" sx={{ overflowWrap: "anywhere" }}>
       {target.kind === "other" ? entity : t(`audit.entities.${target.kind}`)}
     </Typography>
   );
@@ -401,7 +412,7 @@ function EventList({ items, zone, back, filtered, focusEvent, focusRef, onOnly }
               <TableCell sx={{ whiteSpace: "nowrap" }}>{when(event)}</TableCell>
               <TableCell>{labels.action(event.action)}</TableCell>
               <TableCell>
-                <Who event={event} filtered={filtered} onOnly={onOnly} />
+                <Who event={event} filtered={filtered} onOnly={onOnly} stacked />
               </TableCell>
               <TableCell>
                 <Subject entity={event.entity} back={back} />

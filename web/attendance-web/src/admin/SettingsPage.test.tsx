@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import {
@@ -73,6 +73,10 @@ describe("the settings page", () => {
       10.5,
     );
     expect(screen.getByRole("switch", { name: "Employees must use a second step" })).toBeChecked();
+
+    await user.click(screen.getByRole("button", { name: /^Language EN/ }));
+    await user.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: "Deutsch" }));
+    expect(await screen.findByText("Gespeichert.")).toBeVisible();
   });
 
   it("sends nothing when nothing changed", async () => {

@@ -35,7 +35,10 @@ export function TeamsPage() {
   const teams = useQuery(teamsQuery(api));
   const people = useQuery(peopleQuery(api));
   const [open, setOpen] = useState<Open>();
-  const [notice, setNotice] = useState<{ text: string; warning: boolean }>();
+  const [notice, setNotice] = useState<{
+    said: "added" | "renamed" | "managersSaved" | "unchanged" | "stale";
+    name: string;
+  }>();
   const [said, setSaid] = useState(0);
   const failure = teams.error ?? people.error;
 
@@ -44,14 +47,17 @@ export function TeamsPage() {
     void queryClient.invalidateQueries({ queryKey: teamQueryKey });
   };
 
-  const finish = (text: string, warning = false) => {
+  const finish = (
+    what: "added" | "renamed" | "managersSaved" | "unchanged" | "stale",
+    name = "",
+  ) => {
     setOpen(undefined);
     refresh();
-    setNotice({ text, warning });
+    setNotice({ said: what, name });
     setSaid((count) => count + 1);
   };
 
-  const stale = () => finish(t("teams.stale"), true);
+  const stale = () => finish("stale");
 
   return (
     <Container maxWidth="lg" sx={{ py: 3 }}>
@@ -78,8 +84,10 @@ export function TeamsPage() {
         </Stack>
         <Notice
           key={said}
-          message={notice?.text}
-          severity={notice?.warning === true ? "warning" : "success"}
+          message={
+            notice === undefined ? undefined : t(`teams.${notice.said}`, { name: notice.name })
+          }
+          severity={notice?.said === "stale" ? "warning" : "success"}
           onClose={() => setNotice(undefined)}
         />
         {teams.data === undefined || people.data === undefined ? (
@@ -114,13 +122,7 @@ export function TeamsPage() {
         <TeamNameDialog
           team={open.kind === "rename" ? open.team : undefined}
           onDone={(name, unchanged) =>
-            finish(
-              unchanged
-                ? t("teams.unchanged")
-                : open.kind === "add"
-                  ? t("teams.added", { name })
-                  : t("teams.renamed", { name }),
-            )
+            finish(unchanged ? "unchanged" : open.kind === "add" ? "added" : "renamed", name)
           }
           onStale={stale}
           onClose={() => setOpen(undefined)}
@@ -130,11 +132,7 @@ export function TeamsPage() {
         <ManagersDialog
           team={open.team}
           people={people.data}
-          onDone={(unchanged) =>
-            finish(
-              unchanged ? t("teams.unchanged") : t("teams.managersSaved", { name: open.team.name }),
-            )
-          }
+          onDone={(unchanged) => finish(unchanged ? "unchanged" : "managersSaved", open.team.name)}
           onStale={stale}
           onRefused={refresh}
           onClose={() => setOpen(undefined)}

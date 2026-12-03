@@ -64,11 +64,11 @@ export function SettingsPage() {
   const { api } = useServices();
   const queryClient = useQueryClient();
   const settings = useQuery(settingsQuery(api));
-  const [notice, setNotice] = useState<{ text: string; warning: boolean }>();
+  const [notice, setNotice] = useState<"saved" | "unchanged" | "stale">();
   const [said, setSaid] = useState(0);
 
-  const say = (text: string, warning = false) => {
-    setNotice({ text, warning });
+  const say = (next: "saved" | "unchanged" | "stale") => {
+    setNotice(next);
     setSaid((count) => count + 1);
   };
 
@@ -81,8 +81,8 @@ export function SettingsPage() {
         </Typography>
         <Notice
           key={said}
-          message={notice?.text}
-          severity={notice?.warning === true ? "warning" : "success"}
+          message={notice === undefined ? undefined : t(`settings.${notice}`)}
+          severity={notice === "stale" ? "warning" : "success"}
           onClose={() => setNotice(undefined)}
         />
         {settings.data === undefined ? (
@@ -103,11 +103,11 @@ export function SettingsPage() {
                 queryClient.setQueryData(settingsQuery(api).queryKey, next);
               }
 
-              say(next === undefined ? t("settings.unchanged") : t("settings.saved"));
+              say(next === undefined ? "unchanged" : "saved");
             }}
             onStale={() => {
               void settings.refetch();
-              say(t("settings.stale"), true);
+              say("stale");
             }}
           />
         )}
