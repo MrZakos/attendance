@@ -64,7 +64,7 @@ Each decision was put to the owner as a prompt with a recommended default. When 
 | 2026-12-03 | Keep the CSV import | It shipped in 7d-1 (#36) |
 | 2026-12-03 | Finish the app: 7d-2 and 7d-3 go out as one last pull request, and the project closes as a complete, tested demo | Phase 8 (hardening) and Phase 9 (Azure Switzerland North) are written up as next steps in the README, not built |
 | 2026-12-03 | The four demo accounts sign in with the password alone; every other operator, admin and manager keeps the second step. Visitors may still add a second step to a demo account, and the next migrations run removes it | Eases the demo: the published authenticator keys protected nothing. Asked for after the owner's local run; adding a second step stays possible so visitors can try it |
-| 2026-12-03 | A recent password sign-in is enough for changes that need a fresh sign-in (the admin's employee resets) when the account needs no second step and has none: in practice only the demo accounts | Without it `admin@demo` could not use either reset after signing in with the password, and signing in again would not help. An account with a second factor still proves it |
+| 2026-12-03 | A recent password sign-in is enough for changes that need a fresh sign-in (the admin's employee resets) for the four demo accounts while they have no second factor; every other account still needs a recent two-step sign-in | Without it `admin@demo` could not use either reset after signing in with the password, and signing in again would not help. A demo account with a second factor still proves it. Limited to the four by name and company, because employees whose company does not require a second step also need none |
 
 ## 3. Technical decisions made while building
 

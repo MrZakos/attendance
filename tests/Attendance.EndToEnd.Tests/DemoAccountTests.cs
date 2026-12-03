@@ -85,15 +85,7 @@ public sealed class DemoAccountTests(AppHostFixture fixture)
         }
 
         await admin.EnrolAuthenticatorAsync(cancellationToken);
-        var (visitorCompany, _) = await People.NewCompanyAsync(platform, cancellationToken);
-        await platform.EnrolAuthenticatorAsync(cancellationToken);
-        var passkey = new SoftwarePasskey();
-        await platform.AddPasskeyAsync(passkey, cancellationToken);
-        await AnsweredAsync(platform.PostAsync("/auth/mfa/recovery-codes", null, cancellationToken));
-        using (var suspended = await platform.PostAsync($"/api/v1/platform/tenants/{DemoCredentials.CompanyId.Value}/suspend", null, cancellationToken))
-        {
-            suspended.StatusCode.ShouldBe(HttpStatusCode.NoContent, await suspended.Content.ReadAsStringAsync(cancellationToken));
-        }
+        var (passkey, visitorCompany) = await BreakTheOperatorAsync(platform, cancellationToken);
 
         using var stranger = fixture.NewBrowser();
         for (var attempt = 0; attempt < AccountsRegistration.MaxFailedAccessAttempts; attempt++)
@@ -114,6 +106,27 @@ public sealed class DemoAccountTests(AppHostFixture fixture)
         }
 
         return (resetCode, passkey, visitorCompany);
+    }
+
+    private async Task<(SoftwarePasskey Passkey, Guid VisitorCompany)> BreakTheOperatorAsync(BrowserClient platform, CancellationToken cancellationToken)
+    {
+        var (visitorCompany, _) = await People.NewCompanyAsync(platform, cancellationToken);
+        var passkey = new SoftwarePasskey();
+        await platform.AddPasskeyAsync(passkey, cancellationToken);
+        using (var passwordOnly = await SignInAsync(DemoCredentials.Operator, cancellationToken))
+        {
+            (await CodeAsync(passwordOnly.PostAsync("/auth/mfa/recovery-codes", null, cancellationToken), HttpStatusCode.Forbidden))
+                .ShouldBe("reauthentication-required");
+        }
+
+        await platform.EnrolAuthenticatorAsync(cancellationToken);
+        await AnsweredAsync(platform.PostAsync("/auth/mfa/recovery-codes", null, cancellationToken));
+        using (var suspended = await platform.PostAsync($"/api/v1/platform/tenants/{DemoCredentials.CompanyId.Value}/suspend", null, cancellationToken))
+        {
+            suspended.StatusCode.ShouldBe(HttpStatusCode.NoContent, await suspended.Content.ReadAsStringAsync(cancellationToken));
+        }
+
+        return (passkey, visitorCompany);
     }
 
     private async Task ReplaceTheManagerWithAVisitorAsync(People.Company company, CancellationToken cancellationToken)

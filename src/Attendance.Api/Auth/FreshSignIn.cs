@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Attendance.Infrastructure.Accounts;
+using Attendance.Infrastructure.Demo;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
 
@@ -24,7 +25,7 @@ public sealed class FreshSignIn(
         && (SessionFacts.MfaPerformed(principal) || !await mfa.HasSecondFactorAsync(user));
 
     private async Task<bool> PasswordIsEnoughAsync(AttendanceUser user) =>
-        !await mfa.IsRequiredAsync(user) && !await mfa.HasSecondFactorAsync(user);
+        DemoCredentials.IsDemoAccount(user) && !await mfa.HasSecondFactorAsync(user);
 
     private bool IsRecent(ClaimsPrincipal principal) =>
         SessionFacts.SignedInWithin(principal, settings.Value.FreshSignInWindow, clock.GetUtcNow());
