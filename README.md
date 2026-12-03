@@ -5,7 +5,7 @@
 **A multi-tenant employee attendance system in which no clock time comes from a device.** Employees clock in and out from a browser; the server takes every clock time from an external Europe/Zurich time source and stores it with its UTC offset. Many companies share one deployment, and each company's data is isolated twice: in EF Core and in SQL Server row-level security.
 
 - **Built with** .NET 11, Aspire 17, Minimal APIs, EF Core 11 on SQL Server, a YARP gateway, and Redis for job locks only. The browser app is React 19 with Vite, TypeScript 7 and MUI, served by the API from the same origin.
-- **Where it stands:** Phases 0 to 6 are merged and tested, and Phase 7, the browser app, is under way. About 830 .NET tests and 198 web app tests run on every pull request; 222 of the .NET tests run end to end against real SQL Server and Redis, 22 of those in Chromium. It is a demo proof of concept, not yet ready for paying customers ([production readiness](#production-readiness)).
+- **Where it stands:** Phases 0 to 6 are merged and tested, and Phase 7, the browser app, is under way. About 830 .NET tests and 202 web app tests run on every pull request; 222 of the .NET tests run end to end against real SQL Server and Redis, 22 of those in Chromium. It is a demo proof of concept, not yet ready for paying customers ([production readiness](#production-readiness)).
 - **Read more:**
   - [Specification and implementation plan](https://claude.ai/artifact/2Bn8VRswC8dcU11gqaxbWB), the source of truth;
   - [one-page summary](https://claude.ai/artifact/CeLc34fqBNeBV499VAE8mo);
@@ -247,7 +247,7 @@ The system is **not ready for paying customers yet**. The core protections are b
 - **Web app (Phases 7a to 7c-2):** the employee's clock (one tap, the time service's time, a running timer, missing clock-outs), timesheet (day, week and month with totals and marks) and each shift's history with every change, who made it and why; the manager's team pages: who is clocked in now, the team's shifts by team, person and mark, and adding, correcting and voiding shifts with a reason, asking which time is meant in the hour that repeats when the clocks go back; sign-in with an authenticator code, a recovery code or a passkey; activation; setting up the second step with the recovery codes shown once; the account page with passkeys and new recovery codes; a sign-in again before sensitive changes; the operator's companies with invitations, suspend and resume. In German and English, installable from the browser, with a client generated from the API contract.
 - **Demo:** one documented account per role, put back into its documented state by every migrations run, and switched off with one parameter.
 - **Observability:** health checks, OpenTelemetry to the Aspire dashboard, and a local Prometheus and Grafana dashboard.
-- **CI on every pull request:** a build with analyzers and warnings as errors; about 830 .NET tests, 222 of them end to end against real SQL Server and Redis, and 198 web app tests; a secret scan. The live time-source contract tests run nightly and on demand.
+- **CI on every pull request:** a build with analyzers and warnings as errors; about 830 .NET tests, 222 of them end to end against real SQL Server and Redis, and 202 web app tests; a secret scan. The live time-source contract tests run nightly and on demand.
 - **Security documentation:** a [STRIDE threat model](docs/threat-model.md) and a [decision record](DECISIONS.md).
 
 ### Outstanding

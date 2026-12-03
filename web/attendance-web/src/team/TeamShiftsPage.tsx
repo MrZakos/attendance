@@ -64,7 +64,8 @@ export function TeamShiftsPage() {
   const [open, setOpen] = useState<Open>();
   const [notice, setNotice] = useState<Notice>();
   const [focusShift, setFocusShift] = useState<string>();
-  const noticeRef = useRef<HTMLDivElement>(null);
+  const focused = useRef(false);
+  const noticeRef = useRef<HTMLOutputElement>(null);
   const requestedView = params.get("view");
   const requestedDate = params.get("date");
   const requestedFlag = params.get("flag");
@@ -134,11 +135,24 @@ export function TeamShiftsPage() {
     void queryClient.invalidateQueries({ queryKey: ["shift-history"] });
   };
 
+  const closed = () => {
+    setOpen(undefined);
+    void queryClient.invalidateQueries({ queryKey: teamQueryKey });
+  };
+
   const loadMore = async () => {
     const shown = items.length;
     const result = await shifts.fetchNextPage();
     const loaded = result.data?.pages.flatMap((page) => page.items) ?? [];
+    focused.current = false;
     setFocusShift(loaded[shown]?.shift.shiftId);
+  };
+
+  const focusFirstNew = (element: HTMLElement | null) => {
+    if (element !== null && !focused.current) {
+      focused.current = true;
+      element.focus();
+    }
   };
 
   return (
@@ -203,11 +217,9 @@ export function TeamShiftsPage() {
         <Typography variant="h5" component="h2" aria-live="polite">
           {formatPeriod(view, period, i18n.language)}
         </Typography>
-        <Box component="output" aria-live="polite">
+        <Box component="output" ref={noticeRef} tabIndex={-1} aria-live="off">
           {notice !== undefined && (
             <Alert
-              ref={noticeRef}
-              tabIndex={-1}
               severity="success"
               role="none"
               onClose={() => setNotice(undefined)}
@@ -236,6 +248,7 @@ export function TeamShiftsPage() {
               zone={zone}
               back={back}
               focusShift={focusShift}
+              focusRef={focusFirstNew}
               onCorrect={(item) => {
                 setNotice(undefined);
                 setOpen({ kind: "correct", item });
@@ -267,7 +280,7 @@ export function TeamShiftsPage() {
           person={person}
           zone={zone}
           actor={session?.userId ?? ""}
-          onClose={() => setOpen(undefined)}
+          onClose={closed}
           onSaved={() => saved("added")}
         />
       )}
@@ -276,7 +289,7 @@ export function TeamShiftsPage() {
           item={open.item}
           zone={zone}
           actor={session?.userId ?? ""}
-          onClose={() => setOpen(undefined)}
+          onClose={closed}
           onSaved={() => saved("corrected")}
         />
       )}
@@ -285,7 +298,7 @@ export function TeamShiftsPage() {
           item={open.item}
           zone={zone}
           actor={session?.userId ?? ""}
-          onClose={() => setOpen(undefined)}
+          onClose={closed}
           onSaved={() => saved("voided")}
         />
       )}
@@ -299,13 +312,10 @@ type ListProps = {
   zone: string;
   back: string;
   focusShift: string | undefined;
+  focusRef: (element: HTMLElement | null) => void;
   onCorrect: (item: TeamShift) => void;
   onVoid: (item: TeamShift) => void;
 };
-
-function focusOnMount(element: HTMLElement | null) {
-  element?.focus();
-}
 
 function useRow(zone: string) {
   const { t, i18n } = useTranslation("team");
@@ -378,7 +388,16 @@ function struck(voided: boolean) {
   };
 }
 
-function ShiftList({ items, teams, zone, back, focusShift, onCorrect, onVoid }: ListProps) {
+function ShiftList({
+  items,
+  teams,
+  zone,
+  back,
+  focusShift,
+  focusRef,
+  onCorrect,
+  onVoid,
+}: ListProps) {
   const { t } = useTranslation("team");
   const wide = useMediaQuery((theme: Theme) => theme.breakpoints.up("md"), { noSsr: true });
   const rowOf = useRow(zone);
@@ -393,7 +412,7 @@ function ShiftList({ items, teams, zone, back, focusShift, onCorrect, onVoid }: 
             <Card
               key={item.shift.shiftId}
               variant="outlined"
-              ref={item.shift.shiftId === focusShift ? focusOnMount : undefined}
+              ref={item.shift.shiftId === focusShift ? focusRef : undefined}
               tabIndex={item.shift.shiftId === focusShift ? -1 : undefined}
             >
               <CardContent>
@@ -450,7 +469,7 @@ function ShiftList({ items, teams, zone, back, focusShift, onCorrect, onVoid }: 
             return (
               <TableRow
                 key={item.shift.shiftId}
-                ref={item.shift.shiftId === focusShift ? focusOnMount : undefined}
+                ref={item.shift.shiftId === focusShift ? focusRef : undefined}
                 tabIndex={item.shift.shiftId === focusShift ? -1 : undefined}
               >
                 <TableCell>

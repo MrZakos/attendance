@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import {
@@ -143,6 +143,19 @@ describe("Team shifts", () => {
     expect(within(card).getByText("Clock-out missing")).toBeVisible();
     expect(card).toHaveFocus();
     expect(screen.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument();
+  });
+
+  it("focus the first loaded shift once, so a switch to the table leaves the focus alone", async () => {
+    renderApp(page, shiftsServer());
+
+    await userEvent.click(await screen.findByRole("button", { name: "Load more" }));
+    expect(cardOf(await screen.findByRole("heading", { name: "Lea Frei" }))).toHaveFocus();
+    act(() => {
+      setWideScreen(true);
+    });
+
+    expect(await screen.findByRole("table", { name: "Team shifts" })).toBeVisible();
+    expect(screen.getByText("Lea Frei").closest("tr")).not.toHaveFocus();
   });
 
   it("list them in a table on a wider screen", async () => {
@@ -317,6 +330,54 @@ describe("Team shifts", () => {
     expect(second?.headers.get("Idempotency-Key")).toBe(first?.headers.get("Idempotency-Key"));
   });
 
+  it("fetch the list again when a dialog closes, so a save of uncertain outcome shows up", async () => {
+    const server = shiftsServer({
+      "POST /api/v1/attendance/shifts": () => {
+        throw new TypeError("Failed to fetch");
+      },
+    });
+    renderApp(page, server);
+    const dialog = await openAddDialog();
+
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "It is not certain this was saved.",
+    );
+    const fetched = sentTo(server, "GET", "/attendance/shifts").length;
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+    await waitFor(() => {
+      expect(sentTo(server, "GET", "/attendance/shifts").length).toBeGreaterThan(fetched);
+    });
+  });
+
+  it("keep the focus on Save while saving, and ignore a second press", async () => {
+    const answers: ((response: Response) => void)[] = [];
+    const server = shiftsServer({
+      "POST /api/v1/attendance/shifts": () =>
+        new Promise<Response>((resolve) => {
+          answers.push(resolve);
+        }),
+    });
+    renderApp(page, server);
+    const dialog = await openAddDialog();
+    setTime("Start", "2026-10-24T08:00");
+    setTime("End", "2026-10-24T12:00");
+
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    const saving = await within(dialog).findByRole("button", { name: "Saving…" });
+    expect(saving).toHaveAttribute("aria-disabled", "true");
+    expect(saving).toHaveFocus();
+    await waitFor(() => {
+      expect(sentTo(server, "POST", "/attendance/shifts")).toHaveLength(1);
+    });
+    await userEvent.click(saving);
+    answers[0]?.(json(201, { ...annaShift, manual: true }));
+
+    expect(await screen.findByText("Shift added.")).toBeVisible();
+    expect(sentTo(server, "POST", "/attendance/shifts")).toHaveLength(1);
+  });
+
   it("start an added shift with no one chosen when the filter shows a former employee", async () => {
     const server = shiftsServer();
     renderApp(`${page}&person=${former}`, server);
@@ -358,10 +419,29 @@ describe("Team shifts", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
 
     expect(await screen.findByText("Shift corrected.")).toBeVisible();
-    expect(screen.getByText("Shift corrected.").closest(".MuiAlert-root")).toHaveFocus();
+    expect(screen.getByText("Shift corrected.").closest("output")).toHaveFocus();
     const sent = sentTo(server, "PATCH", annaShift.shiftId)[0] ?? never();
     expect(sent.headers.get("If-Match")).toBe('"3"');
     expect(await readBody(sent)).toEqual({ reason: "Left earlier", end: "2026-10-20T16:30" });
+  });
+
+  it("refuse a half-typed end of an open shift instead of saving without it", async () => {
+    const server = shiftsServer();
+    renderApp(`${page}&person=${lea}`, server);
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: /^Correct the shift of Lea Frei/ }),
+    );
+    const dialog = await screen.findByRole("dialog", { name: "Correct a shift" });
+    setTime("Start", "2026-10-22T08:30");
+    const end = within(dialog).getByLabelText(/^End/);
+    Object.defineProperty(end, "validity", { configurable: true, value: { badInput: true } });
+    await userEvent.type(within(dialog).getByLabelText(/^Reason/), "Forgot to clock out");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+
+    expect(await within(dialog).findByText("Enter a date and time.")).toBeVisible();
+    expect(end).toHaveFocus();
+    expect(sentTo(server, "PATCH", leaShift.shiftId)).toHaveLength(0);
   });
 
   it("say when a correction changes nothing", async () => {
@@ -522,7 +602,10 @@ describe("Team shifts", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: "Void shift" }));
 
     expect(await screen.findByText("Shift voided.")).toBeVisible();
-    expect(screen.getByText("Shift voided.").closest(".MuiAlert-root")).toHaveFocus();
+    expect(screen.getByText("Shift voided.").closest("output")).toHaveFocus();
+    expect(screen.getByText("Shift voided.").closest(".MuiAlert-root")).not.toHaveAttribute(
+      "tabindex",
+    );
     const sent = sentTo(server, "POST", `${benShift.shiftId}/void`)[0] ?? never();
     expect(sent.headers.get("If-Match")).toBe('"3"');
     expect(await readBody(sent)).toEqual({ reason: "Entered twice" });

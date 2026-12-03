@@ -20,6 +20,7 @@ import {
   Controller,
   useForm,
   useWatch,
+  type ErrorOption,
   type FieldError,
   type UseFormRegisterReturn,
 } from "react-hook-form";
@@ -133,7 +134,7 @@ function EditDialog({
 }: {
   title: string;
   onClose: () => void;
-  onSubmit: () => void;
+  onSubmit: (incomplete: readonly string[]) => void;
   busy: boolean;
   submit: string;
   submitting: string;
@@ -150,7 +151,12 @@ function EditDialog({
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
-          onSubmit();
+          if (busy) {
+            return;
+          }
+
+          const inputs = [...event.currentTarget.querySelectorAll("input")];
+          onSubmit(inputs.filter((input) => input.validity.badInput).map((input) => input.name));
         }}
       >
         <DialogTitle id={titleId}>{title}</DialogTitle>
@@ -165,7 +171,8 @@ function EditDialog({
             type="submit"
             variant="contained"
             color={destructive ? "error" : "primary"}
-            disabled={busy}
+            aria-disabled={busy}
+            sx={{ opacity: busy ? 0.65 : 1 }}
           >
             {busy ? submitting : submit}
           </Button>
@@ -267,6 +274,18 @@ function useTimeChoices() {
   return { twice, ask, chosen, setChosen, forget };
 }
 
+function reportUnfinished(
+  incomplete: readonly string[],
+  setError: (name: TimeName, error: ErrorOption, options: { shouldFocus: boolean }) => void,
+): boolean {
+  const unfinished = timeNames.filter((name) => incomplete.includes(name));
+  for (const [index, name] of unfinished.entries()) {
+    setError(name, { type: "incomplete" }, { shouldFocus: index === 0 });
+  }
+
+  return unfinished.length > 0;
+}
+
 function isTimeName(field: EditField): field is TimeName {
   return field === "start" || field === "end";
 }
@@ -341,7 +360,11 @@ export function AddShiftDialog({
     <EditDialog
       title={t("edit.addTitle")}
       onClose={onClose}
-      onSubmit={() => void submit()}
+      onSubmit={(incomplete) => {
+        if (!reportUnfinished(incomplete, setError)) {
+          void submit();
+        }
+      }}
       busy={isSubmitting}
       submit={t("edit.save")}
       submitting={t("edit.saving")}
@@ -624,7 +647,11 @@ export function CorrectShiftDialog({
     <EditDialog
       title={t("edit.correctTitle")}
       onClose={onClose}
-      onSubmit={() => void submit()}
+      onSubmit={(incomplete) => {
+        if (!reportUnfinished(incomplete, setError)) {
+          void submit();
+        }
+      }}
       busy={isSubmitting}
       submit={t("edit.save")}
       submitting={t("edit.saving")}

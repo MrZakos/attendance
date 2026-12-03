@@ -23,7 +23,11 @@ public sealed class WebPage : IAsyncDisposable
             window.sentBodies = [];
             window.fetch = async (input, init) => {
                 const request = input instanceof Request && init === undefined ? input : new Request(input, init);
-                window.sentBodies.push({ method: request.method, path: new URL(request.url).pathname, body: await request.clone().text() });
+                const path = new URL(request.url).pathname;
+                if (path.startsWith("/api/")) {
+                    window.sentBodies.push({ method: request.method, path, body: await request.clone().text() });
+                }
+
                 return send(request);
             };
         })();
