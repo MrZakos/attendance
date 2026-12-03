@@ -12,6 +12,7 @@ public sealed class NodeRequirementTests
     [InlineData("v24.22.3")]
     [InlineData("24.99.0")]
     [InlineData("v26.0.0")]
+    [InlineData("v24.16.0-rc.1")]
     [InlineData("v27.1.0-nightly20270101")]
     public void VersionsTheRangeAcceptsPass(string installed) =>
         NodeRequirement.RefusalOf(Range, installed, Pinned).ShouldBeNull();
@@ -21,6 +22,9 @@ public sealed class NodeRequirementTests
     [InlineData("v24.14.9")]
     [InlineData("v25.0.0")]
     [InlineData("v25.9.1")]
+    [InlineData("v25.0.0-rc.1")]
+    [InlineData("v24.15.0-rc.1")]
+    [InlineData("v26.0.0-rc.1")]
     [InlineData("not a version")]
     public void OtherVersionsAreRefusedWithTheWayOut(string installed)
     {
@@ -28,7 +32,7 @@ public sealed class NodeRequirementTests
 
         refusal.ShouldContain($"the node on PATH is {installed}");
         refusal.ShouldContain(Range);
-        refusal.ShouldContain($"pinned to {Pinned}");
+        refusal.ShouldContain($"Put Node {Pinned}");
         refusal.ShouldContain("Web__DevServer=false");
     }
 
@@ -41,6 +45,9 @@ public sealed class NodeRequirementTests
     [InlineData("24.x")]
     [InlineData(">=24")]
     [InlineData("^24.15.0 || <27.0.0")]
+    [InlineData(">=24.15.0-0 <25.0.0")]
+    [InlineData("^24.15.0 - 30.0.0")]
+    [InlineData("^24.15")]
     public void RangesTheCheckCannotReadAreRefusedOutright(string range) =>
         Should.Throw<InvalidOperationException>(() => NodeRequirement.RefusalOf(range, "v24.22.3", Pinned)).Message.ShouldContain("cannot read");
 

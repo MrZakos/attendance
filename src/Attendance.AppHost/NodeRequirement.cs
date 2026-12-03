@@ -30,14 +30,16 @@ internal static class NodeRequirement
     public static string? RefusalOf(string range, string? installed, string pinned)
     {
         IReadOnlyList<NodeBound> accepted = [.. range.Split("||", StringSplitOptions.TrimEntries).Select(BoundOf)];
-        if (installed is not null && VersionOf(installed) is { } version && accepted.Any(bound => bound.Accepts(version)))
+        if (installed is not null && InstalledVersionOf(installed) is { } parsed
+            && accepted.Any(bound => bound.Accepts(parsed.Version, parsed.PreRelease)))
         {
             return null;
         }
 
         var found = installed is null ? "no node on PATH answered node --version" : $"the node on PATH is {installed}";
-        return $"The web app needs Node {range} (web/attendance-web/package.json, pinned to {pinned} in .nvmrc), but {found}. "
-            + "Put that Node first on PATH in this terminal and run aspire run again, or set Web__DevServer=false to start without the web app.";
+        return $"The web app needs Node {range} (engines.node in its package.json), but {found}. "
+            + $"Put Node {pinned}, the version its .nvmrc pins, first on PATH and run aspire run again, "
+            + "or set Web__DevServer=false to start without the web app.";
     }
 
     private static NodeBound BoundOf(string alternative)
@@ -56,10 +58,19 @@ internal static class NodeRequirement
             $"The AppHost cannot read \"{alternative}\" in the web app's engines.node; it reads ^X.Y.Z and >=X.Y.Z joined by ||.");
     }
 
+    private static (Version Version, bool PreRelease)? InstalledVersionOf(string text)
+    {
+        var parts = text.Trim().TrimStart('v').Split('-', 2);
+        return VersionOf(parts[0]) is { } version ? (version, parts.Length == 2) : null;
+    }
+
     private static Version? VersionOf(string text)
     {
-        var release = text.Trim().TrimStart('v').Split('-', 2)[0];
-        return release.Split('.').Length == 3 && Version.TryParse(release, out var version) ? version : null;
+        var parts = text.Split('.');
+        return parts.Length == 3 && parts.All(part => part.Length > 0 && part.All(char.IsAsciiDigit))
+            && Version.TryParse(text, out var version)
+            ? version
+            : null;
     }
 
     private static async Task<string?> InstalledAsync(CancellationToken cancellationToken)
