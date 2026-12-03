@@ -24,7 +24,7 @@ public sealed class PasskeyFlowTests(AppHostFixture fixture, BrowserFixture brow
         await web.SignInAsync(admin.SignInName, People.Password, "Sign-in name", "Password", "Sign in");
         await Expect(web.Heading("Set up two-step sign-in")).ToBeVisibleAsync();
         await web.Button("Create passkey").ClickAsync();
-        await Expect(web.Heading("Welcome, Company Admin")).ToBeVisibleAsync();
+        await Expect(web.Heading("Employees")).ToBeVisibleAsync();
 
         await web.Button("Account of Company Admin").ClickAsync();
         await web.Page.GetByRole(AriaRole.Menuitem, new PageGetByRoleOptions { Name = "Sign out" }).ClickAsync();
@@ -32,7 +32,7 @@ public sealed class PasskeyFlowTests(AppHostFixture fixture, BrowserFixture brow
         await Expect(web.Heading("Confirm with your passkey")).ToBeVisibleAsync();
         await web.Button("Use passkey").ClickAsync();
 
-        await Expect(web.Heading("Welcome, Company Admin")).ToBeVisibleAsync();
+        await Expect(web.Heading("Employees")).ToBeVisibleAsync();
         await web.ShouldBeCleanAsync();
     }
 

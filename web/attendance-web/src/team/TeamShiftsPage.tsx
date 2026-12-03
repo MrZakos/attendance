@@ -1,6 +1,4 @@
 import AddOutlined from "@mui/icons-material/AddOutlined";
-import Alert from "@mui/material/Alert";
-import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Card from "@mui/material/Card";
 import CardContent from "@mui/material/CardContent";
@@ -17,7 +15,7 @@ import TableRow from "@mui/material/TableRow";
 import Typography from "@mui/material/Typography";
 import useMediaQuery from "@mui/material/useMediaQuery";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink, useSearchParams } from "react-router";
 import { FailureError, failureFromError, failureOf } from "../api/problems";
@@ -35,6 +33,9 @@ import {
 } from "../format/calendar";
 import { shownTimeZone } from "../format/dateTime";
 import { LoadFailure, Loading } from "../layout/LoadState";
+import { LoadMore } from "../layout/LoadMore";
+import { Notice } from "../layout/Notice";
+import { useFirstNewFocus } from "../layout/useFirstNewFocus";
 import { PeriodControls } from "../layout/PeriodControls";
 import {
   peopleQuery,
@@ -63,9 +64,7 @@ export function TeamShiftsPage() {
   const [today] = useState(() => todayIn(sessionZone));
   const [open, setOpen] = useState<Open>();
   const [notice, setNotice] = useState<Notice>();
-  const [focusShift, setFocusShift] = useState<string>();
-  const focused = useRef(false);
-  const noticeRef = useRef<HTMLOutputElement>(null);
+  const firstNew = useFirstNewFocus();
   const requestedView = params.get("view");
   const requestedDate = params.get("date");
   const requestedFlag = params.get("flag");
@@ -106,14 +105,8 @@ export function TeamShiftsPage() {
   const failure = people.error ?? shifts.error;
   const back = `/team/shifts?${params.toString()}`;
 
-  useEffect(() => {
-    if (notice !== undefined) {
-      noticeRef.current?.focus();
-    }
-  }, [notice]);
-
   const update = (changes: Record<string, string | undefined>) => {
-    setFocusShift(undefined);
+    firstNew.forget();
     const next = new URLSearchParams(params);
     for (const [name, value] of Object.entries(changes)) {
       if (value === undefined) {
@@ -127,7 +120,7 @@ export function TeamShiftsPage() {
   };
 
   const saved = (done: Notice) => {
-    setFocusShift(undefined);
+    firstNew.forget();
     setOpen(undefined);
     setNotice(done);
     void queryClient.invalidateQueries({ queryKey: teamQueryKey });
@@ -148,15 +141,7 @@ export function TeamShiftsPage() {
     const shown = items.length;
     const result = await shifts.fetchNextPage();
     const loaded = result.data?.pages.flatMap((page) => page.items) ?? [];
-    focused.current = false;
-    setFocusShift(loaded[shown]?.shift.shiftId);
-  };
-
-  const focusFirstNew = (element: HTMLElement | null) => {
-    if (element !== null && !focused.current) {
-      focused.current = true;
-      element.focus();
-    }
+    firstNew.focusOnce(loaded[shown]?.shift.shiftId);
   };
 
   return (
@@ -193,7 +178,7 @@ export function TeamShiftsPage() {
           <Stack direction={{ xs: "column", sm: "row" }} useFlexGap sx={{ gap: 1.5 }}>
             {people.data.teams.length > 1 && (
               <TeamFilter
-                people={people.data}
+                teams={people.data.teams}
                 value={team}
                 onChange={(chosen) =>
                   update({
@@ -221,21 +206,10 @@ export function TeamShiftsPage() {
         <Typography variant="h5" component="h2" aria-live="polite">
           {formatPeriod(view, period, i18n.language)}
         </Typography>
-        <Box component="output" ref={noticeRef} tabIndex={-1} aria-live="off">
-          {notice !== undefined && (
-            <Alert
-              severity="success"
-              role="none"
-              onClose={() => {
-                setNotice(undefined);
-                noticeRef.current?.focus();
-              }}
-              closeText={t("close", { ns: "common" })}
-            >
-              {t(`shifts.${notice}`)}
-            </Alert>
-          )}
-        </Box>
+        <Notice
+          message={notice === undefined ? undefined : t(`shifts.${notice}`)}
+          onClose={() => setNotice(undefined)}
+        />
         {shifts.data === undefined ? (
           failure === null ? (
             <Loading />
@@ -254,8 +228,8 @@ export function TeamShiftsPage() {
               teams={new Map(people.data?.teams.map((entry) => [entry.id, entry.name]))}
               zone={zone}
               back={back}
-              focusShift={focusShift}
-              focusRef={focusFirstNew}
+              focusShift={firstNew.target}
+              focusRef={firstNew.focusRef}
               onCorrect={(item) => {
                 setNotice(undefined);
                 setOpen({ kind: "correct", item });
@@ -265,16 +239,7 @@ export function TeamShiftsPage() {
                 setOpen({ kind: "void", item });
               }}
             />
-            {shifts.hasNextPage && (
-              <Button
-                variant="outlined"
-                sx={{ alignSelf: "center" }}
-                disabled={shifts.isFetchingNextPage}
-                onClick={() => void loadMore()}
-              >
-                {shifts.isFetchingNextPage ? t("loading", { ns: "common" }) : t("shifts.more")}
-              </Button>
-            )}
+            <LoadMore label={t("shifts.more")} pages={shifts} onLoad={() => void loadMore()} />
           </>
         )}
         <Typography variant="body2" color="text.secondary">

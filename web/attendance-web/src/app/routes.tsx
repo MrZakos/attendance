@@ -1,4 +1,7 @@
 import { Navigate, type RouteObject } from "react-router";
+import { EmployeePage } from "../admin/EmployeePage";
+import { EmployeesPage } from "../admin/EmployeesPage";
+import { ImportPage } from "../admin/ImportPage";
 import { AccountPage } from "../auth/AccountPage";
 import { ActivatePage } from "../auth/ActivatePage";
 import { EnrolPage } from "../auth/EnrolPage";
@@ -47,6 +50,15 @@ export const routes: RouteObject[] = [
               { path: "team", element: <Navigate to="/team/presence" replace /> },
               { path: "team/presence", element: <PresencePage /> },
               { path: "team/shifts", element: <TeamShiftsPage /> },
+            ],
+          },
+          {
+            element: <RequireRole needs="CompanyAdmin" />,
+            children: [
+              { path: "admin", element: <Navigate to="/admin/employees" replace /> },
+              { path: "admin/employees", element: <EmployeesPage /> },
+              { path: "admin/employees/:id", element: <EmployeePage /> },
+              { path: "admin/import", element: <ImportPage /> },
             ],
           },
           {
