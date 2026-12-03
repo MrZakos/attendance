@@ -5,8 +5,6 @@ namespace Attendance.Infrastructure.Tests;
 
 public sealed class DemoCredentialTests
 {
-    private const int AuthenticatorKeyBytes = 20;
-
     [Fact]
     public async Task EachDemoPasswordPassesThePasswordRulesForItsOwnName()
     {
@@ -19,15 +17,22 @@ public sealed class DemoCredentialTests
     }
 
     [Fact]
-    public void EveryRoleThatNeedsTwoStepsHasAKeyOfTwentyBytes()
+    public void OnlyTheFourDemoAccountsInTheirOwnPlacesAreDemoAccounts()
     {
-        string?[] keys = [.. DemoCredentials.All.Select(person => person.AuthenticatorKey)];
+        var company = DemoCredentials.CompanyId.Value;
+        var elsewhere = Guid.Parse("44454d4f-0000-4000-8000-0000000000ff");
 
-        keys.Count(key => key is null).ShouldBe(1);
-        DemoCredentials.Employee.AuthenticatorKey.ShouldBeNull();
-        foreach (var key in keys.OfType<string>())
+        DemoCredentials.IsDemoAccount(new AttendanceUser { UserName = "demo@platform", TenantId = null }).ShouldBeTrue();
+        foreach (var name in new[] { "admin@demo", "manager@demo", "employee@demo" })
         {
-            Base32.Decode(key).Length.ShouldBe(AuthenticatorKeyBytes, key);
+            DemoCredentials.IsDemoAccount(new AttendanceUser { UserName = name, TenantId = company }).ShouldBeTrue(name);
+            DemoCredentials.IsDemoAccount(new AttendanceUser { UserName = name, TenantId = elsewhere }).ShouldBeFalse(name);
+            DemoCredentials.IsDemoAccount(new AttendanceUser { UserName = name, TenantId = null }).ShouldBeFalse(name);
         }
+
+        DemoCredentials.IsDemoAccount(new AttendanceUser { UserName = "demo@platform", TenantId = company }).ShouldBeFalse();
+        DemoCredentials.IsDemoAccount(new AttendanceUser { UserName = "visitor@demo", TenantId = company }).ShouldBeFalse();
+        DemoCredentials.IsDemoAccount(new AttendanceUser { UserName = "Admin@demo", TenantId = company }).ShouldBeFalse();
+        DemoCredentials.IsDemoAccount(new AttendanceUser { UserName = "operator@platform", TenantId = null }).ShouldBeFalse();
     }
 }

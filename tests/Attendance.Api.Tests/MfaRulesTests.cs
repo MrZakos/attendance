@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Security.Claims;
 using Attendance.Api.Auth;
+using Attendance.Infrastructure.Accounts;
+using Attendance.Infrastructure.Demo;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.Options;
 
@@ -34,10 +36,24 @@ public sealed class MfaRulesTests
         SessionFacts.SignedInWithin(Principal(true, true, Now.AddMinutes(minutesFromNow)), TimeSpan.FromMinutes(10), Now).ShouldBe(fresh);
 
     [Theory]
-    [InlineData(true, -11)]
-    [InlineData(false, -1)]
-    public async Task ASensitiveChangeNeedsATwoStepSignInWithinTenMinutes(bool mfaPerformed, int minutesFromNow) =>
-        (await NewFreshSignIn().AllowsAsync(Principal(true, mfaPerformed, Now.AddMinutes(minutesFromNow)))).ShouldBeFalse();
+    [InlineData(true, true, -11)]
+    [InlineData(true, false, -1)]
+    [InlineData(false, false, -11)]
+    public async Task ASensitiveChangeNeedsASatisfiedSignInWithinTenMinutes(bool mfaRequired, bool mfaPerformed, int minutesFromNow) =>
+        (await NewFreshSignIn().AllowsAsync(Principal(mfaRequired, mfaPerformed, Now.AddMinutes(minutesFromNow)))).ShouldBeFalse();
+
+    [Fact]
+    public async Task TheFourDemoAccountsNeedNoSecondStep()
+    {
+        var policy = new MfaPolicy(null!, null!);
+        var company = DemoCredentials.CompanyId.Value;
+
+        (await policy.IsRequiredAsync(new AttendanceUser { UserName = DemoCredentials.Operator.SignInName })).ShouldBeFalse();
+        foreach (var person in new[] { DemoCredentials.Admin, DemoCredentials.Manager, DemoCredentials.Employee })
+        {
+            (await policy.IsRequiredAsync(new AttendanceUser { UserName = person.SignInName, TenantId = company })).ShouldBeFalse();
+        }
+    }
 
     [Theory]
     [InlineData(true, -11)]
