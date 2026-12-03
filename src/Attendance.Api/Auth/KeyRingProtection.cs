@@ -27,7 +27,7 @@ public static class KeyRingProtection
             throw new InvalidOperationException($"{KeyIdSetting} must be the versionless https address of a Key Vault key: https://<vault>/keys/<name>.");
         }
 
-        return dataProtection.ProtectKeysWithAzureKeyVault(new Uri(keyId), Credential(configuration[ClientIdSetting]));
+        return dataProtection.ProtectKeysWithAzureKeyVault(new Uri(keyId), new ManagedIdentityCredential(IdentityFor(configuration[ClientIdSetting])));
     }
 
     public static bool IsVersionlessKeyId([NotNullWhen(true)] string? keyId) =>
@@ -40,9 +40,9 @@ public static class KeyRingProtection
         && address.Segments is ["/", KeysSegment, var name]
         && IsKeyName(name);
 
+    internal static ManagedIdentityId IdentityFor(string? clientId) =>
+        string.IsNullOrEmpty(clientId) ? ManagedIdentityId.SystemAssigned : ManagedIdentityId.FromUserAssignedClientId(clientId);
+
     private static bool IsKeyName(string name) =>
         name.Length is > 0 and <= LongestKeyName && name.All(character => char.IsAsciiLetterOrDigit(character) || character == '-');
-
-    private static ManagedIdentityCredential Credential(string? clientId) =>
-        new ManagedIdentityCredential(string.IsNullOrEmpty(clientId) ? ManagedIdentityId.SystemAssigned : ManagedIdentityId.FromUserAssignedClientId(clientId));
 }

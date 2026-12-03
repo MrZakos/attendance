@@ -50,6 +50,13 @@ public sealed class KeyRingProtectionTests
         KeyManagement(KeyId, development).XmlEncryptor.ShouldNotBeNull().GetType().Assembly
             .ShouldBe(typeof(AzureDataProtectionKeyVaultKeyBuilderExtensions).Assembly);
 
+    [Theory]
+    [InlineData("8f0b6c1e-4d2a-4f3b-9c5d-7e6a1b2c3d4e", "ClientId 8f0b6c1e-4d2a-4f3b-9c5d-7e6a1b2c3d4e")]
+    [InlineData("", "SystemAssigned")]
+    [InlineData(null, "SystemAssigned")]
+    public void TheKeyIsReadWithTheIdentityNamedByAzureClientId(string? clientId, string identity) =>
+        KeyRingProtection.IdentityFor(clientId).ToString().ShouldBe(identity);
+
     private static KeyManagementOptions KeyManagement(string? keyId, bool development)
     {
         var configuration = new ConfigurationBuilder()
