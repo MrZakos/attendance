@@ -1,0 +1,209 @@
+import ErrorOutline from "@mui/icons-material/ErrorOutlineOutlined";
+import PlayCircleOutline from "@mui/icons-material/PlayCircleOutlined";
+import Box from "@mui/material/Box";
+import ButtonBase from "@mui/material/ButtonBase";
+import Table from "@mui/material/Table";
+import TableBody from "@mui/material/TableBody";
+import TableCell from "@mui/material/TableCell";
+import TableHead from "@mui/material/TableHead";
+import TableRow from "@mui/material/TableRow";
+import { useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useTranslation } from "react-i18next";
+import { addDays, formatCalendarDate, periodOf, weeksOf, type Period } from "../format/calendar";
+import type { TimesheetDay } from "./clocking";
+import { useDuration } from "./ShiftParts";
+
+const steps: Readonly<Record<string, number>> = {
+  ArrowLeft: -1,
+  ArrowRight: 1,
+  ArrowUp: -7,
+  ArrowDown: 7,
+};
+
+function targetOf(key: string, date: string): string | undefined {
+  const step = steps[key];
+  if (step !== undefined) {
+    return addDays(date, step);
+  }
+
+  if (key === "Home") {
+    return periodOf("week", date).from;
+  }
+
+  return key === "End" ? periodOf("week", date).to : undefined;
+}
+
+export function MonthGrid({
+  period,
+  chosen,
+  today,
+  days,
+  labelledBy,
+  onChoose,
+}: {
+  period: Period;
+  chosen: string;
+  today: string;
+  days: readonly TimesheetDay[];
+  labelledBy: string;
+  onChoose: (date: string) => void;
+}) {
+  const { i18n } = useTranslation("clock");
+  const table = useRef<HTMLTableElement>(null);
+  const [focused, setFocused] = useState<string>();
+  const byDate = new Map(days.map((day) => [day.date, day]));
+  const weeks = weeksOf(period);
+  const firstMonday = periodOf("week", period.from).from;
+  const weekdays = [0, 1, 2, 3, 4, 5, 6].map((offset) => addDays(firstMonday, offset));
+  const tabStop =
+    focused !== undefined && focused >= period.from && focused <= period.to ? focused : chosen;
+
+  const move = (event: KeyboardEvent, date: string) => {
+    const target = targetOf(event.key, date);
+    if (target === undefined) {
+      return;
+    }
+
+    event.preventDefault();
+    const next = target < period.from ? period.from : target > period.to ? period.to : target;
+    setFocused(next);
+    table.current?.querySelector<HTMLElement>(`[data-date="${next}"]`)?.focus();
+  };
+
+  return (
+    <Table
+      ref={table}
+      aria-labelledby={labelledBy}
+      padding="none"
+      sx={{ tableLayout: "fixed", "& td, & th": { border: 0 } }}
+    >
+      <TableHead>
+        <TableRow>
+          {weekdays.map((weekday) => (
+            <TableCell
+              key={weekday}
+              abbr={formatCalendarDate(weekday, i18n.language, { weekday: "long" })}
+              align="center"
+              sx={{ pb: 0.5, color: "text.secondary", typography: "caption", fontWeight: 600 }}
+            >
+              {formatCalendarDate(weekday, i18n.language, { weekday: "short" })}
+            </TableCell>
+          ))}
+        </TableRow>
+      </TableHead>
+      <TableBody>
+        {weeks.map((week, row) => (
+          <TableRow key={week.find((date) => date !== null) ?? row}>
+            {week.map((date, column) => (
+              <TableCell key={date ?? `empty-${column}`} sx={{ p: 0.25 }}>
+                {date !== null && (
+                  <DayButton
+                    date={date}
+                    day={byDate.get(date)}
+                    chosen={date === chosen}
+                    today={date === today}
+                    tabStop={date === tabStop}
+                    onChoose={onChoose}
+                    onFocus={setFocused}
+                    onMove={move}
+                  />
+                )}
+              </TableCell>
+            ))}
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  );
+}
+
+function DayButton({
+  date,
+  day,
+  chosen,
+  today,
+  tabStop,
+  onChoose,
+  onFocus,
+  onMove,
+}: {
+  date: string;
+  day: TimesheetDay | undefined;
+  chosen: boolean;
+  today: boolean;
+  tabStop: boolean;
+  onChoose: (date: string) => void;
+  onFocus: (date: string) => void;
+  onMove: (event: KeyboardEvent, date: string) => void;
+}) {
+  const { t, i18n } = useTranslation("clock");
+  const duration = useDuration();
+  const list = useMemo(
+    () => new Intl.ListFormat(i18n.language, { type: "unit", style: "short" }),
+    [i18n.language],
+  );
+  const shifts = day?.shifts ?? [];
+  const total = day?.totalSeconds ?? 0;
+  const missing = shifts.some((shift) => shift.status === "MissingClockOut");
+  const open = shifts.some((shift) => shift.status === "Open");
+  const label = list.format([
+    formatCalendarDate(date, i18n.language, { weekday: "long", day: "numeric", month: "long" }),
+    ...(total > 0 ? [duration(total)] : []),
+    ...(missing ? [t("shift.missingClockOut")] : []),
+    ...(open ? [t("shift.open")] : []),
+  ]);
+  const markColor = chosen ? "inherit" : undefined;
+
+  return (
+    <ButtonBase
+      data-date={date}
+      tabIndex={tabStop ? 0 : -1}
+      aria-label={label}
+      aria-pressed={chosen}
+      aria-current={today ? "date" : undefined}
+      onClick={() => onChoose(date)}
+      onFocus={() => onFocus(date)}
+      onKeyDown={(event) => onMove(event, date)}
+      sx={{
+        width: "100%",
+        minHeight: { xs: 52, sm: 64 },
+        display: "flex",
+        flexDirection: "column",
+        justifyContent: "flex-start",
+        gap: 0.25,
+        py: 0.5,
+        borderRadius: 1,
+        border: 1,
+        borderColor: "divider",
+        ...(today && { outline: 2, outlineColor: "primary.main", outlineOffset: -2 }),
+        ...(chosen
+          ? { bgcolor: "primary.main", color: "primary.contrastText", borderColor: "primary.main" }
+          : { "&:hover": { bgcolor: "action.hover" } }),
+        "&.Mui-focusVisible": {
+          outline: 3,
+          outlineColor: "primary.dark",
+          outlineOffset: 1,
+        },
+      }}
+    >
+      <Box component="span" aria-hidden sx={{ typography: "body2", fontWeight: 600 }}>
+        {formatCalendarDate(date, i18n.language, { day: "numeric" })}
+      </Box>
+      {total > 0 && (
+        <Box
+          component="span"
+          aria-hidden
+          sx={{ typography: "caption", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}
+        >
+          {duration(total)}
+        </Box>
+      )}
+      {(missing || open) && (
+        <Box component="span" aria-hidden sx={{ display: "flex", gap: 0.25 }}>
+          {missing && <ErrorOutline color={markColor ?? "warning"} sx={{ fontSize: 16 }} />}
+          {open && <PlayCircleOutline color={markColor ?? "primary"} sx={{ fontSize: 16 }} />}
+        </Box>
+      )}
+    </ButtonBase>
+  );
+}

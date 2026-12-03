@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { addDays, daysOf, isCalendarDate, movePeriod, periodOf, todayIn } from "./calendar";
+import {
+  addDays,
+  daysOf,
+  isCalendarDate,
+  movePeriod,
+  periodOf,
+  todayIn,
+  weeksOf,
+} from "./calendar";
 
 describe("calendar days", () => {
   it("are real dates only", () => {
@@ -49,5 +57,39 @@ describe("a timesheet period", () => {
       "2026-10-25",
       "2026-10-26",
     ]);
+  });
+
+  it("lays a month out in weeks from Monday, leaving other months' days empty", () => {
+    const december = weeksOf(periodOf("month", "2026-12-17"));
+    expect(december).toHaveLength(5);
+    expect(december[0]).toEqual([
+      null,
+      "2026-12-01",
+      "2026-12-02",
+      "2026-12-03",
+      "2026-12-04",
+      "2026-12-05",
+      "2026-12-06",
+    ]);
+    expect(december[4]).toEqual([
+      "2026-12-28",
+      "2026-12-29",
+      "2026-12-30",
+      "2026-12-31",
+      null,
+      null,
+      null,
+    ]);
+
+    const february = weeksOf(periodOf("month", "2027-02-10"));
+    expect(february).toHaveLength(4);
+    expect(february[0]?.[0]).toBe("2027-02-01");
+    expect(february[3]?.[6]).toBe("2027-02-28");
+
+    const may = weeksOf(periodOf("month", "2026-05-10"));
+    expect(may).toHaveLength(5);
+    expect(may[0]?.slice(0, 5)).toEqual([null, null, null, null, "2026-05-01"]);
+    expect(may[4]?.[6]).toBe("2026-05-31");
+    expect(may.flat().filter((day) => day !== null)).toHaveLength(31);
   });
 });

@@ -131,6 +131,24 @@ public sealed class ClockFlowTests(AppHostFixture fixture, BrowserFixture browse
         await Expect(web.Page.GetByText("07:00 – ohne Ausstempelung")).ToBeVisibleAsync();
         await Expect(web.Page.GetByText("Ausstempelung fehlt")).ToBeVisibleAsync();
         await web.ScreenshotEveryLookAsync("timesheet");
+
+        await web.Page.GotoAsync("/timesheet?date=2026-11-30");
+        var november = web.Page.GetByRole(AriaRole.Table, new PageGetByRoleOptions { Name = "November 2026" });
+        await Expect(november.GetByRole(AriaRole.Button, new LocatorGetByRoleOptions { NameRegex = WebPage.Pattern(@"^Montag, 30\. November\W+8:30 h$") }))
+            .ToHaveAttributeAsync("aria-pressed", "true");
+        await Expect(web.Page.GetByText("08:00 – 16:30")).ToBeVisibleAsync();
+
+        await web.Page.GotoAsync("/timesheet?date=2026-12-02");
+        var december = web.Page.GetByRole(AriaRole.Table, new PageGetByRoleOptions { Name = "Dezember 2026" });
+        var flagged = december.GetByRole(AriaRole.Button, new LocatorGetByRoleOptions { NameRegex = WebPage.Pattern(@"^Dienstag, 1\. Dezember\W+Ausstempelung fehlt$") });
+        await Expect(flagged).ToHaveAttributeAsync("aria-pressed", "false");
+        await Expect(december.GetByRole(AriaRole.Button)).ToHaveCountAsync(31);
+        await web.ScreenshotEveryLookAsync("timesheet-month");
+
+        await flagged.ClickAsync();
+        await Expect(flagged).ToHaveAttributeAsync("aria-pressed", "true");
+        await Expect(web.Page.GetByText("07:00 – ohne Ausstempelung")).ToBeVisibleAsync();
+        await Expect(web.Page).ToHaveURLAsync(WebPage.Pattern(@"/timesheet\?view=month&date=2026-12-01$"));
         await web.ShouldBeCleanAsync();
     }
 

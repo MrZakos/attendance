@@ -7,11 +7,10 @@ import Link from "@mui/material/Link";
 import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink, useSearchParams } from "react-router";
 import { FailureError, failureFromError, failureOf } from "../api/problems";
-import type { components } from "../api/schema";
 import { useServices } from "../app/services";
 import { displayTimeZone, platformTimeZone, useSession } from "../auth/session";
 import {
@@ -28,10 +27,9 @@ import {
 import { shownTimeZone } from "../format/dateTime";
 import { LoadFailure, Loading } from "../layout/LoadState";
 import { PeriodControls } from "../layout/PeriodControls";
-import { timesheetQueryKey, type Shift } from "./clocking";
+import { timesheetQueryKey, type Shift, type TimesheetDay } from "./clocking";
+import { MonthGrid } from "./MonthGrid";
 import { ShiftChips, useDuration, useShiftTimes } from "./ShiftParts";
-
-type TimesheetDay = components["schemas"]["TimesheetDayResponse"];
 
 export function TimesheetPage() {
   const { t, i18n } = useTranslation("clock");
@@ -40,9 +38,10 @@ export function TimesheetPage() {
   const [params, setParams] = useSearchParams();
   const zone = session === undefined ? platformTimeZone : displayTimeZone(session);
   const [today] = useState(() => todayIn(zone));
+  const headingId = useId();
   const requestedView = params.get("view");
   const requestedDate = params.get("date");
-  const view: PeriodView = isPeriodView(requestedView) ? requestedView : "week";
+  const view: PeriodView = isPeriodView(requestedView) ? requestedView : "month";
   const date = isCalendarDate(requestedDate) ? requestedDate : today;
   const period = periodOf(view, date);
   const duration = useDuration();
@@ -62,6 +61,7 @@ export function TimesheetPage() {
 
   const go = (nextView: PeriodView, nextDate: string) =>
     setParams({ view: nextView, date: nextDate });
+  const shownZone = shownTimeZone(sheet.data?.timeZone ?? platformTimeZone, platformTimeZone);
 
   return (
     <Container maxWidth="md" sx={{ py: 3 }}>
@@ -70,7 +70,7 @@ export function TimesheetPage() {
           {t("timesheet.title")}
         </Typography>
         <PeriodControls view={view} date={date} zone={zone} onChange={go} />
-        <Typography variant="h5" component="h2" aria-live="polite">
+        <Typography id={headingId} variant="h5" component="h2" aria-live="polite">
           {formatPeriod(view, period, i18n.language)}
         </Typography>
         {sheet.data === undefined ? (
@@ -96,12 +96,27 @@ export function TimesheetPage() {
                 </Typography>
               </CardContent>
             </Card>
-            <Days
-              view={view}
-              period={period}
-              days={sheet.data.days}
-              zone={shownTimeZone(sheet.data.timeZone, platformTimeZone)}
-            />
+            {view === "month" ? (
+              <>
+                <MonthGrid
+                  period={period}
+                  chosen={date}
+                  today={today}
+                  days={sheet.data.days}
+                  labelledBy={headingId}
+                  onChoose={(chosen) =>
+                    setParams({ view: "month", date: chosen }, { replace: true })
+                  }
+                />
+                <Days
+                  period={periodOf("day", date)}
+                  days={sheet.data.days.filter((day) => day.date === date)}
+                  zone={shownZone}
+                />
+              </>
+            ) : (
+              <Days period={period} days={sheet.data.days} zone={shownZone} />
+            )}
           </>
         )}
       </Stack>
@@ -110,21 +125,17 @@ export function TimesheetPage() {
 }
 
 function Days({
-  view,
   period,
   days,
   zone,
 }: {
-  view: PeriodView;
   period: Period;
   days: readonly TimesheetDay[];
   zone: string;
 }) {
   const { t } = useTranslation("clock");
   const byDate = new Map(days.map((day) => [day.date, day]));
-  const shown = daysOf(period).filter(
-    (date) => view !== "month" || (byDate.get(date)?.shifts.length ?? 0) > 0,
-  );
+  const shown = daysOf(period);
   const anyVoided = days.some((day) => day.shifts.some((shift) => shift.status === "Voided"));
 
   if (shown.length === 0) {

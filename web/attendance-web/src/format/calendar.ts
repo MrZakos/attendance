@@ -83,6 +83,23 @@ export function daysOf(period: Period): string[] {
   return days;
 }
 
+export function weeksOf(period: Period): (string | null)[][] {
+  const shown = daysOf({
+    from: periodOf("week", period.from).from,
+    to: periodOf("week", period.to).to,
+  });
+  const weeks: (string | null)[][] = [];
+  for (let start = 0; start < shown.length; start += 7) {
+    weeks.push(
+      shown
+        .slice(start, start + 7)
+        .map((day) => (day < period.from || day > period.to ? null : day)),
+    );
+  }
+
+  return weeks;
+}
+
 export function formatCalendarRange(period: Period, language: string): string {
   return dateTimeFormat(language, { dateStyle: "medium", timeZone: "UTC" }).formatRange(
     moment(period.from),
