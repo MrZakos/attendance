@@ -5,7 +5,7 @@
 **A multi-tenant employee attendance system in which no clock time comes from a device.** Employees clock in and out from a browser; the server takes every clock time from an external Europe/Zurich time source and stores it with its UTC offset. Many companies share one deployment, and each company's data is isolated twice: in EF Core and in SQL Server row-level security.
 
 - **Built with** .NET 11, Aspire 17, Minimal APIs, EF Core 11 on SQL Server, a YARP gateway, and Redis for job locks only. The browser app is React 19 with Vite, TypeScript 7 and MUI, served by the API from the same origin.
-- **Where it stands:** complete as a tested demo. Phases 0 to 7 are merged, and every functional requirement passes in the browser ([G2 report](docs/g2-report.md)). About 840 .NET tests and 292 web app tests run on every pull request; 229 of the .NET tests run end to end against real SQL Server and Redis, 29 of those in Chromium, where every screen is also checked against the WCAG A and AA rules. It is a demo proof of concept, not ready for paying customers: hardening (Phase 8) and hosting (Phase 9) are the [next steps](#next-steps).
+- **Where it stands:** complete as a tested demo. Phases 0 to 7 are merged, and every functional requirement passes in the browser ([G2 report](docs/g2-report.md)). About 890 .NET tests and 299 web app tests run on every pull request; 255 of the .NET tests run end to end against real SQL Server and Redis, 29 of those in Chromium, where every screen is also checked against the WCAG A and AA rules. It is a demo proof of concept, not ready for paying customers: hardening (Phase 8) and hosting (Phase 9) are the [next steps](#next-steps).
 - **Read more:**
   - [Specification and implementation plan](https://claude.ai/artifact/2Bn8VRswC8dcU11gqaxbWB), the source of truth;
   - [one-page summary](https://claude.ai/artifact/CeLc34fqBNeBV499VAE8mo);
@@ -59,6 +59,179 @@ Each process connects to SQL Server with its own login:
 | `attendance_api` | `attendance_app` | Per-table grants; clock events and audit events are insert-only; no schema rights |
 | `attendance_worker` | `attendance_jobs` | Reads only what its jobs need (no personnel numbers, no stored answers) and deletes expired idempotency keys; it writes shifts only through `security.FlagMissingClockOut`, which decides the sweep's rule itself |
 | the owner | `dbo` | Only the migrations job: the schema, both logins and the demo accounts |
+
+### The AppHost
+
+[`src/Attendance.AppHost/Program.cs`](src/Attendance.AppHost/Program.cs) starts the whole system with `aspire run`: SQL Server and Redis as containers, the migrations job, the API, the gateway, the worker, Prometheus, and, unless switched off, Grafana and the web app's dev server. With `aspire publish` it writes the Azure setup instead: Container Apps, Azure SQL, and Key Vault with the secrets and roles of the migrations job, the API and the worker (the gateway gets none) and the key that wraps the data protection keys; the provided Redis comes in through its connection string.
+
+<details>
+<summary>The whole <code>Program.cs</code></summary>
+
+```csharp
+using Aspire.Hosting.Azure;
+using Attendance.AppHost;
+using Azure.Provisioning.KeyVault;
+
+const string DatabaseName = "attendance";
+const string ApiConnectionName = "attendance-api";
+const string ApiLoginName = "attendance_api";
+const string WorkerConnectionName = "attendance-worker";
+const string WorkerLoginName = "attendance_worker";
+const string PrometheusSetting = "Observability__PrometheusOtlpEndpoint";
+const string OperatorActivationCodeSetting = "Platform__Operator__ActivationCode";
+const string KeyVaultKeyIdSetting = "DataProtection__KeyVaultKeyId";
+const int WebDevServerPort = 5173;
+const string WebAppDirectory = "../../web/attendance-web";
+
+var builder = DistributedApplication.CreateBuilder(args);
+
+IResourceBuilder<IResourceWithConnectionString> redis = builder.ExecutionContext.IsPublishMode
+    ? builder.AddConnectionString("redis")
+    : builder.AddRedis("redis");
+
+IResourceBuilder<SqlServerServerResource>? localSqlServer = null;
+var database = builder.AddAzureSqlServer("sql")
+    .RunAsContainer(container => localSqlServer = container)
+    .AddDatabase(DatabaseName);
+
+var operatorSignInName = builder.AddParameter("operator-sign-in-name", "operator@platform", publishValueAsDefault: true);
+var operatorActivationCode = builder.AddParameter(
+    "operator-activation-code",
+    new GenerateParameterDefault { MinLength = 20, Lower = false, Special = false, MinUpper = 1, MinNumeric = 1 },
+    secret: true,
+    persist: true);
+
+var demoAccounts = builder.AddParameter("demo-accounts", "true", publishValueAsDefault: true);
+
+var migrations = builder.AddDotnetProject("migrations", "../Attendance.MigrationService/Attendance.MigrationService.csproj")
+    .WithReference(database)
+    .WithEnvironment("Platform__Operator__SignInName", operatorSignInName)
+    .WithEnvironment("Demo__Enabled", demoAccounts)
+    .WaitFor(database);
+
+var passkeyServerDomain = builder.AddParameter("passkey-server-domain", "localhost");
+
+var api = builder.AddDotnetProject("api", "../Attendance.Api/Attendance.Api.csproj")
+    .WaitForCompletion(migrations)
+    .WithEnvironment("Auth__PasskeyServerDomain", passkeyServerDomain)
+    .WithHttpHealthCheck("/health")
+    .DisableForwardedHeaders();
+
+var gateway = builder.AddDotnetProject("gateway", "../Attendance.Gateway/Attendance.Gateway.csproj")
+    .WithReference(api)
+    .WaitFor(api)
+    .WithHttpHealthCheck("/health")
+    .WithExternalHttpEndpoints()
+    .DisableForwardedHeaders();
+
+var worker = builder.AddDotnetProject("worker", "../Attendance.Worker/Attendance.Worker.csproj")
+    .WaitForCompletion(migrations);
+
+if (localSqlServer is { Resource: var sqlServer })
+{
+    var loginPassword = new GenerateParameterDefault { MinLength = 24, Special = false, MinLower = 1, MinUpper = 1, MinNumeric = 1 };
+    var apiPassword = builder.AddParameter("sql-api-password", loginPassword, secret: true, persist: true);
+    var workerPassword = builder.AddParameter("sql-worker-password", loginPassword, secret: true, persist: true);
+
+    worker.WithReference(redis).WaitFor(redis);
+    migrations
+        .WithEnvironment(OperatorActivationCodeSetting, operatorActivationCode)
+        .WithEnvironment("Database__ApiLogin__Name", ApiLoginName)
+        .WithEnvironment("Database__ApiLogin__Password", apiPassword)
+        .WithEnvironment("Database__WorkerLogin__Name", WorkerLoginName)
+        .WithEnvironment("Database__WorkerLogin__Password", workerPassword);
+    var sqlEndpoint = sqlServer.PrimaryEndpoint;
+    api.WithEnvironment(
+        $"ConnectionStrings__{ApiConnectionName}",
+        ReferenceExpression.Create(
+            $"Server={sqlEndpoint.Property(EndpointProperty.IPV4Host)},{sqlEndpoint.Property(EndpointProperty.Port)};Database={DatabaseName};User ID={ApiLoginName};Password={apiPassword};TrustServerCertificate=true"));
+    worker.WithEnvironment(
+        $"ConnectionStrings__{WorkerConnectionName}",
+        ReferenceExpression.Create(
+            $"Server={sqlEndpoint.Property(EndpointProperty.IPV4Host)},{sqlEndpoint.Property(EndpointProperty.Port)};Database={DatabaseName};User ID={WorkerLoginName};Password={workerPassword};TrustServerCertificate=true"));
+}
+else
+{
+    builder.AddAzureContainerAppEnvironment("aca");
+    var vault = builder.AddAzureKeyVault("vault");
+    var dataProtectionKey = builder.AddBicepTemplate("data-protection-key", "data-protection-key.bicep")
+        .WithParameter("keyVaultName", vault.Resource.NameOutputReference);
+
+    migrations
+        .WithEnvironment(OperatorActivationCodeSetting, VaultSecret(vault, operatorActivationCode))
+        .WithRoleAssignments(vault, KeyVaultBuiltInRole.KeyVaultSecretsUser);
+    api
+        .WithEnvironment($"ConnectionStrings__{ApiConnectionName}", VaultConnectionString(vault, builder.AddConnectionString(ApiConnectionName)))
+        .WithEnvironment(KeyVaultKeyIdSetting, dataProtectionKey.GetOutput("keyId"))
+        .WithRoleAssignments(vault, KeyVaultBuiltInRole.KeyVaultSecretsUser, KeyVaultBuiltInRole.KeyVaultCryptoServiceEncryptionUser);
+    worker
+        .WithEnvironment($"ConnectionStrings__{WorkerConnectionName}", VaultConnectionString(vault, builder.AddConnectionString(WorkerConnectionName)))
+        .WithEnvironment($"ConnectionStrings__{redis.Resource.Name}", VaultConnectionString(vault, redis))
+        .WithRoleAssignments(vault, KeyVaultBuiltInRole.KeyVaultSecretsUser);
+}
+
+if (!builder.ExecutionContext.IsPublishMode)
+{
+    var prometheus = builder.AddContainer("prometheus", "prom/prometheus", "v3.16.0")
+        .WithBindMount("observability/prometheus", "/etc/prometheus", isReadOnly: true)
+        .WithArgs("--config.file=/etc/prometheus/prometheus.yml", "--web.enable-otlp-receiver", "--storage.tsdb.retention.time=7d")
+        .WithHttpEndpoint(targetPort: 9090, name: "http")
+        .WithHttpHealthCheck("/-/ready");
+    var metrics = ReferenceExpression.Create($"{prometheus.GetEndpoint("http")}/api/v1/otlp/v1/metrics");
+    api.WithEnvironment(PrometheusSetting, metrics);
+    gateway.WithEnvironment(PrometheusSetting, metrics);
+    worker.WithEnvironment(PrometheusSetting, metrics);
+
+    if (!string.Equals(builder.Configuration["Web:DevServer"], "false", StringComparison.OrdinalIgnoreCase))
+    {
+        await NodeRequirement.EnsureAsync(Path.GetFullPath(Path.Combine(builder.AppHostDirectory, WebAppDirectory)), CancellationToken.None);
+        builder.AddViteApp("web", WebAppDirectory)
+            .WithNpm(installCommand: "ci")
+            .WithEndpoint("http", endpoint =>
+            {
+                endpoint.Port = WebDevServerPort;
+                endpoint.IsProxied = false;
+            })
+            .WithEnvironment("ATTENDANCE_GATEWAY", gateway.GetEndpoint("http"))
+            .WaitFor(gateway);
+    }
+
+    if (!string.Equals(builder.Configuration["Observability:Grafana"], "false", StringComparison.OrdinalIgnoreCase))
+    {
+        var grafanaPassword = builder.AddParameter(
+            "grafana-admin-password",
+            new GenerateParameterDefault { MinLength = 20, Special = false, MinLower = 1, MinUpper = 1, MinNumeric = 1 },
+            secret: true,
+            persist: true);
+        builder.AddContainer("grafana", "grafana/grafana", "13.3.1")
+            .WithBindMount("observability/grafana/provisioning/datasources", "/etc/grafana/provisioning/datasources", isReadOnly: true)
+            .WithBindMount("observability/grafana/provisioning/dashboards", "/etc/grafana/provisioning/dashboards", isReadOnly: true)
+            .WithBindMount("observability/grafana/dashboards", "/var/lib/grafana/dashboards", isReadOnly: true)
+            .WithEnvironment("PROMETHEUS_URL", prometheus.GetEndpoint("http"))
+            .WithEnvironment("GF_SECURITY_ADMIN_PASSWORD", grafanaPassword)
+            .WithEnvironment("GF_AUTH_ANONYMOUS_ENABLED", "true")
+            .WithEnvironment("GF_AUTH_ANONYMOUS_ORG_ROLE", "Viewer")
+            .WithEnvironment("GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH", "/var/lib/grafana/dashboards/attendance.json")
+            .WithEnvironment("GF_PLUGINS_PREINSTALL_DISABLED", "true")
+            .WithEnvironment("GF_ANALYTICS_REPORTING_ENABLED", "false")
+            .WithEnvironment("GF_ANALYTICS_CHECK_FOR_UPDATES", "false")
+            .WithEnvironment("GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES", "false")
+            .WithHttpEndpoint(targetPort: 3000, name: "http")
+            .WithHttpHealthCheck("/api/health")
+            .WaitFor(prometheus);
+    }
+}
+
+await builder.Build().RunAsync();
+
+static IAzureKeyVaultSecretReference VaultSecret(IResourceBuilder<AzureKeyVaultResource> vault, IResourceBuilder<ParameterResource> secret) =>
+    vault.AddSecret($"{secret.Resource.Name}-secret", secret.Resource.Name, secret).Resource;
+
+static IAzureKeyVaultSecretReference VaultConnectionString(IResourceBuilder<AzureKeyVaultResource> vault, IResourceBuilder<IResourceWithConnectionString> connection) =>
+    vault.AddSecret($"{connection.Resource.Name}-secret", connection.Resource.Name, connection.Resource.ConnectionStringExpression).Resource;
+```
+
+</details>
 
 ### Company isolation
 
@@ -264,7 +437,7 @@ The system is **complete as a tested demo, and not ready for paying customers ye
 - **Accessibility:** every screen the browser tests capture, in both languages on a phone and a desktop, passes axe-core's WCAG 2.0, 2.1 and 2.2 A and AA rules.
 - **Demo:** one documented account per role, put back into its documented state by every migrations run, and switched off with one parameter.
 - **Observability:** health checks, OpenTelemetry to the Aspire dashboard, and a local Prometheus and Grafana dashboard.
-- **CI on every pull request:** a build with analyzers and warnings as errors; about 840 .NET tests, 229 of them end to end against real SQL Server and Redis, and 292 web app tests; a secret scan. The live time-source contract tests run nightly and on demand.
+- **CI on every pull request:** a build with analyzers and warnings as errors; about 890 .NET tests, 255 of them end to end against real SQL Server and Redis, and 299 web app tests; a secret scan. The live time-source contract tests run nightly and on demand.
 - **Security documentation:** a [STRIDE threat model](docs/threat-model.md) and a [decision record](DECISIONS.md).
 
 ### Rate limits
@@ -361,7 +534,7 @@ npm test
 - `web/attendance-web` (Vitest): the antiforgery token (shared, sent on writes only, dropped after a 401 and retried once after a refusal), problem messages, the return path after sign-in, the first language and both languages' texts, times in the company's zone, the sign-in page with every second step, activation and the password rules, enrolment with the recovery codes, the account page, the sign-in again before a change (someone else's passkey reloads the app), the operator's companies, the clock (a key kept while an answer may have gone through and dropped once the status shows the action took effect, after 10 minutes or when the other action is tapped, a new one after a final answer, one retry when the server was busy, a countdown while the time service is down, a start entered by hand), the timesheet periods (Monday weeks, whole months, today in the company's zone, a broken address falling back), the month calendar (each day's time and marks, the chosen day's shifts below without a new request, one tab stop, arrow keys kept inside the month), each shift's history (an open shift, a void), the admin's employee list, adding a person, edits with a second save after a sign-in changed the version, deactivation, resets and the data export, the CSV import's checks and reports, the teams page with its name and manager dialogs, the settings form (only changed fields, ranges, a 412), the audit log (names and labels, the action and person filters, links that lead back, details, paging), the payroll samples (lock, reopen with a reason, both downloads, month navigation), the offset in the hour that repeats, the reads worth retrying, the app's pages and the navigation, and a failed sign-out.
 - `tests/Attendance.Api.Tests`: the OpenAPI document against `docs/openapi/v1.json`, in process; the web app's hosting: a fresh nonce on every page, no spelling of the page's path without its policy, assets cached for a year and missing ones answered before authentication, the paths kept for the API, and a missing build; the production cookie settings, the MFA and passkey rules (the 10-minute rule for sensitive changes included), problem codes, the JSON context and the Idempotency-Key header; the payroll samples: month values, the sample table, the CSV file and the XLSX workbook, checked by the Open XML validator; the data export's file name, and a walk over its types that finds no secret field.
 - `tests/Attendance.Gateway.Tests`: the gateway on a real Kestrel against a stub API: the per-address allowance, requests in flight, body size, the time limits (the import route's included), its own health, the client address it forwards, the security headers, and reading assets outside the token bucket but not outside the requests in flight; plus the address grouping and the trusted forwarded headers shared with the API.
-- `tests/Attendance.Architecture.Tests`: the layer rules (Domain, then Application, then Infrastructure; no layer depends on a host).
+- `tests/Attendance.Architecture.Tests`: the layer rules (Domain, then Application, then Infrastructure; no layer depends on a host), and that the README shows the AppHost's `Program.cs` exactly as it is.
 - `tests/Attendance.EndToEnd.Tests` needs Docker. It starts the whole AppHost once through Aspire.Hosting.Testing, with real SQL Server and Redis containers, and checks:
   - company isolation: the query filter and row-level security;
   - pooled and killed connections, insert-only evidence, shift constraints, DST round trips and the idempotency store;
