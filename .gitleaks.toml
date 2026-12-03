@@ -4,7 +4,7 @@ title = "Attendance secret scan"
 useDefault = true
 
 [[allowlists]]
-description = "Demo accounts published in the README on purpose (owner decision 2026-12-01); they stop working once demo-accounts is false"
+description = "Demo passwords published in the README on purpose (owner decision 2026-12-01), and the demo authenticator keys they replaced on 2026-12-03, which stay in the history; they stop working once demo-accounts is false"
 regexTarget = "secret"
 regexes = [
   '''^(Platform-Tour-2026|Company-Tour-2026|Team-Tour-2026|Staff-Tour-2026)$''',

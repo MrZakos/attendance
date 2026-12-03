@@ -1,6 +1,7 @@
 using Attendance.Application.Companies;
 using Attendance.Domain.Identity;
 using Attendance.Infrastructure.Accounts;
+using Attendance.Infrastructure.Demo;
 using Microsoft.AspNetCore.Identity;
 
 namespace Attendance.Api.Auth;
@@ -19,6 +20,11 @@ public sealed class MfaPolicy(UserManager<AttendanceUser> users, ICompanyRegistr
     public async Task<bool> IsRequiredAsync(AttendanceUser user)
     {
         ArgumentNullException.ThrowIfNull(user);
+
+        if (DemoCredentials.IsDemoAccount(user))
+        {
+            return false;
+        }
 
         var roles = await users.GetRolesAsync(user);
         var companyRule = user.TenantId is { } company

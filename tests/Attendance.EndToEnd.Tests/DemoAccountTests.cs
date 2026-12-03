@@ -14,7 +14,6 @@ public sealed class DemoAccountTests(AppHostFixture fixture)
 {
     private const string Actor = "system:demo-accounts";
     private const string DemoNames = "(N'demo@platform', N'admin@demo', N'manager@demo', N'employee@demo')";
-    private readonly Dictionary<string, long> _usedSteps = new(StringComparer.Ordinal);
 
     [Fact]
     public async Task TheReadmeAccountsWorkAndComeBackAfterVisitorsBreakThem()
@@ -63,18 +62,18 @@ public sealed class DemoAccountTests(AppHostFixture fixture)
     private async Task<(string ResetCode, SoftwarePasskey Passkey, Guid VisitorCompany)> BreakAsVisitorsWouldAsync(CancellationToken cancellationToken)
     {
         var signedIn = await SignInAllAsync(cancellationToken);
-        var (platform, admin, employee) = (signedIn[0], signedIn[1], signedIn[3]);
+        var (platform, admin, manager, employee) = (signedIn[0], signedIn[1], signedIn[2], signedIn[3]);
         var company = new People.Company(DemoCredentials.CompanyId, DemoCredentials.CompanyCode, DemoCredentials.Admin.SignInName, admin);
         var managerId = await fixture.EmployeeIdAsync(DemoCredentials.Manager.SignInName, cancellationToken);
         var employeeId = await fixture.EmployeeIdAsync(DemoCredentials.Employee.SignInName, cancellationToken);
 
+        await manager.EnrolAuthenticatorAsync(cancellationToken);
+
         var resetCode = (await AnsweredAsync(admin.PostAsync($"{Employees.Path}/{managerId}/activation-code", null, cancellationToken)))
             .GetProperty("activationCode").GetString()!;
-        await AnsweredAsync(admin.PostAsync($"{Employees.Path}/{managerId}/second-factor/reset", null, cancellationToken));
         await employee.EnrolAuthenticatorAsync(cancellationToken);
         await AnsweredAsync(admin.PostAsync($"{Employees.Path}/{employeeId}/deactivate", null, cancellationToken));
-        var team = DemoCredentials.TeamId.Value;
-        await AnsweredAsync(Teams.SetManagersAsync(company, team, await Teams.VersionAsync(company, team, cancellationToken), [], cancellationToken));
+        await ReplaceTheManagerWithAVisitorAsync(company, cancellationToken);
         using (var settings = await admin.GetAsync("/api/v1/company/settings", cancellationToken))
         {
             await AnsweredAsync(admin.SendAsync(
@@ -85,7 +84,9 @@ public sealed class DemoAccountTests(AppHostFixture fixture)
                 ifMatch: settings.Headers.ETag!.Tag));
         }
 
+        await admin.EnrolAuthenticatorAsync(cancellationToken);
         var (visitorCompany, _) = await People.NewCompanyAsync(platform, cancellationToken);
+        await platform.EnrolAuthenticatorAsync(cancellationToken);
         var passkey = new SoftwarePasskey();
         await platform.AddPasskeyAsync(passkey, cancellationToken);
         await AnsweredAsync(platform.PostAsync("/auth/mfa/recovery-codes", null, cancellationToken));
@@ -115,6 +116,21 @@ public sealed class DemoAccountTests(AppHostFixture fixture)
         return (resetCode, passkey, visitorCompany);
     }
 
+    private async Task ReplaceTheManagerWithAVisitorAsync(People.Company company, CancellationToken cancellationToken)
+    {
+        var visitor = await People.HiredEmployeeAsync(company, "visitor", "Visitor", cancellationToken);
+        var team = DemoCredentials.TeamId.Value;
+        await AnsweredAsync(Teams.SetManagersAsync(
+            company,
+            team,
+            await Teams.VersionAsync(company, team, cancellationToken),
+            [await fixture.EmployeeIdAsync(visitor.SignInName, cancellationToken)],
+            cancellationToken));
+        using var browser = fixture.NewBrowser();
+        await browser.ActivateAsync(visitor.SignInName, visitor.Code, People.Password, cancellationToken);
+        (await browser.SignInAsync(visitor.SignInName, People.Password, cancellationToken)).ShouldBe(BrowserClient.EnrolMfa);
+    }
+
     private async Task<TenantStatus> StatusOfAsync(Guid company, CancellationToken cancellationToken) =>
         (TenantStatus)(byte)(await fixture.QueryAsync(
             "SELECT [Status] FROM [Tenants] WHERE [Id] = @company;",
@@ -136,9 +152,11 @@ public sealed class DemoAccountTests(AppHostFixture fixture)
         }
 
         (await CountAsync(
-            """
-            SELECT (SELECT COUNT(*) FROM [AspNetUserPasskeys] p JOIN [AspNetUsers] u ON u.[Id] = p.[UserId] WHERE u.[UserName] = N'demo@platform')
-                 + (SELECT COUNT(*) FROM [AspNetUserTokens] t JOIN [AspNetUsers] u ON u.[Id] = t.[UserId] WHERE u.[UserName] = N'demo@platform' AND t.[Name] = N'RecoveryCodes');
+            $"""
+            SELECT (SELECT COUNT(*) FROM [AspNetUsers] WHERE [UserName] IN {DemoNames} AND [TwoFactorEnabled] = 1)
+                 + (SELECT COUNT(*) FROM [AspNetUserPasskeys] p JOIN [AspNetUsers] u ON u.[Id] = p.[UserId] WHERE u.[UserName] IN {DemoNames})
+                 + (SELECT COUNT(*) FROM [AspNetUserTokens] t JOIN [AspNetUsers] u ON u.[Id] = t.[UserId]
+                    WHERE u.[UserName] IN {DemoNames} AND t.[Name] IN (N'AuthenticatorKey', N'RecoveryCodes', N'PendingAuthenticatorKey'));
             """,
             cancellationToken)).ShouldBe(0);
         foreach (var person in new[] { DemoCredentials.Manager, DemoCredentials.Employee })
@@ -175,32 +193,11 @@ public sealed class DemoAccountTests(AppHostFixture fixture)
     private async Task<BrowserClient> SignInAsync(DemoUser person, CancellationToken cancellationToken)
     {
         var browser = fixture.NewBrowser();
-        var next = await browser.SignInAsync(person.SignInName, person.Password, cancellationToken);
-        if (person.AuthenticatorKey is not { } key)
-        {
-            next.ShouldBe(BrowserClient.SignedIn, person.SignInName);
-            return browser;
-        }
-
-        next.ShouldBe(BrowserClient.Authenticator, person.SignInName);
-        var code = Totp.Code(key, await UnusedStepAsync(person.SignInName, cancellationToken));
-        using var step = await browser.PostAsync("/auth/sign-in/authenticator", new { code }, cancellationToken);
-        step.StatusCode.ShouldBe(HttpStatusCode.OK, $"{person.SignInName}: {await step.Content.ReadAsStringAsync(cancellationToken)}");
+        (await browser.SignInAsync(person.SignInName, person.Password, cancellationToken)).ShouldBe(BrowserClient.SignedIn, person.SignInName);
+        var session = await browser.SessionAsync(cancellationToken);
+        session.GetProperty("mfaRequired").GetBoolean().ShouldBeFalse(person.SignInName);
+        session.GetProperty("mfaSatisfied").GetBoolean().ShouldBeTrue(person.SignInName);
         return browser;
-    }
-
-    private async Task<long> UnusedStepAsync(string signInName, CancellationToken cancellationToken)
-    {
-        var step = _usedSteps.TryGetValue(signInName, out var used)
-            ? Math.Max(Totp.StepAt(DateTimeOffset.UtcNow), used + 1)
-            : Totp.StepAt(DateTimeOffset.UtcNow);
-        while (step > Totp.StepAt(DateTimeOffset.UtcNow) + 1)
-        {
-            await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken);
-        }
-
-        _usedSteps[signInName] = step;
-        return step;
     }
 
     private async Task<string> SnapshotAsync(CancellationToken cancellationToken)
@@ -251,12 +248,9 @@ public sealed class DemoAccountTests(AppHostFixture fixture)
             readme.ShouldContain(person.SignInName);
             readme.ShouldContain(person.Password);
             allowlist.ShouldContain(person.Password);
-            if (person.AuthenticatorKey is { } key)
-            {
-                readme.ShouldContain(Totp.AuthenticatorUri(AuthenticatorEnrollment.Issuer, person.SignInName, key));
-                allowlist.ShouldContain(key);
-            }
         }
+
+        readme.ShouldNotContain("otpauth://");
     }
 
     private static async Task ShouldAnswerAsync(BrowserClient browser, HttpStatusCode expected, CancellationToken cancellationToken)

@@ -408,43 +408,17 @@ public sealed partial class DemoAccounts(
     private static async Task<bool> RepairFactorsAsync(AccountRepair account, List<string> repaired, CancellationToken cancellationToken)
     {
         var user = await account.FreshAsync();
-        var extras = await account.Db.UserPasskeys.CountAsync(passkey => passkey.UserId == user.Id, cancellationToken)
-            + await account.Db.UserTokens.Where(token => token.UserId == user.Id).CountAsync(RecoveryCodes, cancellationToken);
-        if (account.Person.AuthenticatorKey is not { } key)
-        {
-            if (user.TwoFactorEnabled || extras > 0)
-            {
-                await account.Accounts.UnderCompanyLockAsync(
-                    Company,
-                    token => account.Accounts.ResetSecondFactorAsync(Company, IdOf(user), token),
-                    cancellationToken);
-                Note(repaired, "second-factor");
-            }
-
-            return true;
-        }
-
-        var keyMatches = user.TwoFactorEnabled && string.Equals(await account.Users.GetAuthenticatorKeyAsync(user), key, StringComparison.Ordinal);
-        if (keyMatches && extras == 0 && !repaired.Contains("extra-factors", StringComparer.Ordinal))
+        var factors = await account.Db.UserPasskeys.CountAsync(passkey => passkey.UserId == user.Id, cancellationToken)
+            + await account.Db.UserTokens.Where(token => token.UserId == user.Id).CountAsync(SecondFactorTokens, cancellationToken);
+        if (!user.TwoFactorEnabled && factors == 0)
         {
             return true;
         }
 
-        if (extras > 0)
-        {
-            await RemoveExtraFactorsAsync(account, user.Id, cancellationToken);
-            user = await account.FreshAsync();
-            Note(repaired, "extra-factors");
-        }
-
-        if (!keyMatches)
-        {
-            await account.KeyStore.SetAuthenticatorKeyAsync(user, key, cancellationToken);
-            user.TwoFactorEnabled = true;
-            Note(repaired, "authenticator");
-        }
-
-        if (!(await account.Users.UpdateSecurityStampAsync(user)).Succeeded)
+        await RemoveSecondFactorsAsync(account, user.Id, cancellationToken);
+        Note(repaired, "second-factor");
+        user = await account.FreshAsync();
+        if (!(await account.Users.SetTwoFactorEnabledAsync(user, enabled: false)).Succeeded)
         {
             return false;
         }
@@ -453,20 +427,22 @@ public sealed partial class DemoAccounts(
         return true;
     }
 
-    private static Task<bool> RemoveExtraFactorsAsync(AccountRepair account, Guid user, CancellationToken cancellationToken)
+    private static Task<bool> RemoveSecondFactorsAsync(AccountRepair account, Guid user, CancellationToken cancellationToken)
     {
         async Task<bool> RemoveAsync(CancellationToken token)
         {
             await account.Db.UserPasskeys.Where(passkey => passkey.UserId == user).ExecuteDeleteAsync(token);
-            await account.Db.UserTokens.Where(candidate => candidate.UserId == user).Where(RecoveryCodes).ExecuteDeleteAsync(token);
+            await account.Db.UserTokens.Where(candidate => candidate.UserId == user).Where(SecondFactorTokens).ExecuteDeleteAsync(token);
             return true;
         }
 
         return account.IsOperator ? RemoveAsync(cancellationToken) : account.Accounts.UnderCompanyLockAsync(Company, RemoveAsync, cancellationToken);
     }
 
-    private static readonly Expression<Func<IdentityUserToken<Guid>, bool>> RecoveryCodes = token =>
-        token.LoginProvider == AttendanceUserStore.IdentityTokenProvider && token.Name == AttendanceUserStore.RecoveryCodesToken;
+    private static readonly Expression<Func<IdentityUserToken<Guid>, bool>> SecondFactorTokens = token =>
+        (token.LoginProvider == AttendanceUserStore.IdentityTokenProvider
+            && (token.Name == AttendanceUserStore.AuthenticatorKeyToken || token.Name == AttendanceUserStore.RecoveryCodesToken))
+        || (token.LoginProvider == TotpReplay.StateProvider && token.Name == AuthenticatorEnrollment.PendingKeyToken);
 
     private static void Note(List<string> repaired, string what)
     {
@@ -589,9 +565,6 @@ public sealed partial class DemoAccounts(
         public ActivationCodeService Codes { get; } = services.GetRequiredService<ActivationCodeService>();
 
         public AccountsDbContext Db { get; } = services.GetRequiredService<AccountsDbContext>();
-
-        public IUserAuthenticatorKeyStore<AttendanceUser> KeyStore { get; } =
-            (IUserAuthenticatorKeyStore<AttendanceUser>)services.GetRequiredService<IUserStore<AttendanceUser>>();
 
         public async Task<AttendanceUser> FreshAsync()
         {
