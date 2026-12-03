@@ -13,10 +13,10 @@ public sealed class UpdateCompanySettingsHandler(ICompanyRegistry companies)
     {
         ArgumentNullException.ThrowIfNull(command);
 
-        if (command.MissingClockOutLimit is { } limit
-            && (limit < CompanySettings.ShortestMissingClockOutLimit || limit > CompanySettings.LongestMissingClockOutLimit))
+        if (command.MissingClockOutLimitHours is { } hours
+            && !(hours >= CompanySettings.ShortestMissingClockOutLimitHours && hours <= CompanySettings.LongestMissingClockOutLimitHours))
         {
-            return new CompanySettingsRejected("missingClockOutLimit");
+            return new CompanySettingsRejected("missingClockOutLimitHours");
         }
 
         if (command.RetentionYears is { } years && (years < TenantSettings.MinimumRetentionYears || years > CompanySettings.LongestRetentionYears))
@@ -28,7 +28,7 @@ public sealed class UpdateCompanySettingsHandler(ICompanyRegistry companies)
         {
             var before = company.Settings;
             company.ChangeSettings(new TenantSettings(
-                command.MissingClockOutLimit ?? company.Settings.MissingClockOutLimit,
+                command.MissingClockOutLimitHours is { } limit ? TimeSpan.FromHours(limit) : company.Settings.MissingClockOutLimit,
                 command.RetentionYears ?? company.Settings.RetentionYears,
                 command.RequireEmployeeMfa ?? company.Settings.RequireEmployeeMfa));
             return new AuditEntry(

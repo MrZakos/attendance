@@ -1,3 +1,4 @@
+using Attendance.Application.Accounts;
 using Attendance.Application.Clocking;
 using Attendance.Application.Messaging;
 using Attendance.Application.Paging;
@@ -7,7 +8,7 @@ using NodaTime;
 
 namespace Attendance.Application.Audit.ListAuditEvents;
 
-public sealed class ListAuditEventsHandler(IAuditReads reads, IClockSettings settings) : IQueryHandler<ListAuditEventsQuery, AuditListResult>
+public sealed class ListAuditEventsHandler(IAuditReads reads, IClockSettings settings, IAccountDirectory accounts) : IQueryHandler<ListAuditEventsQuery, AuditListResult>
 {
     public const int DefaultLimit = 100;
     public const int MostPerPage = 100;
@@ -62,6 +63,9 @@ public sealed class ListAuditEventsHandler(IAuditReads reads, IClockSettings set
         var until = zone.AtStartOfDay(LocalDate.FromDateOnly(query.To).PlusDays(1)).ToDateTimeOffset();
         var found = await reads.ListAsync(query.Company, new AuditFilter(from, until, query.Actor, query.Action, after, limit + 1), cancellationToken);
         var page = found.Take(limit).ToList();
-        return new AuditEventsListed(new AuditPage(page, found.Count > limit ? TimeCursor.Encode(page[^1].At, page[^1].Id.Value) : null));
+        var names = await AccountNames.OfAsync(accounts, query.Company, page.Select(entry => AuditActors.UserOf(entry.Actor)).OfType<UserId>(), cancellationToken);
+        return new AuditEventsListed(new AuditPage(
+            [.. page.Select(entry => AuditActors.UserOf(entry.Actor) is { } user && names.TryGetValue(user, out var name) ? entry with { ActorName = name } : entry)],
+            found.Count > limit ? TimeCursor.Encode(page[^1].At, page[^1].Id.Value) : null));
     }
 }

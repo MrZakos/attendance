@@ -4,6 +4,7 @@ using System.Text.Json;
 using Attendance.Application.Companies;
 using Attendance.Domain.Identity;
 using Attendance.Infrastructure.Accounts;
+using Attendance.ServiceDefaults;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Identity;
@@ -18,13 +19,12 @@ public static class AuthEndpoints
     private const string NextAuthenticator = "authenticator";
     private const string NextPasskey = "passkey";
     private const string JsonContent = "application/json";
-    private const long LargestBody = 64 * 1024;
 
     internal static IReadOnlyList<string> SignInSteps { get; } = [NextSignedIn, NextEnrolMfa, NextAuthenticator, NextPasskey];
 
     public static IEndpointRouteBuilder MapAuthEndpoints(this IEndpointRouteBuilder app)
     {
-        var auth = app.MapGroup("/auth").AddEndpointFilter<AntiforgeryFilter>().WithTags("Auth").WithMetadata(new BodySizeLimit(LargestBody));
+        var auth = app.MapGroup(SignInRequests.Path).AddEndpointFilter<AntiforgeryFilter>().WithTags("Auth").WithMetadata(new BodySizeLimit(SignInRequests.LargestBody));
         auth.MapGet("/antiforgery", Antiforgery).AllowAnonymous();
         auth.MapGet("/session", SessionAsync).AllowAnonymous();
         auth.MapPost("/activate", ActivateAsync)

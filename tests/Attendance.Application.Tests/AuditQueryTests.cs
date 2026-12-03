@@ -1,4 +1,6 @@
 using System.Globalization;
+using Attendance.Application.Accounts;
+using Attendance.Application.Audit;
 using Attendance.Application.Audit.ListAuditEvents;
 using Attendance.Application.Paging;
 using Attendance.Domain.Identity;
@@ -10,6 +12,7 @@ public sealed class AuditQueryTests
     private static readonly TenantId Company = new(Guid.NewGuid());
     private readonly FakeAuditReads _reads = new();
     private readonly FakeClockSettings _settings = new();
+    private readonly FakeAccountDirectory _accounts = new();
 
     [Fact]
     public async Task AnAdminGetsAPageAndACursorToTheNext()
@@ -24,6 +27,28 @@ public sealed class AuditQueryTests
         id.ShouldBe(_reads.Rows[1].Id.Value);
         _reads.Filter!.Take.ShouldBe(3);
         _reads.Company.ShouldBe(Company);
+    }
+
+    [Fact]
+    public async Task EachPersonIsNamedButOperatorsSystemJobsAndUnknownAccountsAreNot()
+    {
+        var mona = new UserId(Guid.NewGuid());
+        var stranger = new UserId(Guid.NewGuid());
+        _accounts.Accounts["mona@acme"] = new AccountCreated(mona, new IssuedActivationCode("code", DateTimeOffset.UnixEpoch));
+        _accounts.DisplayNames[mona] = "Mona Meier";
+        _reads.Rows.AddRange([
+            Row("2026-11-03T10:00:00Z", AuditActors.User(mona)),
+            Row("2026-11-03T09:00:00Z", AuditActors.Operator(mona)),
+            Row("2026-11-03T08:00:00Z", AuditActors.System("missing-clock-out-sweep")),
+            Row("2026-11-03T07:00:00Z", AuditActors.User(stranger)),
+            Row("2026-11-03T06:00:00Z", AuditActors.User(mona)),
+        ]);
+
+        var page = (await ListAsync()).ShouldBeOfType<AuditEventsListed>().Page;
+
+        page.Items.Select(item => item.ActorName).ShouldBe(["Mona Meier", null, null, null, "Mona Meier"]);
+        page.Items.Select(item => item.Actor).ShouldBe(_reads.Rows.Select(row => row.Actor));
+        _accounts.Descriptions.ShouldBe(1);
     }
 
     [Fact]
@@ -122,8 +147,8 @@ public sealed class AuditQueryTests
         (await ListAsync(actor: overlong[1..], action: overlong[1..])).ShouldBeOfType<AuditEventsListed>();
     }
 
-    private static AuditEntryView Row(string at) =>
-        new(new AuditEventId(Guid.NewGuid()), DateTimeOffset.Parse(at, CultureInfo.InvariantCulture), "user:abc", "team.created", "Team/abc", "{}", null);
+    private static AuditEntryView Row(string at, string actor = "user:abc") =>
+        new(new AuditEventId(Guid.NewGuid()), DateTimeOffset.Parse(at, CultureInfo.InvariantCulture), actor, "team.created", "Team/abc", "{}", null);
 
     private Task<AuditListResult> ListAsync(
         int? limit = null,
@@ -132,7 +157,7 @@ public sealed class AuditQueryTests
         string? actor = null,
         string? action = null,
         string? after = null) =>
-        new ListAuditEventsHandler(_reads, _settings).HandleAsync(
+        new ListAuditEventsHandler(_reads, _settings, _accounts).HandleAsync(
             new ListAuditEventsQuery(Company, DateOnly.Parse(from, CultureInfo.InvariantCulture), DateOnly.Parse(to, CultureInfo.InvariantCulture), actor, action, after, limit),
             CancellationToken.None);
 }

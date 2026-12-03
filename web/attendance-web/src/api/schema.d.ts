@@ -3102,6 +3102,7 @@ export interface components {
             /** Format: date-time */
             at: string;
             actor: string;
+            actorName: null | string;
             action: string;
             entity: string;
             data: components["schemas"]["JsonElement"];
