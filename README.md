@@ -271,11 +271,11 @@ The system is **complete as a tested demo, and not ready for paying customers ye
 
 ### Rate limits
 
-The gateway limits each client address before anything reaches the API. The API adds the limits only it can apply, because only it knows who is signed in. A rate limit answers 429 with the problem code `rate-limited` and a `Retry-After` header. The numbers below are defaults; the bullets under the table say which settings change them and which are fixed in code. The gateway's own `/health` and `/alive` are outside every limit.
+The gateway limits each client address before anything reaches the API. The API adds the limits only it can apply, because only it knows who is signed in. A rate limit answers 429 with the problem code `rate-limited` and a `Retry-After` header. The numbers below are defaults; the bullets under the table say which settings change them and which are fixed in code. The gateway's own `/health` and `/alive` are outside the rate and in-flight limits.
 
 | Where | Counted per | Limit | When it is reached |
 | --- | --- | --- | --- |
-| Gateway | Client address (IPv4, or IPv6 /64) | Every request: a bucket of 600 that refills by 10 a second; only reading the app's `/assets/` (GET or HEAD) costs nothing | 429 |
+| Gateway | Client address (IPv4, or IPv6 /64) | Every request: a bucket of 600 that refills by 10 a second; reading the app's `/assets/` (GET or HEAD) costs nothing | 429 |
 | Gateway | Client address | 50 requests in flight at once, assets included | 429 |
 | Gateway | All clients together | 1,000 requests in flight at once | 429 |
 | Gateway | Request | Body up to 1 MB, and 64 KB under `/auth`; an upload must send at least 1 KB a second after its first 5 seconds; gRPC bodies are not accepted | 413 `request-too-large`; a slower upload is cut off; 415 `unsupported-media-type` |
