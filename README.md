@@ -5,12 +5,22 @@
 **A multi-tenant employee attendance system in which no clock time comes from a device.** Employees clock in and out from a browser; the server takes every clock time from an external Europe/Zurich time source and stores it with its UTC offset. Many companies share one deployment, and each company's data is isolated twice: in EF Core and in SQL Server row-level security.
 
 - **Built with** .NET 11, Aspire 17, Minimal APIs, EF Core 11 on SQL Server, a YARP gateway, and Redis for job locks only. The browser app is React 19 with Vite, TypeScript 7 and MUI, served by the API from the same origin.
-- **Where it stands:** Phases 0 to 6 are merged and tested, and Phase 7, the browser app, is under way. About 830 .NET tests and 259 web app tests run on every pull request; 225 of the .NET tests run end to end against real SQL Server and Redis, 25 of those in Chromium. It is a demo proof of concept, not yet ready for paying customers ([production readiness](#production-readiness)).
+- **Where it stands:** complete as a tested demo. Phases 0 to 7 are merged, and every functional requirement passes in the browser ([G2 report](docs/g2-report.md)). About 840 .NET tests and 292 web app tests run on every pull request; 229 of the .NET tests run end to end against real SQL Server and Redis, 29 of those in Chromium, where every screen is also checked against the WCAG A and AA rules. It is a demo proof of concept, not ready for paying customers: hardening (Phase 8) and hosting (Phase 9) are the [next steps](#next-steps).
 - **Read more:**
   - [Specification and implementation plan](https://claude.ai/artifact/2Bn8VRswC8dcU11gqaxbWB), the source of truth;
   - [one-page summary](https://claude.ai/artifact/CeLc34fqBNeBV499VAE8mo);
   - [DECISIONS.md](DECISIONS.md): decisions, alternatives, edge cases and limitations;
   - [docs/claude-code.md](docs/claude-code.md): how Claude Code built it, with the evidence per pull request.
+
+## Screens
+
+The app in English on a desktop, from the browser tests' screenshots; every screen also exists in German and on a phone.
+
+| Employee: the clock | Manager: the team's shifts |
+| --- | --- |
+| ![The clock after clocking in](docs/screens/clock.png) | ![A team's shifts with their marks](docs/screens/team-shifts.png) |
+| **Company admin: the audit log** | **Platform operator: the companies** |
+| ![The audit log with names](docs/screens/audit-log.png) | ![The operator's companies](docs/screens/companies.png) |
 
 ## Architecture
 
@@ -229,7 +239,7 @@ Not deployed yet. These links are filled in after the first deployment (Phase 9)
 
 ## Production readiness
 
-The system is **not ready for paying customers yet**. The core protections are built and tested: company isolation, accounts with MFA, server-side sessions and rate limits. Further security work, hosting and the remaining features are listed below and planned in Phases 6-9 of the specification.
+The system is **complete as a tested demo, and not ready for paying customers yet**. The core protections are built and tested: company isolation, accounts with MFA, server-side sessions and rate limits. Hardening and hosting are the [next steps](#next-steps), Phases 8 and 9 of the specification.
 
 ### Implemented in the code, and tested
 
@@ -244,13 +254,16 @@ The system is **not ready for paying customers yet**. The core protections are b
 - **Data export:** one person's records as a JSON file for an access request: company admins only, audited, never a secret.
 - **Front door:** a YARP gateway as the only public endpoint, with rate limits per client address, limits on requests in flight, body size and time, and trusted forwarded headers.
 - **Security headers:** a self-only Content Security Policy with a fresh nonce on every page and `frame-ancestors 'none'`, `X-Content-Type-Options: nosniff` on every answer, and HSTS outside Development.
-- **Web app (Phases 7a to 7d-1):** the employee's clock (one tap, the time service's time, a running timer, missing clock-outs), timesheet (day, week and month with totals and marks) and each shift's history with every change, who made it and why; the manager's team pages: who is clocked in now, the team's shifts by team, person and mark, and adding, correcting and voiding shifts with a reason, asking which time is meant in the hour that repeats when the clocks go back; the admin's employee list by team and status, adding a person with the activation code shown once, editing the name and team, deactivating and reactivating, password and second-step resets, the data export download, and the CSV import with a template and a report of every refused line; sign-in with an authenticator code, a recovery code or a passkey; activation; setting up the second step with the recovery codes shown once; the account page with passkeys and new recovery codes; a sign-in again before sensitive changes; the operator's companies with invitations, suspend and resume. In German and English, installable from the browser, with a client generated from the API contract.
+- **Web app (Phase 7):** the employee's clock (one tap, the time service's time, a running timer, missing clock-outs), timesheet (day, week and month with totals and marks) and each shift's history with every change, who made it and why; the manager's team pages: who is clocked in now, the team's shifts by team, person and mark, and adding, correcting and voiding shifts with a reason, asking which time is meant in the hour that repeats when the clocks go back; the admin's employee list by team and status, adding a person with the activation code shown once, editing the name and team, deactivating and reactivating, password and second-step resets, the data export download, and the CSV import with a template and a report of every refused line; the admin's teams with their managers, the company settings, the audit log with names, filters and links to the shifts and people, and the payroll samples with lock, reopen and both downloads; sign-in with an authenticator code, a recovery code or a passkey; activation; setting up the second step with the recovery codes shown once; the account page with passkeys and new recovery codes; a sign-in again before sensitive changes; the operator's companies with invitations, suspend and resume. In German and English, installable from the browser, with a client generated from the API contract.
+- **Accessibility:** every screen the browser tests capture, in both languages on a phone and a desktop, passes axe-core's WCAG 2.0, 2.1 and 2.2 A and AA rules.
 - **Demo:** one documented account per role, put back into its documented state by every migrations run, and switched off with one parameter.
 - **Observability:** health checks, OpenTelemetry to the Aspire dashboard, and a local Prometheus and Grafana dashboard.
-- **CI on every pull request:** a build with analyzers and warnings as errors; about 830 .NET tests, 225 of them end to end against real SQL Server and Redis, and 259 web app tests; a secret scan. The live time-source contract tests run nightly and on demand.
+- **CI on every pull request:** a build with analyzers and warnings as errors; about 840 .NET tests, 229 of them end to end against real SQL Server and Redis, and 292 web app tests; a secret scan. The live time-source contract tests run nightly and on demand.
 - **Security documentation:** a [STRIDE threat model](docs/threat-model.md) and a [decision record](DECISIONS.md).
 
-### Outstanding
+### Next steps
+
+The app is finished as a demo (owner decision 2026-12-03). What stands between it and paying customers:
 
 | Area | What is missing | Phase |
 | --- | --- | --- |
@@ -258,12 +271,13 @@ The system is **not ready for paying customers yet**. The core protections are b
 | Payroll | A real month lock and export: the endpoints answer with samples (owner decision 2026-12-02) | Not planned |
 | Retention | No purge: records are kept, and the company's retention setting has no effect (owner decision 2026-12-02) | Not planned |
 | Contract end | No export or deletion of a company's data when a customer leaves; it is done by hand in the database (owner decision 2026-12-02) | Not planned |
-| User interface | The admin's teams, settings, audit log and payroll screens | 7d |
 | Hardening | Load test of the shift-change peak (shared time readings), security review and penetration test, outage drills, alerts, restore drill, runbooks | 8 |
 | Supply chain | Dependency, licence and container scanning and an OWASP ZAP baseline in CI. gitleaks and Dependabot already run; CodeQL needs paid GitHub Advanced Security on a private repository | 8 (proposed; the specification sets no phase) |
 | Hosting | Azure Switzerland North: Container Apps, Azure SQL Database, Key Vault; staging and production; migrations as a job; trusted networks for forwarded headers; the production passkey domain and a non-default operator sign-in name; production monitoring; the worker's database identity in `attendance_jobs`, like the API's in `attendance_app` | 9 |
 | Secrets and keys | Key Vault for the data protection key ring, then protected authenticator keys; TLS and a rotated password on the provided Redis (an owner action) | 9 |
-| Legal and launch | Signed data processing agreement; pilot and acceptance with the Zurich customer; how breaks of 30 min or more are recorded (D7) | 8, 9 |
+| Legal and launch | Signed data processing agreement; pilot and acceptance with the Zurich customer; how breaks of 30 min or more are recorded (D7, open with the owner); time.now's terms for commercial use (open with the owner) | 8, 9 |
+| Local walkthrough | One run of the whole system with `aspire run` on the developer machine, the UI included; CI starts the same AppHost for every test | When the machine has memory free |
+| Accessibility by a person | A check with the keyboard alone and a screen reader; the automated rules pass on every screen | 8 |
 
 The specification's go-live test cases (section 8):
 
@@ -314,7 +328,7 @@ npm test
   - the job's company cursor: a failing company does not stop the rest, and a cut-short run resumes where it stopped.
   - The data export's audit read keeps one SQL shape, with a single JSON parameter, for 3 or 3,000 shifts.
   - The live contract tests run only with `ATTENDANCE_LIVE_TESTS=1`.
-- `web/attendance-web` (Vitest): the antiforgery token (shared, sent on writes only, dropped after a 401 and retried once after a refusal), problem messages, the return path after sign-in, the first language and both languages' texts, times in the company's zone, the sign-in page with every second step, activation and the password rules, enrolment with the recovery codes, the account page, the sign-in again before a change (someone else's passkey reloads the app), the operator's companies, the clock (a key kept while an answer may have gone through and dropped once the status shows the action took effect, after 10 minutes or when the other action is tapped, a new one after a final answer, one retry when the server was busy, a countdown while the time service is down, a start entered by hand), the timesheet periods (Monday weeks, whole months, today in the company's zone, a broken address falling back), each shift's history (an open shift, a void), the admin's employee list, adding a person, edits with a second save after a sign-in changed the version, deactivation, resets and the data export, the CSV import's checks and reports, the offset in the hour that repeats, the reads worth retrying, the app's pages and the navigation, and a failed sign-out.
+- `web/attendance-web` (Vitest): the antiforgery token (shared, sent on writes only, dropped after a 401 and retried once after a refusal), problem messages, the return path after sign-in, the first language and both languages' texts, times in the company's zone, the sign-in page with every second step, activation and the password rules, enrolment with the recovery codes, the account page, the sign-in again before a change (someone else's passkey reloads the app), the operator's companies, the clock (a key kept while an answer may have gone through and dropped once the status shows the action took effect, after 10 minutes or when the other action is tapped, a new one after a final answer, one retry when the server was busy, a countdown while the time service is down, a start entered by hand), the timesheet periods (Monday weeks, whole months, today in the company's zone, a broken address falling back), each shift's history (an open shift, a void), the admin's employee list, adding a person, edits with a second save after a sign-in changed the version, deactivation, resets and the data export, the CSV import's checks and reports, the teams page with its name and manager dialogs, the settings form (only changed fields, ranges, a 412), the audit log (names and labels, the action and person filters, links that lead back, details, paging), the payroll samples (lock, reopen with a reason, both downloads, month navigation), the offset in the hour that repeats, the reads worth retrying, the app's pages and the navigation, and a failed sign-out.
 - `tests/Attendance.Api.Tests`: the OpenAPI document against `docs/openapi/v1.json`, in process; the web app's hosting: a fresh nonce on every page, no spelling of the page's path without its policy, assets cached for a year and missing ones answered before authentication, the paths kept for the API, and a missing build; the production cookie settings, the MFA and passkey rules (the 10-minute rule for sensitive changes included), problem codes, the JSON context and the Idempotency-Key header; the payroll samples: month values, the sample table, the CSV file and the XLSX workbook, checked by the Open XML validator; the data export's file name, and a walk over its types that finds no secret field.
 - `tests/Attendance.Gateway.Tests`: the gateway on a real Kestrel against a stub API: the per-address allowance, requests in flight, body size, the time limits (the import route's included), its own health, the client address it forwards, the security headers, and reading assets outside the token bucket but not outside the requests in flight; plus the address grouping and the trusted forwarded headers shared with the API.
 - `tests/Attendance.Architecture.Tests`: the layer rules (Domain, then Application, then Infrastructure; no layer depends on a host).
@@ -334,6 +348,8 @@ npm test
   - the operator's way in Chromium (FR-01): the operator signs in with the authenticator, creates a company and invites its admin; the admin activates, sets up an authenticator app, keeps the recovery codes and signs in with one; suspend and resume refuse and allow sign-in;
   - the clock in Chromium on New York time, showing Zurich times (FR-05 to FR-12, FR-21): a double tap records one shift; a clock request carries no body; a clock-out whose answer is lost is retried with the same key and records once; with both time services down nothing is recorded and the refusal is audited, then the same tap succeeds; a clock-out past the limit is refused and the shift shows as missing its clock-out; day, week and month totals agree;
   - passkeys in Chromium's virtual authenticator: a passkey as the second step, and removing a passkey after signing in again with it;
+  - the admin's screens in Chromium (FR-02 to FR-04, FR-16 to FR-20, FR-22): adding, deactivating and resetting employees, the import, the data export; teams with a taken name, a rename and two managers; the settings with the retention statement; the audit log naming who clocked in, corrected, exported and signed in, its filters and the way to the shift and back; the payroll samples with both downloads;
+  - accessibility: axe-core's WCAG A and AA rules on every screenshot, in both languages on a phone and a desktop;
   - the session's description of the person: company, zone, sign-in time and second-factor state;
   - corrections: the 2026 clock-change hours and the refusals of both years, a double submit, versions, overlaps, a manager's reach, and the employee's history and timesheet after a correction and a void;
   - manager views: a team's shifts with marks and pages, two shifts sharing a start, filters outside reach, and who is clocked in now;
@@ -351,12 +367,13 @@ npm test
 | [`docs/claude-code.md`](docs/claude-code.md) | How Claude Code was used, the evidence per pull request, and where its output needed review or a person |
 | [`CLAUDE.md`](CLAUDE.md) | The rules Claude Code follows in this repository |
 | [`.claude/`](.claude/) | The approved work plans, the independent reviewer's brief, and a snapshot of the project memory |
+| [`docs/g2-report.md`](docs/g2-report.md) | Gate G2: every functional requirement mapped to the browser tests that pass it |
 | [`docs/threat-model.md`](docs/threat-model.md) | STRIDE threat model |
 | [`docs/openapi/v1.json`](docs/openapi/v1.json) | The published API contract |
 
 ## Status
 
-Phases 0 to 6 are merged. Phase 5 meets its gate in CI; one local walkthrough of the whole system follows when the developer machine has memory free. Phase 6 was trimmed to the core (owner decisions 2026-12-02): the payroll endpoints answer with samples, and admins export one person's data as a JSON file; there is no retention purge and no contract-end export or deletion. Phase 7, the React front end for all four roles, is under way in five pull requests: 7a the foundation and password sign-in, 7b the second steps and the operator, 7c the employee screens (7c-1) and the manager screens (7c-2), 7d administration and the gate report. The phases and their gates are in section 7 of the specification.
+**Complete as a tested demo** (owner decision 2026-12-03). Phases 0 to 7 are merged. Phase 5 meets its gate in CI, and Phase 7 meets G2: every functional requirement passes in the browser ([G2 report](docs/g2-report.md)). Phase 6 was trimmed to the core (owner decisions 2026-12-02): the payroll endpoints answer with samples, and admins export one person's data as a JSON file; there is no retention purge and no contract-end export or deletion. Phases 8 (hardening) and 9 (Azure Switzerland North) are written up as [next steps](#next-steps), not built. The phases and their gates are in section 7 of the specification.
 
 | Phase | Delivered | Pull requests |
 | --- | --- | --- |
@@ -367,4 +384,4 @@ Phases 0 to 6 are merged. Phase 5 meets its gate in CI; one local walkthrough of
 | 4 Clocking API | Adding employees, clock-in and clock-out, status and timesheets | [#6](https://github.com/MrZakos/attendance/pull/6), [#7](https://github.com/MrZakos/attendance/pull/7) |
 | 5 Management | Gateway and metrics; employees, teams, managers, resets and the CSV import; demo accounts; corrections and manager views; the audit log; the worker's jobs | [#8](https://github.com/MrZakos/attendance/pull/8) to [#21](https://github.com/MrZakos/attendance/pull/21) |
 | 6 Payroll samples and data export | Payroll endpoints that answer with samples; one person's data as a JSON file | [#24](https://github.com/MrZakos/attendance/pull/24), [#25](https://github.com/MrZakos/attendance/pull/25) |
-| 7 Web app (under way) | 7a: the app served by the API under a strict CSP, the client generated from the contract, password sign-in, the overview and About in German and English. 7b: every second step, activation, enrolment, the account page, signing in again before sensitive changes, and the operator's companies. 7c-1: the employee's clock, timesheet and shift history. 7c-2: the manager's presence and team shifts, and adding, correcting and voiding shifts. 7d-1: the admin's employees, resets, data export and CSV import | [#26](https://github.com/MrZakos/attendance/pull/26), [#27](https://github.com/MrZakos/attendance/pull/27), [#32](https://github.com/MrZakos/attendance/pull/32), [#35](https://github.com/MrZakos/attendance/pull/35), [#36](https://github.com/MrZakos/attendance/pull/36) |
+| 7 Web app | 7a: the app served by the API under a strict CSP, the client generated from the contract, password sign-in, the overview and About in German and English. 7b: every second step, activation, enrolment, the account page, signing in again before sensitive changes, and the operator's companies. 7c-1: the employee's clock, timesheet and shift history. 7c-2: the manager's presence and team shifts, and adding, correcting and voiding shifts. 7d-1: the admin's employees, resets, data export and CSV import. 7d-2 and 7d-3: the admin's teams, settings, audit log and payroll; the accessibility sweep; the G2 report and the closing documents | [#26](https://github.com/MrZakos/attendance/pull/26), [#27](https://github.com/MrZakos/attendance/pull/27), [#32](https://github.com/MrZakos/attendance/pull/32), [#35](https://github.com/MrZakos/attendance/pull/35), [#36](https://github.com/MrZakos/attendance/pull/36), [#37](https://github.com/MrZakos/attendance/pull/37) |
