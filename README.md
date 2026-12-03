@@ -5,7 +5,7 @@
 **A multi-tenant employee attendance system in which no clock time comes from a device.** Employees clock in and out from a browser; the server takes every clock time from an external Europe/Zurich time source and stores it with its UTC offset. Many companies share one deployment, and each company's data is isolated twice: in EF Core and in SQL Server row-level security.
 
 - **Built with** .NET 11, Aspire 17, Minimal APIs, EF Core 11 on SQL Server, a YARP gateway, and Redis for job locks only. The browser app is React 19 with Vite, TypeScript 7 and MUI, served by the API from the same origin.
-- **Where it stands:** complete as a tested demo. Phases 0 to 7 are merged, and every functional requirement passes in the browser ([G2 report](docs/g2-report.md)). About 840 .NET tests and 292 web app tests run on every pull request; 229 of the .NET tests run end to end against real SQL Server and Redis, 29 of those in Chromium, where every screen is also checked against the WCAG A and AA rules. It is a demo proof of concept, not ready for paying customers: hardening (Phase 8) and hosting (Phase 9) are the [next steps](#next-steps).
+- **Where it stands:** complete as a tested demo. Phases 0 to 7 are merged, and every functional requirement passes in the browser ([G2 report](docs/g2-report.md)). About 890 .NET tests and 299 web app tests run on every pull request; 255 of the .NET tests run end to end against real SQL Server and Redis, 29 of those in Chromium, where every screen is also checked against the WCAG A and AA rules. It is a demo proof of concept, not ready for paying customers: hardening (Phase 8) and hosting (Phase 9) are the [next steps](#next-steps).
 - **Read more:**
   - [Specification and implementation plan](https://claude.ai/artifact/2Bn8VRswC8dcU11gqaxbWB), the source of truth;
   - [one-page summary](https://claude.ai/artifact/CeLc34fqBNeBV499VAE8mo);
@@ -62,7 +62,7 @@ Each process connects to SQL Server with its own login:
 
 ### The AppHost
 
-[`src/Attendance.AppHost/Program.cs`](src/Attendance.AppHost/Program.cs) starts every part with `aspire run`: SQL Server and Redis as containers, the migrations job, the API, the gateway, the worker, Prometheus, Grafana and the web app's dev server. With `aspire publish` it writes the Azure setup instead: Container Apps, Azure SQL, and Key Vault with each app's secrets and roles and the key that wraps the data protection keys; the provided Redis comes in through its connection string.
+[`src/Attendance.AppHost/Program.cs`](src/Attendance.AppHost/Program.cs) starts the whole system with `aspire run`: SQL Server and Redis as containers, the migrations job, the API, the gateway, the worker, Prometheus, and, unless switched off, Grafana and the web app's dev server. With `aspire publish` it writes the Azure setup instead: Container Apps, Azure SQL, and Key Vault with the secrets and roles of the migrations job, the API and the worker (the gateway gets none) and the key that wraps the data protection keys; the provided Redis comes in through its connection string.
 
 <details>
 <summary>The whole <code>Program.cs</code></summary>
@@ -437,7 +437,7 @@ The system is **complete as a tested demo, and not ready for paying customers ye
 - **Accessibility:** every screen the browser tests capture, in both languages on a phone and a desktop, passes axe-core's WCAG 2.0, 2.1 and 2.2 A and AA rules.
 - **Demo:** one documented account per role, put back into its documented state by every migrations run, and switched off with one parameter.
 - **Observability:** health checks, OpenTelemetry to the Aspire dashboard, and a local Prometheus and Grafana dashboard.
-- **CI on every pull request:** a build with analyzers and warnings as errors; about 840 .NET tests, 229 of them end to end against real SQL Server and Redis, and 292 web app tests; a secret scan. The live time-source contract tests run nightly and on demand.
+- **CI on every pull request:** a build with analyzers and warnings as errors; about 890 .NET tests, 255 of them end to end against real SQL Server and Redis, and 299 web app tests; a secret scan. The live time-source contract tests run nightly and on demand.
 - **Security documentation:** a [STRIDE threat model](docs/threat-model.md) and a [decision record](DECISIONS.md).
 
 ### Rate limits
