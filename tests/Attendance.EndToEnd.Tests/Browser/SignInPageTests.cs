@@ -1,3 +1,4 @@
+using Attendance.Infrastructure.Demo;
 using Microsoft.Playwright;
 using static Microsoft.Playwright.Assertions;
 
@@ -56,6 +57,21 @@ public sealed class SignInPageTests(AppHostFixture fixture, BrowserFixture brows
         await web.ShouldBeCleanAsync();
     }
 
+    [Fact]
+    public async Task OneTapOnADemoAccountSignsInAsThatAccount()
+    {
+        await using var web = await WebPage.OpenAsync(browser, fixture.GatewayAddress, "de-CH", WebPage.Phone);
+        await web.Page.GotoAsync("/sign-in");
+        await Expect(web.Heading("Demo-Konten")).ToBeVisibleAsync();
+        await web.ShouldBeCleanAsync();
+
+        await web.Button("Anmelden als Mitarbeitende").ClickAsync();
+
+        await Expect(web.Heading("Stempeln")).ToBeVisibleAsync();
+        await Expect(web.Page.GetByRole(AriaRole.Banner).GetByText(DemoCredentials.CompanyName)).ToBeVisibleAsync();
+        await web.ShouldBeCleanAsync();
+    }
+
     [Theory]
     [MemberData(nameof(Looks))]
     public async Task TheScreensLookRightInEachLanguageAndSize(string locale, string device)
@@ -66,6 +82,7 @@ public sealed class SignInPageTests(AppHostFixture fixture, BrowserFixture brows
 
         await web.Page.GotoAsync("/sign-in");
         await Expect(web.Heading(german ? "Anmelden" : "Sign in")).ToBeVisibleAsync();
+        await Expect(web.Heading(german ? "Demo-Konten" : "Demo accounts")).ToBeVisibleAsync();
         await web.ScreenshotAsync("sign-in");
 
         await web.SignInAsync(

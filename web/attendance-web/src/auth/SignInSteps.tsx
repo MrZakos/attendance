@@ -19,6 +19,8 @@ import { useServices } from "../app/services";
 import { z } from "../app/validation";
 import { StepHeading } from "../layout/StepHeading";
 import { authenticatorCode } from "./codes";
+import type { DemoAccount } from "./demoAccounts";
+import { DemoSignIn } from "./DemoSignIn";
 import { passkeyMessageOf, type PasskeyMessage } from "./passkeys";
 import { ProblemAlert } from "./ProblemAlert";
 import { useRefreshIdentity, useResetIdentity } from "./session";
@@ -40,9 +42,12 @@ export type SignInStepsProps = {
   fixedName?: string;
   keepData?: boolean;
   passkeyOnly?: boolean;
+  demoAccounts?: readonly DemoAccount[];
   onSignedIn: () => unknown;
   onEnrolmentNeeded: () => unknown;
 };
+
+const noDemoAccounts: readonly DemoAccount[] = [];
 
 const passwordForm = z.object({
   signInName: z.string().trim().min(1),
@@ -59,6 +64,7 @@ export function SignInSteps({
   fixedName,
   keepData = false,
   passkeyOnly = false,
+  demoAccounts = noDemoAccounts,
   onSignedIn,
   onEnrolmentNeeded,
 }: SignInStepsProps) {
@@ -150,6 +156,7 @@ export function SignInSteps({
         <PasswordStep
           fixedName={fixedName}
           focus={moved}
+          demoAccounts={demoAccounts}
           onSubmit={(values) => settle(api.POST("/auth/sign-in", { body: values }))}
           onPasskey={passkeysSupported() ? () => goTo("passkey") : undefined}
         />
@@ -204,11 +211,13 @@ export function SignInSteps({
 function PasswordStep({
   fixedName,
   focus,
+  demoAccounts,
   onSubmit,
   onPasskey,
 }: {
   fixedName: string | undefined;
   focus: boolean;
+  demoAccounts: readonly DemoAccount[];
   onSubmit: (values: PasswordForm) => Promise<void>;
   onPasskey: (() => void) | undefined;
 }) {
@@ -219,6 +228,7 @@ function PasswordStep({
     handleSubmit,
     resetField,
     setFocus,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<PasswordForm>({
     resolver: zodResolver(passwordForm),
@@ -237,6 +247,12 @@ function PasswordStep({
     await onSubmit(values);
     resetField("password");
   });
+
+  const signInAs = (account: DemoAccount) => {
+    setValue("signInName", account.signInName);
+    setValue("password", account.password);
+    void submit();
+  };
 
   return (
     <Stack component="form" noValidate spacing={2.5} onSubmit={(event) => void submit(event)}>
@@ -293,6 +309,9 @@ function PasswordStep({
         >
           {t("reauth.usePasskey")}
         </Button>
+      )}
+      {demoAccounts.length > 0 && (
+        <DemoSignIn accounts={demoAccounts} disabled={isSubmitting} onPick={signInAs} />
       )}
     </Stack>
   );
