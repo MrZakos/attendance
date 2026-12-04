@@ -2436,6 +2436,28 @@
         }
       }
     },
+    "/auth/demo-accounts": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DemoAccountView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/auth/activate": {
       "post": {
         "tags": [
@@ -3533,6 +3555,31 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "DemoAccountView": {
+        "required": [
+          "role",
+          "signInName",
+          "password"
+        ],
+        "type": "object",
+        "properties": {
+          "role": {
+            "enum": [
+              "Employee",
+              "Manager",
+              "CompanyAdmin",
+              "Operator"
+            ],
+            "type": "string"
+          },
+          "signInName": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
           }
         }
       },

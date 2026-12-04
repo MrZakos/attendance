@@ -12,6 +12,13 @@ import {
 } from "../test/fakeServer";
 import { renderApp } from "../test/renderApp";
 
+const demoAccounts = [
+  { role: "Operator", signInName: "demo@platform", password: "Platform-Tour-2026" },
+  { role: "CompanyAdmin", signInName: "admin@demo", password: "Company-Tour-2026" },
+  { role: "Manager", signInName: "manager@demo", password: "Team-Tour-2026" },
+  { role: "Employee", signInName: "employee@demo", password: "Staff-Tour-2026" },
+];
+
 function signInServer(answer: Handler) {
   let signedIn = false;
   return fakeServer({
@@ -28,6 +35,12 @@ function signInServer(answer: Handler) {
       return response;
     },
   });
+}
+
+function demoServer(answer: Handler) {
+  const server = signInServer(answer);
+  server.routes["GET /auth/demo-accounts"] = () => json(200, demoAccounts);
+  return server;
 }
 
 async function fillIn(name: string, password: string) {
@@ -128,6 +141,142 @@ describe("the sign-in page", () => {
     );
 
     expect(await screen.findByRole("link", { name: "About" })).toHaveAttribute("href", "/about");
+  });
+
+  it("offers one button per demo account while the demo is on", async () => {
+    renderApp(
+      "/sign-in",
+      demoServer(() => json(200, { next: "signed-in" })),
+    );
+
+    expect(await screen.findByRole("heading", { name: "Demo accounts" })).toBeInTheDocument();
+    expect(
+      screen.getByText("Sign in with one click. Everyone shares these accounts."),
+    ).toBeInTheDocument();
+    const buttons = screen.getAllByRole("button", { name: /^Sign in as / });
+    expect(buttons.map((button) => button.getAttribute("aria-label"))).toEqual([
+      "Sign in as Platform operation",
+      "Sign in as Administration",
+      "Sign in as Team lead",
+      "Sign in as Employee",
+    ]);
+    expect(buttons.map((button) => button.textContent)).toEqual([
+      "Platform operation",
+      "Administration",
+      "Team lead",
+      "Employee",
+    ]);
+  });
+
+  it("signs in as the chosen demo account with one click and shows the name it used", async () => {
+    const server = demoServer(() => json(200, { next: "signed-in" }));
+    const { router } = renderApp("/sign-in?returnTo=%2Fabout", server);
+
+    await userEvent
+      .setup()
+      .click(await screen.findByRole("button", { name: "Sign in as Team lead" }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe("/about"));
+    const signIn = server.requests.find((request) => request.url.endsWith("/auth/sign-in"));
+    expect(await signIn?.json()).toEqual({
+      signInName: "manager@demo",
+      password: "Team-Tour-2026",
+    });
+    expect(signIn?.headers.get("X-XSRF-TOKEN")).toBe("token-1");
+  });
+
+  it("puts the demo name in the field and keeps the usual message when a demo sign-in is refused", async () => {
+    renderApp(
+      "/sign-in",
+      demoServer(() => problem(403, "account-inactive")),
+    );
+
+    await userEvent
+      .setup()
+      .click(await screen.findByRole("button", { name: "Sign in as Employee" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "This account is deactivated. Please contact your administration.",
+    );
+    expect(screen.getByLabelText(/sign-in name/i)).toHaveValue("employee@demo");
+    expect(screen.getByLabelText(/^password/i)).toHaveValue("");
+  });
+
+  it("moves on to the code step when a visitor gave a demo account an authenticator", async () => {
+    renderApp(
+      "/sign-in",
+      demoServer(() => json(200, { next: "authenticator" })),
+    );
+
+    await userEvent
+      .setup()
+      .click(await screen.findByRole("button", { name: "Sign in as Administration" }));
+
+    expect(
+      await screen.findByRole("heading", { name: "Enter the code from your authenticator app" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Demo accounts" })).not.toBeInTheDocument();
+  });
+
+  it("holds every button while a demo sign-in is under way", async () => {
+    const pending: { answer?: (response: Response) => void } = {};
+    renderApp(
+      "/sign-in",
+      demoServer(
+        () =>
+          new Promise<Response>((resolve) => {
+            pending.answer = resolve;
+          }),
+      ),
+    );
+
+    await userEvent
+      .setup()
+      .click(await screen.findByRole("button", { name: "Sign in as Employee" }));
+
+    await waitFor(() => {
+      for (const button of screen.getAllByRole("button", { name: /^Sign in as / })) {
+        expect(button).toBeDisabled();
+      }
+    });
+    expect(screen.getByRole("button", { name: /^Signing in/ })).toBeDisabled();
+    pending.answer?.(problem(401, "invalid-credentials"));
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sign in as Employee" })).toBeEnabled();
+  });
+
+  it.each([
+    ["while the demo is off", () => json(200, [])],
+    ["when the list cannot be read", () => problem(400, "bad-request")],
+  ])("shows no demo accounts %s", async (_, answer: Handler) => {
+    const server = signInServer(() => json(200, { next: "signed-in" }));
+    server.routes["GET /auth/demo-accounts"] = answer;
+    renderApp("/sign-in", server);
+
+    expect(await screen.findByRole("heading", { name: "Sign in" })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(server.requests.some((request) => request.url.endsWith("/auth/demo-accounts"))).toBe(
+        true,
+      ),
+    );
+    expect(screen.queryByRole("heading", { name: "Demo accounts" })).not.toBeInTheDocument();
+    expect(screen.queryAllByRole("button", { name: /^Sign in as / })).toHaveLength(0);
+  });
+
+  it("names the demo accounts in German", async () => {
+    renderApp(
+      "/sign-in",
+      demoServer(() => json(200, { next: "signed-in" })),
+      "de-CH",
+    );
+
+    expect(await screen.findByRole("heading", { name: "Demo-Konten" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Anmelden als Teamleitung" })).toHaveTextContent(
+      "Teamleitung",
+    );
+    expect(
+      screen.getByRole("button", { name: "Anmelden als Plattformbetrieb" }),
+    ).toBeInTheDocument();
   });
 
   it("speaks German when asked", async () => {

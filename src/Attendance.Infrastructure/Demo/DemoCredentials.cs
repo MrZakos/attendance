@@ -1,3 +1,4 @@
+using Attendance.Application.Accounts;
 using Attendance.Domain.Identity;
 using Attendance.Infrastructure.Accounts;
 
@@ -13,13 +14,13 @@ public static class DemoCredentials
 
     public static TeamId TeamId { get; } = new(new Guid("44454d4f-0000-4000-8000-000000000002"));
 
-    public static DemoUser Operator { get; } = new("demo@platform", "Demo operator", "Platform-Tour-2026", null);
+    public static DemoUser Operator { get; } = new("demo@platform", "Demo operator", "Platform-Tour-2026", AccountRole.Operator, null);
 
-    public static DemoUser Admin { get; } = new("admin@demo", "Demo admin", "Company-Tour-2026", null);
+    public static DemoUser Admin { get; } = new("admin@demo", "Demo admin", "Company-Tour-2026", AccountRole.CompanyAdmin, null);
 
-    public static DemoUser Manager { get; } = new("manager@demo", "Demo manager", "Team-Tour-2026", "DEMO-001");
+    public static DemoUser Manager { get; } = new("manager@demo", "Demo manager", "Team-Tour-2026", AccountRole.Manager, "DEMO-001");
 
-    public static DemoUser Employee { get; } = new("employee@demo", "Demo employee", "Staff-Tour-2026", "DEMO-002");
+    public static DemoUser Employee { get; } = new("employee@demo", "Demo employee", "Staff-Tour-2026", AccountRole.Employee, "DEMO-002");
 
     public static IReadOnlyList<DemoUser> All { get; } = [Operator, Admin, Manager, Employee];
 

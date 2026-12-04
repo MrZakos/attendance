@@ -1,6 +1,6 @@
-namespace Attendance.MigrationService;
+namespace Attendance.Infrastructure.Demo;
 
-internal sealed class DemoOptions
+public sealed class DemoOptions
 {
     public const string SectionName = "Demo";
 
