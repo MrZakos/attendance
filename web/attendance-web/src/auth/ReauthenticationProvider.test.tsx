@@ -94,4 +94,23 @@ describe("asking a person to confirm it is them", () => {
     expect(second).toBeInTheDocument();
     expect(within(second).getByLabelText(/^password/i)).toHaveValue("");
   });
+
+  it("never offers the demo accounts, because the person is already known", async () => {
+    const user = userEvent.setup();
+    const server = fakeServer({
+      "GET /auth/session": () => json(200, employeeSession),
+      "GET /auth/demo-accounts": () =>
+        json(200, [{ role: "Employee", signInName: "employee@demo", password: "Staff-Tour-2026" }]),
+    });
+    renderAsk(server);
+
+    await user.click(await screen.findByRole("button", { name: "Ask once" }));
+    const dialog = await screen.findByRole("dialog", { name: "Confirm it's you" });
+
+    expect(within(dialog).getByLabelText(/^password/i)).toBeInTheDocument();
+    expect(within(dialog).queryByRole("button", { name: /^Sign in as / })).not.toBeInTheDocument();
+    expect(server.requests.some((request) => request.url.endsWith("/auth/demo-accounts"))).toBe(
+      false,
+    );
+  });
 });

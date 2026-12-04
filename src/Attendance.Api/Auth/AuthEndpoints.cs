@@ -4,10 +4,12 @@ using System.Text.Json;
 using Attendance.Application.Companies;
 using Attendance.Domain.Identity;
 using Attendance.Infrastructure.Accounts;
+using Attendance.Infrastructure.Demo;
 using Attendance.ServiceDefaults;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Options;
 
 namespace Attendance.Api.Auth;
 
@@ -27,6 +29,7 @@ public static class AuthEndpoints
         var auth = app.MapGroup(SignInRequests.Path).AddEndpointFilter<AntiforgeryFilter>().WithTags("Auth").WithMetadata(new BodySizeLimit(SignInRequests.LargestBody));
         auth.MapGet("/antiforgery", Antiforgery).AllowAnonymous();
         auth.MapGet("/session", SessionAsync).AllowAnonymous();
+        auth.MapGet("/demo-accounts", DemoAccountList).AllowAnonymous();
         auth.MapPost("/activate", ActivateAsync)
             .AllowAnonymous()
             .RequireRateLimiting(SignInRateLimit)
@@ -92,6 +95,14 @@ public static class AuthEndpoints
     {
         var tokens = antiforgery.GetAndStoreTokens(http);
         return TypedResults.Ok(new AntiforgeryTokenView(tokens.RequestToken ?? string.Empty, tokens.HeaderName ?? AuthRegistration.AntiforgeryHeader));
+    }
+
+    private static Ok<DemoAccountView[]> DemoAccountList(IOptions<DemoOptions> demo, HttpResponse response)
+    {
+        response.Headers.CacheControl = "no-store";
+        return TypedResults.Ok(demo.Value.Enabled
+            ? DemoCredentials.All.Select(person => new DemoAccountView(person.Role.ToString(), person.SignInName, person.Password)).ToArray()
+            : []);
     }
 
     private static async Task<Ok<SessionView>> SessionAsync(
@@ -405,6 +416,8 @@ public static class AuthEndpoints
     internal sealed record PasskeyView(string Id, string? Name, DateTimeOffset CreatedAt);
 
     internal sealed record SignInView(string Next);
+
+    internal sealed record DemoAccountView(string Role, string SignInName, string Password);
 
     internal sealed record AuthenticatorSetupView(string SharedKey, string AuthenticatorUri);
 

@@ -84,6 +84,22 @@ public sealed class AppHostModelTests
         environments.Where(app => app.Value.ContainsKey("DataProtection__KeyVaultKeyId")).Select(app => app.Key).ShouldBe(["api"]);
     }
 
+    [Fact]
+    public async Task TheApiAndMigrationsReadTheSameDemoSwitch()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        foreach (var arguments in new[] { Array.Empty<string>(), PublishArguments })
+        {
+            await using var builder = await DistributedApplicationTestingBuilder.CreateAsync<Projects.Attendance_AppHost>(arguments, cancellationToken);
+            var environments = await EnvironmentsAsync(builder, cancellationToken);
+
+            var demo = environments["migrations"]["Demo__Enabled"].ShouldBeOfType<ParameterResource>();
+            demo.Name.ShouldBe("demo-accounts");
+            environments["api"]["Demo__Enabled"].ShouldBeSameAs(demo);
+            environments.Where(app => app.Value.ContainsKey("Demo__Enabled")).Select(app => app.Key).ShouldBe(["migrations", "api"], ignoreOrder: true);
+        }
+    }
+
     private static async Task<Dictionary<string, Dictionary<string, object>>> EnvironmentsAsync(IDistributedApplicationTestingBuilder builder, CancellationToken cancellationToken)
     {
         var environments = new Dictionary<string, Dictionary<string, object>>(StringComparer.Ordinal);

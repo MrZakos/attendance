@@ -48,6 +48,7 @@ var passkeyServerDomain = builder.AddParameter("passkey-server-domain", "localho
 var api = builder.AddDotnetProject("api", "../Attendance.Api/Attendance.Api.csproj")
     .WaitForCompletion(migrations)
     .WithEnvironment("Auth__PasskeyServerDomain", passkeyServerDomain)
+    .WithEnvironment("Demo__Enabled", demoAccounts)
     .WithHttpHealthCheck("/health")
     .DisableForwardedHeaders();
 

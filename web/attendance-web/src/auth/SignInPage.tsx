@@ -5,6 +5,7 @@ import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
 import { useTranslation } from "react-i18next";
 import { Navigate, Link as RouterLink, useNavigate, useSearchParams } from "react-router";
+import { useDemoAccounts } from "./demoAccounts";
 import { enrolPath, safeReturnPath } from "./returnPath";
 import { needsSecondStep, useSession } from "./session";
 import { SignInSteps } from "./SignInSteps";
@@ -12,6 +13,7 @@ import { SignInSteps } from "./SignInSteps";
 export function SignInPage() {
   const { t } = useTranslation("auth");
   const session = useSession();
+  const demoAccounts = useDemoAccounts();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const returnTo = safeReturnPath(searchParams.get("returnTo"), window.location.origin);
@@ -37,6 +39,7 @@ export function SignInPage() {
             {t("signIn.title")}
           </Typography>
           <SignInSteps
+            demoAccounts={demoAccounts}
             onSignedIn={() => navigate(returnTo, { replace: true })}
             onEnrolmentNeeded={() => navigate(enrolPath, { replace: true })}
           />

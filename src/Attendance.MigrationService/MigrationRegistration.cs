@@ -24,7 +24,7 @@ internal static class MigrationRegistration
         }
 
         services.AddOptions<OperatorOptions>().Bind(configuration.GetSection(OperatorOptions.SectionName));
-        services.AddOptions<DemoOptions>().Bind(configuration.GetSection(DemoOptions.SectionName));
+        services.AddDemoOptions(configuration);
         services.AddDemoAccounts();
         services.AddScoped<LoginBootstrapper>();
         services.AddScoped<OperatorBootstrapper>();

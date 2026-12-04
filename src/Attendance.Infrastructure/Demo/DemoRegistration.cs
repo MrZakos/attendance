@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Attendance.Infrastructure.Demo;
@@ -9,6 +10,15 @@ public static class DemoRegistration
         ArgumentNullException.ThrowIfNull(services);
 
         services.AddSingleton<DemoAccounts>();
+        return services;
+    }
+
+    public static IServiceCollection AddDemoOptions(this IServiceCollection services, IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        services.AddOptions<DemoOptions>().Bind(configuration.GetSection(DemoOptions.SectionName));
         return services;
     }
 }

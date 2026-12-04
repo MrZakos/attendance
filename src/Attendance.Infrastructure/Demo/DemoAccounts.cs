@@ -39,8 +39,8 @@ public sealed partial class DemoAccounts(
     {
         await EnsureCompanyAsync(cancellationToken);
         await EnsureTeamAsync(cancellationToken);
-        await EnsureAccountAsync(DemoCredentials.Operator, null, AccountRole.Operator, cancellationToken);
-        await EnsureAccountAsync(DemoCredentials.Admin, Company, AccountRole.CompanyAdmin, cancellationToken);
+        await EnsureAccountAsync(DemoCredentials.Operator, null, cancellationToken);
+        await EnsureAccountAsync(DemoCredentials.Admin, Company, cancellationToken);
         var manager = await EnsureEmployeeAsync(DemoCredentials.Manager, cancellationToken);
         var employee = await EnsureEmployeeAsync(DemoCredentials.Employee, cancellationToken);
         await EnsureManagersAsync(manager, employee, cancellationToken);
@@ -218,7 +218,7 @@ public sealed partial class DemoAccounts(
         }
     }
 
-    private async Task EnsureAccountAsync(DemoUser person, TenantId? company, AccountRole role, CancellationToken cancellationToken)
+    private async Task EnsureAccountAsync(DemoUser person, TenantId? company, CancellationToken cancellationToken)
     {
         await using var scope = scopes.CreateAsyncScope();
         if (await scope.ServiceProvider.GetRequiredService<UserManager<AttendanceUser>>().FindByNameAsync(person.SignInName) is not null)
@@ -227,7 +227,7 @@ public sealed partial class DemoAccounts(
         }
 
         var created = await scope.ServiceProvider.GetRequiredService<IAccountDirectory>()
-            .CreateAsync(new NewAccount(company, NameOf(person), person.DisplayName, role), cancellationToken);
+            .CreateAsync(new NewAccount(company, NameOf(person), person.DisplayName, person.Role), cancellationToken);
         if (created is not AccountCreated)
         {
             throw new InvalidOperationException($"The demo account {person.SignInName} could not be created.");
