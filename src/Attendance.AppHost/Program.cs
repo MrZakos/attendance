@@ -98,7 +98,7 @@ else
         {
             Size(job.Template.Containers, cpu: 0.5, memory: "1Gi");
             job.Configuration.ManualTriggerConfig = new JobConfigurationManualTriggerConfig { Parallelism = 1, ReplicaCompletionCount = 1 };
-            job.Configuration.ReplicaRetryLimit = 0;
+            job.Configuration.ReplicaRetryLimit = 1;
         });
     api
         .WithEnvironment($"ConnectionStrings__{ApiConnectionName}", VaultConnectionString(vault, builder.AddConnectionString(ApiConnectionName)))

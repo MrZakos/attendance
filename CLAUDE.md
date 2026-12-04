@@ -64,18 +64,26 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
   - An admin invitation commits with its platform audit event.
 - Account changes inside one company serialise on the application lock `company-accounts:{id}` (`AccountLocks`). Admin invitations, activations and team manager changes take it; `IAccountDirectory.UnderCompanyLockAsync` runs other work under it.
 - For Phase 9:
-  - Azure Container Apps does not honour `WaitForCompletion`, so in publish mode migrations is a Container Apps job (`PublishAsAzureContainerAppJob`, owner 2026-12-03, "Make it a one-time job"): started by hand, one replica to completion, no retry (the migrator's own SQL execution strategy retries transient errors), Aspire's 30-minute replica timeout. A deployment starts it (`az containerapp job start`) and waits for it to succeed before the API and the worker take the new images. The predicate exempts the migrator only if its identity maps to `dbo`.
+  - Azure Container Apps does not honour `WaitForCompletion`, so in publish mode migrations is a Container Apps job (`PublishAsAzureContainerAppJob`, owner 2026-12-03, "Make it a one-time job"): started by hand, one replica to completion, Aspire's 30-minute replica timeout, and one more try after a failed run, for example a replica Azure stopped for maintenance. The migrator is safe to run again: each migration commits on its own, the logins and the demo accounts are brought to the same state, and the operator is created only once. A deployment starts it (`az containerapp job start`) and waits for it to succeed before the API and the worker take the new images. Starting a job can replace its image, command and environment, so whoever may start it acts as the migrations identity (the database owner, and Key Vault Secrets User on the whole vault): only the deployment identity may start it. The predicate exempts the migrator only if its identity maps to `dbo`.
   - Sizes and copies, publish mode only (owner 2026-12-03, "1 to 3, grow on load" and "Use the table"; the Phase 8 load test tunes them). `Size` and `Scale` in `Program.cs` set:
     - the gateway: 0.5 CPU and 1Gi, 1 to 3 copies, one more per 100 concurrent requests;
     - the API: 1 CPU and 2Gi, 1 to 3 copies, one more per 50 concurrent requests or above 70% CPU;
-    - the worker: 0.25 CPU and 0.5Gi, exactly one copy. The Redis lock would make a second copy only report `lock-held`, and scaling to zero would stop the schedule;
+    - the worker: 0.25 CPU and 0.5Gi, exactly one copy. The Redis lock would make a second copy only report `lock-held`, and scaling to zero would stop the schedule. Azure may briefly run a second copy during maintenance or a revision change, which the lock covers;
     - migrations: 0.5 CPU and 1Gi.
 
-    Rate limits count per copy, so up to 3 times the README's numbers. The CPU rule follows the KEDA `cpu` scaler (`type: Utilization`); no deployment has confirmed it yet. `check-published-bicep.py` requires:
+    Azure counts concurrent requests as the requests of the past 15 s divided by 15. The CPU rule has the shape of Microsoft's Container Apps scaling tutorial (`custom.type: cpu`, metadata `type: Utilization`, `value: 70`): the average over all copies, as a share of the CPU each one requests; Azure cannot scale to zero on it. No deployment has run it yet.
+
+    What more copies change:
+    - Rate limits count per copy, so up to 3 times the README's numbers.
+    - Every API copy reaches the time sources from the environment's outbound addresses, so time.foo's 120 a minute is shared, while each copy learns provider health on its own (`TimeSourceHealth`).
+    - A copy that Azure stops (scaling in, a new revision, maintenance) ends an employee import still running after .NET's 30 s shutdown window (DECISIONS.md, known limitations).
+
+    `check-published-bicep.py` requires:
     - every app and job to set CPU and memory as a Consumption pair: 0.25 to 4 CPU in steps of 0.25, memory in Gi twice the CPU, summed over its containers;
-    - every container app to have a `minReplicas` of at least 1 and a `maxReplicas`;
-    - the worker to run exactly one copy;
-    - migrations to be the only job: manual, one replica to completion.
+    - the container apps to be exactly the API, the gateway and the worker, each with a `minReplicas` of at least 1 and a `maxReplicas` of at most 1,000;
+    - the worker to run exactly one copy, and the gateway and the API to grow on an HTTP rule with a whole `concurrentRequests`;
+    - a CPU or memory rule to target a `Utilization` value from 1 to 100;
+    - migrations to be the only job: manual, one replica to completion, with a replica timeout and a retry limit.
   - Azure Container Apps' HTTP ingress ends a request after 240 s (Microsoft's ingress overview); premium ingress has an idle limit of 4 to 30 minutes instead. The gateway's time limits stay below it: 30 s, and 3 minutes for the employee import.
   - Forwarded headers: the gateway's `Ingress:TrustedNetworks` names the Container Apps ingress network, and the API's `Gateway:TrustedNetworks` names the gateway's. Both are required outside Development, and the services refuse to start without them. The gateway reads the client address and scheme from the ingress, then replaces the forwarded headers it sends on. Without this, `__Host-` cookies and antiforgery fail over the internal http hop, and every client shares one rate-limit partition. The AppHost turns off Aspire's own forwarded-headers switch (`DisableForwardedHeaders`), which would trust every caller.
   - The deployment setup is in code, not deployed (owner 2026-12-03, "In code, no deploy"). In publish mode only, the AppHost adds the Container Apps environment `aca` and the Key Vault `vault`; the operator activation code and the API's, the worker's and Redis's connection strings go into the vault. `WithRoleAssignments` pins the exact roles, each on the whole vault: Key Vault Secrets User for migrations and the worker, plus Key Vault Crypto Service Encryption User for the API, nothing for the gateway. Aspire 17.0.0's own default for an app that references the vault is already Key Vault Secrets User (the package's XML documentation says Administrator; the published Bicep shows Secrets User). Any app with Secrets User can read every secret in the vault: the owner kept one shared vault (2026-12-03, "Keep one shared vault"). Local runs add none of it. CI runs `aspire publish`, compiles the Bicep and checks it with `.github/scripts/check-published-bicep.py`, which checks container app jobs like container apps (and their sizes and copies, as the sizes bullet above says), lets only migrations, the API and the worker read Key Vault references (each with its own identity), and allows no role assignment at any scope except AcrPull in `aca` and the exact roles of `migrations-roles-vault`, `api-roles-vault` and `worker-roles-vault`.
@@ -114,7 +122,7 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
   - removing one needs a fresh two-step sign-in, and is refused for the last factor of someone who needs MFA.
 - An audit written after its change has committed uses no cancellation token (`AuthAudit`, the platform handlers, the code reissue), so a client that goes away cannot skip it; only a crash or a failed insert right after the commit can.
 - Enrolling or removing a second factor rotates the security stamp and ends all of the person's sessions. The device that made the change gets a new session with its original sign-in time.
-- Anonymous `/auth` POSTs are limited per IPv4 address or IPv6 /64: `Auth:SignInAttemptsPerMinute`, 60 by default.
+- Anonymous `/auth` POSTs are limited per IPv4 address or IPv6 /64: `Auth:SignInAttemptsPerMinute`, 60 by default, counted by each API copy on its own.
 - Operator bootstrap:
   - the AppHost parameter `operator-sign-in-name` (default `operator@platform`) names the account;
   - the generated, persisted secret `operator-activation-code` is its code, which you read on the Aspire dashboard;
@@ -231,7 +239,7 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
 
 - `src/Attendance.Gateway` (YARP) is the only published endpoint; the API is internal. Locally the gateway listens on http://localhost:5080 and the API on 5180.
 - It forwards every path to the API through service discovery, except `/health` and `/alive`, which it answers itself.
-- Its limits (`Gateway:RateLimits`), in order:
+- Its limits (`Gateway:RateLimits`), each counted by every gateway copy on its own, in order:
   - a token bucket per client address (IPv4, or IPv6 /64; 600 tokens refilling 10 a second);
   - 50 requests in flight per address and 1,000 in all;
   - a 30 s timeout per request, 3 minutes on the employee import route (504 `gateway-timeout`; YARP's own cancellation is handed to the timeout middleware, and YARP's activity timeout on each cluster is 5 s (`ProxyGrace`) longer than its route's limit, so a slow API answer always gets the gateway's own 504 with its body: with equal timers YARP's bare 504 once won the race in CI. A connection attempt that gets no answer still ends in YARP's bare 504 after its 15 s connect timeout; a refused one gets YARP's bare 502 at once), and uploads of at least 1 KB a second;

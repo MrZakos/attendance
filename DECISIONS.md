@@ -259,8 +259,9 @@ Each decision was put to the owner as a prompt with a recommended default. When 
 | --- | --- |
 | The provided Redis Cloud instance does not accept TLS, so its password can be read on the path | Owner to enable TLS and rotate the password before go-live; Redis holds only lock keys, no personal data |
 | Users' authenticator keys are stored as ASP.NET Core Identity stores them, unencrypted, so a database copy reveals them | Next step: store them protected by the data protection key ring. In the deployment setup Key Vault now wraps the ring (2026-12-03, not deployed yet), so a database copy alone no longer forges sessions there; local runs keep an unwrapped ring |
-| Rate limits and the 60 s settings cache count per API replica | N replicas allow N times the limits; the Phase 8 load test tunes them |
-| time.foo allows 120 calls a minute per address, so the shift-change peak of 200 clock actions a second needs shared readings | Phase 8 |
+| Rate limits and the 60 s settings cache count per API replica, and the gateway's limits per gateway replica | N replicas allow N times the limits; the deployment setup runs 1 to 3 copies of each, so up to 3 times. The Phase 8 load test tunes them |
+| An employee import still running when Azure stops its API copy (scaling in, a new revision, maintenance) ends after .NET's 30 s shutdown window. The rows added so far stay, but their codes are lost, and running the file again reports them `Unchanged` without codes | The admin reissues those codes with the password reset. Phase 8 or 9: a termination grace period and a host shutdown timeout above the 3-minute import limit |
+| time.foo allows 120 calls a minute per address, and every API copy shares the environment's outbound addresses, so the shift-change peak of 200 clock actions a second needs shared readings | Phase 8 |
 | Role and MFA changes and a company suspension reach an open session within 1 minute (the security-stamp interval). A deactivation or a reset deletes sessions at once; only a sign-in racing it lasts until that check | By design; documented in the threat model |
 | Clock-in does not check overlaps with manual shifts | A manual shift or a corrected end may lie up to 2 minutes ahead (the clock tolerance); a clock-in inside that window overlaps it |
 | A team's shift list and presence follow today's membership | Teams keep no history |

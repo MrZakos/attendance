@@ -66,12 +66,14 @@ Each process connects to SQL Server with its own login:
 
 The sizes and copies in that setup (owner decisions 2026-12-03; the Phase 8 load test tunes them):
 
-| App | Runs in Azure as | CPU | Memory | Copies | Adds a copy when |
+| App | Runs in Azure as | CPU | Memory | Copies | Scale rules |
 | --- | --- | --- | --- | --- | --- |
-| Gateway | Container App, public | 0.5 | 1 GiB | 1 to 3 | A copy has more than 100 concurrent requests |
-| API | Container App, internal | 1 | 2 GiB | 1 to 3 | A copy has more than 50 concurrent requests, or its CPU passes 70% |
-| Worker | Container App | 0.25 | 0.5 GiB | Exactly 1 | Never: the Redis lock lets only one copy run a job anyway, and the schedule must not stop |
-| Migrations | Job, started by each deployment | 0.5 | 1 GiB | One run, not retried | Not scaled |
+| Gateway | Container App, public | 0.5 | 1 GiB | 1 to 3 | HTTP: 100 concurrent requests per copy |
+| API | Container App, internal | 1 | 2 GiB | 1 to 3 | HTTP: 50 concurrent requests per copy; CPU: 70% on average over the copies, of the CPU each one requests |
+| Worker | Container App | 0.25 | 0.5 GiB | 1 | None: the Redis lock lets only one copy run a job anyway, and the schedule must not stop |
+| Migrations | Job, started by hand (the deployment step is Phase 9) | 0.5 | 1 GiB | One run; a failed run is tried once more | None |
+
+Azure counts concurrent requests as the requests of the past 15 seconds divided by 15. Each copy of the gateway and the API counts its rate limits on its own (see Rate limits).
 
 <details>
 <summary>The whole <code>Program.cs</code></summary>
@@ -177,7 +179,7 @@ else
         {
             Size(job.Template.Containers, cpu: 0.5, memory: "1Gi");
             job.Configuration.ManualTriggerConfig = new JobConfigurationManualTriggerConfig { Parallelism = 1, ReplicaCompletionCount = 1 };
-            job.Configuration.ReplicaRetryLimit = 0;
+            job.Configuration.ReplicaRetryLimit = 1;
         });
     api
         .WithEnvironment($"ConnectionStrings__{ApiConnectionName}", VaultConnectionString(vault, builder.AddConnectionString(ApiConnectionName)))
