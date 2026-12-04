@@ -10,7 +10,17 @@ KEY_SETTING = "DataProtection__KeyVaultKeyId"
 DEPLOYMENT = "Microsoft.Resources/deployments"
 VAULT_TYPE = "Microsoft.KeyVault/vaults"
 REGISTRY_TYPE = "Microsoft.ContainerRegistry/registries"
-APP_TYPES = ("Microsoft.App/containerApps", "Microsoft.App/jobs")
+APP_TYPE = "Microsoft.App/containerApps"
+JOB_TYPE = "Microsoft.App/jobs"
+APP_TYPES = (APP_TYPE, JOB_TYPE)
+MANUAL_JOBS = ["migrations"]
+CONTAINER_APPS = ["api", "gateway", "worker"]
+SINGLE_COPY_APPS = ["worker"]
+HTTP_SCALED_APPS = ["api", "gateway"]
+UTILIZATION_SCALERS = ("cpu", "memory")
+MAX_REPLICAS = 1000
+CPU_STEP = 0.25
+MAX_CPU = 4
 VAULT_APPS = ["api", "migrations", "worker"]
 VAULT_ROLE_MODULE_SUFFIX = "-roles-vault"
 REGISTRY_PULL_ROLE = "7f951dda-4ed3-4680-a7ca-43fe172d538d"
@@ -24,6 +34,8 @@ EXPECTED_ROLES = {
 }
 ROLE_ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.IGNORECASE)
 RESOURCE_SCOPE = re.compile(r"^\[resourceId\('([^']+)', parameters\('[^']+'\)\)\]$")
+JSON_NUMBER = re.compile(r"^\[json\('([0-9.]+)'\)\]$")
+MEMORY_GI = re.compile(r"^([0-9.]+)Gi$")
 
 
 def module_of(path):
@@ -71,6 +83,65 @@ def check_app(path, module, resource, problems, found):
     for container in resource.get("properties", {}).get("template", {}).get("containers", []):
         if any(variable.get("name") == KEY_SETTING for variable in container.get("env", [])):
             found["key-setting"].append(module)
+
+
+def number_of(value):
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return float(value)
+    match = JSON_NUMBER.match(str(value))
+    return float(match.group(1)) if match else None
+
+
+def check_size(path, module, resource, problems):
+    cpu = memory = 0.0
+    for container in resource.get("properties", {}).get("template", {}).get("containers", []):
+        resources = container.get("resources", {})
+        container_cpu = number_of(resources.get("cpu"))
+        container_memory = MEMORY_GI.match(str(resources.get("memory", "")))
+        if container_cpu is None or container_memory is None:
+            problems.append(f"{path}: {module} container {container.get('name')} must set its CPU and its memory in Gi")
+            return
+        cpu += container_cpu
+        memory += float(container_memory.group(1))
+    if not (CPU_STEP <= cpu <= MAX_CPU and (cpu / CPU_STEP).is_integer() and memory == 2 * cpu):
+        problems.append(
+            f"{path}: {module} asks for {cpu} CPU and {memory}Gi in all, not a Consumption pair "
+            f"({CPU_STEP} to {MAX_CPU} CPU in steps of {CPU_STEP}, memory twice the CPU)"
+        )
+
+
+def is_whole(value, low, high=None):
+    if not isinstance(value, str) or not value.isascii() or not value.isdigit():
+        return False
+    return int(value) >= low and (high is None or int(value) <= high)
+
+
+def check_scale(path, module, resource, problems):
+    scale = resource.get("properties", {}).get("template", {}).get("scale") or {}
+    low, high = scale.get("minReplicas"), scale.get("maxReplicas")
+    if type(low) is not int or type(high) is not int or low < 1 or high < low or high > MAX_REPLICAS:
+        problems.append(f"{path}: {module} must set minReplicas to at least 1 and maxReplicas from there to {MAX_REPLICAS}, found {low} and {high}")
+    elif module in SINGLE_COPY_APPS and (low, high) != (1, 1):
+        problems.append(f"{path}: {module} must run exactly one copy, found {low} to {high}")
+    rules = scale.get("rules") or []
+    for rule in rules:
+        custom = rule.get("custom") or {}
+        metadata = custom.get("metadata") or {}
+        if str(custom.get("type")).lower() in UTILIZATION_SCALERS and (metadata.get("type") != "Utilization" or not is_whole(metadata.get("value"), 1, 100)):
+            problems.append(f"{path}: {module} rule {rule.get('name')} must target a Utilization value from 1 to 100")
+    requests = [((rule.get("http") or {}).get("metadata") or {}).get("concurrentRequests") for rule in rules if "http" in rule]
+    if module in HTTP_SCALED_APPS and not any(is_whole(value, 1) for value in requests):
+        problems.append(f"{path}: {module} must grow on an HTTP rule with a whole concurrentRequests of at least 1, found {requests}")
+
+
+def check_job(path, module, resource, problems):
+    configuration = resource.get("properties", {}).get("configuration", {})
+    trigger = configuration.get("manualTriggerConfig") or {}
+    if configuration.get("triggerType") != "Manual" or trigger.get("parallelism") != 1 or trigger.get("replicaCompletionCount") != 1:
+        problems.append(f"{path}: job {module} must be started by hand and run one replica to completion")
+    timeout, retries = configuration.get("replicaTimeout"), configuration.get("replicaRetryLimit")
+    if type(timeout) is not int or timeout < 1 or type(retries) is not int or retries < 0:
+        problems.append(f"{path}: job {module} must set its replicaTimeout and replicaRetryLimit, found {timeout} and {retries}")
 
 
 def check_vault(path, resource, problems):
@@ -127,6 +198,13 @@ def check_template(path, problems, found):
         kind = str(resource.get("type"))
         if kind in APP_TYPES:
             check_app(path, module, resource, problems, found)
+            check_size(path, module, resource, problems)
+            if kind == JOB_TYPE:
+                check_job(path, module, resource, problems)
+                found["jobs"].append(module)
+            else:
+                check_scale(path, module, resource, problems)
+                found["apps"].append(module)
         elif kind == VAULT_TYPE:
             check_vault(path, resource, problems)
         elif kind == f"{VAULT_TYPE}/accessPolicies":
@@ -146,7 +224,7 @@ def check_template(path, problems, found):
 def main(folder):
     templates = sorted(Path(folder).rglob("*.json"))
     problems = []
-    found = {"references": [], "key": [], "key-module": [], "key-setting": []}
+    found = {"references": [], "key": [], "key-module": [], "key-setting": [], "apps": [], "jobs": []}
     if not any(module_of(path) == MAIN for path in templates):
         problems.append(f"{folder}: no compiled main.json; run az bicep build on every .bicep file first")
     for path in templates:
@@ -158,6 +236,10 @@ def main(folder):
         problems.append(f"the {KEY_MODULE} template is missing from the deployment")
     if found["key-setting"] != ["api"]:
         problems.append(f"{KEY_SETTING} must reach the api only, found {found['key-setting']}")
+    if sorted(found["jobs"]) != MANUAL_JOBS:
+        problems.append(f"the container app jobs must be exactly {MANUAL_JOBS}, found {sorted(found['jobs'])}")
+    if sorted(found["apps"]) != CONTAINER_APPS:
+        problems.append(f"the container apps must be exactly {CONTAINER_APPS}, found {sorted(found['apps'])}")
     for module, secret in found["references"]:
         print(f"Key Vault reference: {module}: {secret}")
     for problem in problems:

@@ -62,14 +62,28 @@ Each process connects to SQL Server with its own login:
 
 ### The AppHost
 
-[`src/Attendance.AppHost/Program.cs`](src/Attendance.AppHost/Program.cs) starts the whole system with `aspire run`: SQL Server and Redis as containers, the migrations job, the API, the gateway, the worker, Prometheus, and, unless switched off, Grafana and the web app's dev server. With `aspire publish` it writes the Azure setup instead: Container Apps, Azure SQL, and Key Vault with the secrets and roles of the migrations job, the API and the worker (the gateway gets none) and the key that wraps the data protection keys; the provided Redis comes in through its connection string.
+[`src/Attendance.AppHost/Program.cs`](src/Attendance.AppHost/Program.cs) starts the whole system with `aspire run`: SQL Server and Redis as containers, the migrations job, the API, the gateway, the worker, Prometheus, and, unless switched off, Grafana and the web app's dev server. With `aspire publish` it writes the Azure setup instead: Container Apps with each app's CPU, memory and number of copies, the migrations as a job, Azure SQL, and Key Vault with the secrets and roles of the migrations job, the API and the worker (the gateway gets none) and the key that wraps the data protection keys; the provided Redis comes in through its connection string.
+
+The sizes and copies in that setup (owner decisions 2026-12-03; the Phase 8 load test tunes them):
+
+| App | Runs in Azure as | CPU | Memory | Copies | Scale rules |
+| --- | --- | --- | --- | --- | --- |
+| Gateway | Container App, public | 0.5 | 1 GiB | 1 to 3 | HTTP: 100 concurrent requests per copy |
+| API | Container App, internal | 1 | 2 GiB | 1 to 3 | HTTP: 50 concurrent requests per copy; CPU: 70% on average over the copies, of the CPU each one requests |
+| Worker | Container App | 0.25 | 0.5 GiB | 1 | None: the Redis lock lets only one copy run a job anyway, and the schedule must not stop |
+| Migrations | Job, started by hand (the deployment step is Phase 9) | 0.5 | 1 GiB | One run; a failed run is tried once more | None |
+
+Azure counts concurrent requests as the requests of the past 15 seconds divided by 15. Each copy of the gateway and the API counts its rate limits on its own (see Rate limits).
 
 <details>
 <summary>The whole <code>Program.cs</code></summary>
 
 ```csharp
+using System.Globalization;
 using Aspire.Hosting.Azure;
 using Attendance.AppHost;
+using Azure.Provisioning;
+using Azure.Provisioning.AppContainers;
 using Azure.Provisioning.KeyVault;
 
 const string DatabaseName = "attendance";
@@ -82,6 +96,7 @@ const string OperatorActivationCodeSetting = "Platform__Operator__ActivationCode
 const string KeyVaultKeyIdSetting = "DataProtection__KeyVaultKeyId";
 const int WebDevServerPort = 5173;
 const string WebAppDirectory = "../../web/attendance-web";
+const int GatewayAndApiMaxReplicas = 3;
 
 var builder = DistributedApplication.CreateBuilder(args);
 
@@ -159,15 +174,36 @@ else
 
     migrations
         .WithEnvironment(OperatorActivationCodeSetting, VaultSecret(vault, operatorActivationCode))
-        .WithRoleAssignments(vault, KeyVaultBuiltInRole.KeyVaultSecretsUser);
+        .WithRoleAssignments(vault, KeyVaultBuiltInRole.KeyVaultSecretsUser)
+        .PublishAsAzureContainerAppJob((_, job) =>
+        {
+            Size(job.Template.Containers, cpu: 0.5, memory: "1Gi");
+            job.Configuration.ManualTriggerConfig = new JobConfigurationManualTriggerConfig { Parallelism = 1, ReplicaCompletionCount = 1 };
+            job.Configuration.ReplicaRetryLimit = 1;
+        });
     api
         .WithEnvironment($"ConnectionStrings__{ApiConnectionName}", VaultConnectionString(vault, builder.AddConnectionString(ApiConnectionName)))
         .WithEnvironment(KeyVaultKeyIdSetting, dataProtectionKey.GetOutput("keyId"))
-        .WithRoleAssignments(vault, KeyVaultBuiltInRole.KeyVaultSecretsUser, KeyVaultBuiltInRole.KeyVaultCryptoServiceEncryptionUser);
+        .WithRoleAssignments(vault, KeyVaultBuiltInRole.KeyVaultSecretsUser, KeyVaultBuiltInRole.KeyVaultCryptoServiceEncryptionUser)
+        .PublishAsAzureContainerApp((_, app) =>
+        {
+            Size(app.Template.Containers, cpu: 1, memory: "2Gi");
+            Scale(app.Template.Scale, GatewayAndApiMaxReplicas, ConcurrentRequestsRule(perCopy: 50), CpuRule(percent: 70));
+        });
+    gateway.PublishAsAzureContainerApp((_, app) =>
+    {
+        Size(app.Template.Containers, cpu: 0.5, memory: "1Gi");
+        Scale(app.Template.Scale, GatewayAndApiMaxReplicas, ConcurrentRequestsRule(perCopy: 100));
+    });
     worker
         .WithEnvironment($"ConnectionStrings__{WorkerConnectionName}", VaultConnectionString(vault, builder.AddConnectionString(WorkerConnectionName)))
         .WithEnvironment($"ConnectionStrings__{redis.Resource.Name}", VaultConnectionString(vault, redis))
-        .WithRoleAssignments(vault, KeyVaultBuiltInRole.KeyVaultSecretsUser);
+        .WithRoleAssignments(vault, KeyVaultBuiltInRole.KeyVaultSecretsUser)
+        .PublishAsAzureContainerApp((_, app) =>
+        {
+            Size(app.Template.Containers, cpu: 0.25, memory: "0.5Gi");
+            Scale(app.Template.Scale, maxReplicas: 1);
+        });
 }
 
 if (!builder.ExecutionContext.IsPublishMode)
@@ -229,6 +265,35 @@ static IAzureKeyVaultSecretReference VaultSecret(IResourceBuilder<AzureKeyVaultR
 
 static IAzureKeyVaultSecretReference VaultConnectionString(IResourceBuilder<AzureKeyVaultResource> vault, IResourceBuilder<IResourceWithConnectionString> connection) =>
     vault.AddSecret($"{connection.Resource.Name}-secret", connection.Resource.Name, connection.Resource.ConnectionStringExpression).Resource;
+
+static void Size(BicepList<ContainerAppContainer> containers, double cpu, string memory) =>
+    containers.Single().Value!.Resources = new AppContainerResources { Cpu = cpu, Memory = memory };
+
+static void Scale(ContainerAppScale scale, int maxReplicas, params ContainerAppScaleRule[] rules)
+{
+    scale.MinReplicas = 1;
+    scale.MaxReplicas = maxReplicas;
+    foreach (var rule in rules)
+    {
+        scale.Rules.Add(rule);
+    }
+}
+
+static ContainerAppScaleRule ConcurrentRequestsRule(int perCopy) => new()
+{
+    Name = "concurrent-requests",
+    Http = new ContainerAppHttpScaleRule { Metadata = { ["concurrentRequests"] = perCopy.ToString(CultureInfo.InvariantCulture) } },
+};
+
+static ContainerAppScaleRule CpuRule(int percent) => new()
+{
+    Name = "cpu",
+    Custom = new ContainerAppCustomScaleRule
+    {
+        CustomScaleRuleType = "cpu",
+        Metadata = { ["type"] = "Utilization", ["value"] = percent.ToString(CultureInfo.InvariantCulture) },
+    },
+};
 ```
 
 </details>
@@ -462,7 +527,7 @@ The gateway limits each client address before anything reaches the API. The API 
   - `Clocking:ActionsPerUserPerMinute` and `Clocking:ActionsPerCompanyPerMinute`.
 - **The 64 KB sign-in limit** is a constant shared by the gateway and the API (`SignInRequests`).
 - **Fixed in code:** the lockout (`AccountsRegistration`), the 5-second upload grace period (`GatewayRegistration`) and the one-minute windows of the API's limits.
-- **Each running copy keeps its own rate and in-flight counters in memory** (not in Redis), so N copies of the gateway or the API allow N times those numbers. The Phase 8 load test tunes them. The lockout count is stored with the account in the database, so every copy shares it; the body and time limits apply to each request.
+- **Each running copy keeps its own rate and in-flight counters in memory** (not in Redis), so N copies of the gateway or the API allow N times those numbers. The deployment setup runs 1 to 3 copies of each, so at most 3 times. The Phase 8 load test tunes them. The lockout count is stored with the account in the database, so every copy shares it; the body and time limits apply to each request.
 
 ### Next steps
 
@@ -474,9 +539,9 @@ The app is finished as a demo (owner decision 2026-12-03). What stands between i
 | Payroll | A real month lock and export: the endpoints answer with samples (owner decision 2026-12-02) | Not planned |
 | Retention | No purge: records are kept, and the company's retention setting has no effect (owner decision 2026-12-02) | Not planned |
 | Contract end | No export or deletion of a company's data when a customer leaves; it is done by hand in the database (owner decision 2026-12-02) | Not planned |
-| Hardening | Load test of the shift-change peak (shared time readings), security review and penetration test, outage drills, alerts, restore drill, runbooks | 8 |
+| Hardening | Load test of the shift-change peak (shared time readings), which also tunes the apps' sizes and scale rules; security review and penetration test, outage drills, alerts, restore drill, runbooks | 8 |
 | Supply chain | Dependency, licence and container scanning and an OWASP ZAP baseline in CI. gitleaks and Dependabot already run; CodeQL needs paid GitHub Advanced Security on a private repository | 8 (proposed; the specification sets no phase) |
-| Hosting | The first deployment to Azure Switzerland North from the published Bicep (Container Apps, Azure SQL Database, Key Vault); staging and production; migrations as a job; trusted networks for forwarded headers; the production passkey domain and a non-default operator sign-in name; production monitoring; the worker's database identity in `attendance_jobs`, like the API's in `attendance_app` | 9 |
+| Hosting | The first deployment to Azure Switzerland North from the published Bicep (Container Apps, Azure SQL Database, Key Vault); staging and production; starting the migrations job on each deployment and waiting for it before the API and the worker update; trusted networks for forwarded headers; the production passkey domain and a non-default operator sign-in name; production monitoring; the worker's database identity in `attendance_jobs`, like the API's in `attendance_app` | 9 |
 | Secrets and keys | Protected storage for users' authenticator keys (Key Vault already wraps the data protection key ring in the deployment setup); before that, purge protection on the vault (Aspire leaves it off), because a purged key would then make every second factor unrecoverable, while today it only ends sessions; TLS and a rotated password on the provided Redis (an owner action) | 9 |
 | Legal and launch | Signed data processing agreement; pilot and acceptance with the Zurich customer; how breaks of 30 min or more are recorded (D7, open with the owner); time.now's terms for commercial use (open with the owner) | 8, 9 |
 | Local walkthrough | One run of the whole system with `aspire run` on the developer machine, the UI included; CI starts the same AppHost for every test | When the machine has memory free |

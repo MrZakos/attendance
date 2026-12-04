@@ -1,5 +1,8 @@
+using System.Globalization;
 using Aspire.Hosting.Azure;
 using Attendance.AppHost;
+using Azure.Provisioning;
+using Azure.Provisioning.AppContainers;
 using Azure.Provisioning.KeyVault;
 
 const string DatabaseName = "attendance";
@@ -12,6 +15,7 @@ const string OperatorActivationCodeSetting = "Platform__Operator__ActivationCode
 const string KeyVaultKeyIdSetting = "DataProtection__KeyVaultKeyId";
 const int WebDevServerPort = 5173;
 const string WebAppDirectory = "../../web/attendance-web";
+const int GatewayAndApiMaxReplicas = 3;
 
 var builder = DistributedApplication.CreateBuilder(args);
 
@@ -89,15 +93,36 @@ else
 
     migrations
         .WithEnvironment(OperatorActivationCodeSetting, VaultSecret(vault, operatorActivationCode))
-        .WithRoleAssignments(vault, KeyVaultBuiltInRole.KeyVaultSecretsUser);
+        .WithRoleAssignments(vault, KeyVaultBuiltInRole.KeyVaultSecretsUser)
+        .PublishAsAzureContainerAppJob((_, job) =>
+        {
+            Size(job.Template.Containers, cpu: 0.5, memory: "1Gi");
+            job.Configuration.ManualTriggerConfig = new JobConfigurationManualTriggerConfig { Parallelism = 1, ReplicaCompletionCount = 1 };
+            job.Configuration.ReplicaRetryLimit = 1;
+        });
     api
         .WithEnvironment($"ConnectionStrings__{ApiConnectionName}", VaultConnectionString(vault, builder.AddConnectionString(ApiConnectionName)))
         .WithEnvironment(KeyVaultKeyIdSetting, dataProtectionKey.GetOutput("keyId"))
-        .WithRoleAssignments(vault, KeyVaultBuiltInRole.KeyVaultSecretsUser, KeyVaultBuiltInRole.KeyVaultCryptoServiceEncryptionUser);
+        .WithRoleAssignments(vault, KeyVaultBuiltInRole.KeyVaultSecretsUser, KeyVaultBuiltInRole.KeyVaultCryptoServiceEncryptionUser)
+        .PublishAsAzureContainerApp((_, app) =>
+        {
+            Size(app.Template.Containers, cpu: 1, memory: "2Gi");
+            Scale(app.Template.Scale, GatewayAndApiMaxReplicas, ConcurrentRequestsRule(perCopy: 50), CpuRule(percent: 70));
+        });
+    gateway.PublishAsAzureContainerApp((_, app) =>
+    {
+        Size(app.Template.Containers, cpu: 0.5, memory: "1Gi");
+        Scale(app.Template.Scale, GatewayAndApiMaxReplicas, ConcurrentRequestsRule(perCopy: 100));
+    });
     worker
         .WithEnvironment($"ConnectionStrings__{WorkerConnectionName}", VaultConnectionString(vault, builder.AddConnectionString(WorkerConnectionName)))
         .WithEnvironment($"ConnectionStrings__{redis.Resource.Name}", VaultConnectionString(vault, redis))
-        .WithRoleAssignments(vault, KeyVaultBuiltInRole.KeyVaultSecretsUser);
+        .WithRoleAssignments(vault, KeyVaultBuiltInRole.KeyVaultSecretsUser)
+        .PublishAsAzureContainerApp((_, app) =>
+        {
+            Size(app.Template.Containers, cpu: 0.25, memory: "0.5Gi");
+            Scale(app.Template.Scale, maxReplicas: 1);
+        });
 }
 
 if (!builder.ExecutionContext.IsPublishMode)
@@ -159,3 +184,32 @@ static IAzureKeyVaultSecretReference VaultSecret(IResourceBuilder<AzureKeyVaultR
 
 static IAzureKeyVaultSecretReference VaultConnectionString(IResourceBuilder<AzureKeyVaultResource> vault, IResourceBuilder<IResourceWithConnectionString> connection) =>
     vault.AddSecret($"{connection.Resource.Name}-secret", connection.Resource.Name, connection.Resource.ConnectionStringExpression).Resource;
+
+static void Size(BicepList<ContainerAppContainer> containers, double cpu, string memory) =>
+    containers.Single().Value!.Resources = new AppContainerResources { Cpu = cpu, Memory = memory };
+
+static void Scale(ContainerAppScale scale, int maxReplicas, params ContainerAppScaleRule[] rules)
+{
+    scale.MinReplicas = 1;
+    scale.MaxReplicas = maxReplicas;
+    foreach (var rule in rules)
+    {
+        scale.Rules.Add(rule);
+    }
+}
+
+static ContainerAppScaleRule ConcurrentRequestsRule(int perCopy) => new()
+{
+    Name = "concurrent-requests",
+    Http = new ContainerAppHttpScaleRule { Metadata = { ["concurrentRequests"] = perCopy.ToString(CultureInfo.InvariantCulture) } },
+};
+
+static ContainerAppScaleRule CpuRule(int percent) => new()
+{
+    Name = "cpu",
+    Custom = new ContainerAppCustomScaleRule
+    {
+        CustomScaleRuleType = "cpu",
+        Metadata = { ["type"] = "Utilization", ["value"] = percent.ToString(CultureInfo.InvariantCulture) },
+    },
+};
