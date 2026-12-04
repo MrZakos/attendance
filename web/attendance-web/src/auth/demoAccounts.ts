@@ -21,7 +21,6 @@ export function useDemoAccounts(): readonly DemoAccount[] {
 
       return accounts;
     },
-    staleTime: Infinity,
   });
   return data ?? none;
 }
