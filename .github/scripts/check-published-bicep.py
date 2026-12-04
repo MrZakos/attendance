@@ -111,7 +111,7 @@ def check_size(path, module, resource, problems):
 
 
 def is_whole(value, low, high=None):
-    if not isinstance(value, str) or not value.isdecimal():
+    if not isinstance(value, str) or not value.isascii() or not value.isdigit():
         return False
     return int(value) >= low and (high is None or int(value) <= high)
 
@@ -127,7 +127,7 @@ def check_scale(path, module, resource, problems):
     for rule in rules:
         custom = rule.get("custom") or {}
         metadata = custom.get("metadata") or {}
-        if custom.get("type") in UTILIZATION_SCALERS and (metadata.get("type") != "Utilization" or not is_whole(metadata.get("value"), 1, 100)):
+        if str(custom.get("type")).lower() in UTILIZATION_SCALERS and (metadata.get("type") != "Utilization" or not is_whole(metadata.get("value"), 1, 100)):
             problems.append(f"{path}: {module} rule {rule.get('name')} must target a Utilization value from 1 to 100")
     requests = [((rule.get("http") or {}).get("metadata") or {}).get("concurrentRequests") for rule in rules if "http" in rule]
     if module in HTTP_SCALED_APPS and not any(is_whole(value, 1) for value in requests):

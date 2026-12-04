@@ -76,7 +76,7 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
     What more copies change:
     - Rate limits count per copy, so up to 3 times the README's numbers.
     - Every API copy reaches the time sources from the environment's outbound addresses, so time.foo's 120 a minute is shared, while each copy learns provider health on its own (`TimeSourceHealth`).
-    - A copy that Azure stops (scaling in, a new revision, maintenance) ends an employee import still running after .NET's 30 s shutdown window (DECISIONS.md, known limitations).
+    - A copy that Azure stops (scaling in, a new revision, maintenance) ends an employee import still running when its shutdown window runs out (.NET's 30 s, or Azure's termination grace period if shorter); a stopped gateway copy loses the import's answer and its codes (DECISIONS.md, known limitations).
 
     `check-published-bicep.py` requires:
     - every app and job to set CPU and memory as a Consumption pair: 0.25 to 4 CPU in steps of 0.25, memory in Gi twice the CPU, summed over its containers;
