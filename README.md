@@ -4,6 +4,7 @@
 
 **A multi-tenant employee attendance system in which no clock time comes from a device.** Employees clock in and out from a browser; the server takes every clock time from an external Europe/Zurich time source and stores it with its UTC offset. Many companies share one deployment, and each company's data is isolated twice: in EF Core and in SQL Server row-level security.
 
+- **Production URL:** <https://gateway.yellowflower-4c5c8228.switzerlandnorth.azurecontainerapps.io>, the demo running in Azure ([Production](#production)). Sign in with one click as any of the [demo accounts](#demo-accounts).
 - **Built with** .NET 11, Aspire 17, Minimal APIs, EF Core 11 on SQL Server, a YARP gateway, and Redis for job locks only. The browser app is React 19 with Vite, TypeScript 7 and MUI, served by the API from the same origin.
 - **Where it stands:** complete as a tested demo. Phases 0 to 7 are merged, and every functional requirement passes in the browser ([G2 report](docs/g2-report.md)). About 900 .NET tests and 308 web app tests run on every pull request; 257 of the .NET tests run end to end against real SQL Server and Redis, 30 of those in Chromium, where every screen is also checked against the WCAG A and AA rules. It is a demo proof of concept, not ready for paying customers: hardening (Phase 8) and hosting (Phase 9) are the [next steps](#next-steps).
 - **Read more:**
@@ -11,6 +12,42 @@
   - [one-page summary](https://claude.ai/artifact/CeLc34fqBNeBV499VAE8mo);
   - [DECISIONS.md](DECISIONS.md): decisions, alternatives, edge cases and limitations;
   - [docs/claude-code.md](docs/claude-code.md): how Claude Code built it, with the evidence per pull request.
+
+## Run locally
+
+1. **Install the prerequisites**:
+
+   | Tool | Version | Check |
+   | --- | --- | --- |
+   | .NET SDK | 11.0.100, pinned in `global.json` | `dotnet --version` |
+   | Aspire CLI | 17.0.0: `dotnet tool install -g Aspire.Cli --version 17.0.0`. The AppHost build takes the Aspire dashboard and DCP from it | `aspire --version` |
+   | Docker | Running. Aspire starts SQL Server 2022, Redis, Prometheus and Grafana as containers. SQL Server needs at least 2 GB of memory | `docker version` |
+   | Node | 24.22.3, pinned in `web/attendance-web/.nvmrc` (with nvm: `nvm install 24.22.3`, then `nvm use 24.22.3`). `aspire run` installs the app's packages with `npm ci` and starts its dev server with the Node on PATH. It checks that Node against `engines.node` in the app's `package.json` first, and a Node outside that range, or none, stops it at once with a message saying what it found. To keep another version as the machine-wide one, put 24.22.3 first on PATH in that terminal only, for example `$env:Path = "$env:NVM_HOME\v24.22.3;$env:Path"` in PowerShell with nvm for Windows | `node --version` |
+
+2. **Clone and start**:
+
+   ```
+   git clone https://github.com/MrZakos/attendance.git
+   cd attendance
+   aspire run
+   ```
+
+   The first start pulls the container images and takes a few minutes. The terminal prints the link to the Aspire dashboard.
+
+3. **What starts**: the dashboard shows `sql`, `redis`, `migrations`, `api`, `gateway`, `worker`, `web`, `prometheus` and `grafana`.
+   - The app opens at http://localhost:5173: `web` is the Vite dev server, and it forwards `/api` and `/auth` to the gateway. The gateway serves the built app too once `npm run build` has run in `web/attendance-web` before the API started (restart `api` after the first build); until then it answers `/` with 404 `web-app-not-built`. To start without the dev server, set the environment variable `Web__DevServer=false` first.
+   - `migrations` applies the schema, prepares the API's and the worker's database logins and the [demo accounts](#demo-accounts), then finishes. The API and the worker start after it, and the gateway after the API.
+   - Browsers and clients use the gateway, http://localhost:5080; the API itself is internal.
+   - The API's health check, which includes the database, is at http://localhost:5180/health; the gateway's own `/health` on port 5080 checks only the gateway.
+   - The Scalar page at http://localhost:5080/scalar lists the endpoints, and the published contract is [`docs/openapi/v1.json`](docs/openapi/v1.json).
+   - Grafana opens from its link on the dashboard, with the "Attendance core metrics" dashboard: requests, response times, rate-limit refusals, clock actions by outcome, time-source health, job runs and the shifts the sweep flagged.
+4. **Secrets**: the AppHost generates the SQL passwords, the operator's activation code (`operator-activation-code`) and Grafana's admin password (`grafana-admin-password`) as parameters. The dashboard shows them. Aspire keeps them in `%USERPROFILE%\.aspire\secrets\<UserSecretsId>\Development.json`, not in `dotnet user-secrets`.
+5. **Sign in**: the [demo accounts](#demo-accounts) work at once, in the app at http://localhost:5080 or through the API. The real first operator is created by `migrations` too:
+   1. Activate `operator@platform` on the app's activation page (`/activate`) with the `operator-activation-code`, or with `POST /auth/activate`.
+   2. Sign in; the app then sets up the second step, an authenticator app or a passkey. Through the API: `POST /auth/sign-in`, then `/auth/mfa/authenticator` or `/auth/passkeys`.
+
+   Every POST, PUT, PATCH and DELETE needs the token from `GET /auth/antiforgery` in the `X-XSRF-TOKEN` header, with the cookies kept between calls. The token belongs to the signed-in user, so fetch it again after signing in. An authenticator app can be enrolled with plain HTTP calls; a passkey needs a WebAuthn client, such as a browser.
+6. **Stop** with Ctrl+C.
 
 ## Screens
 
@@ -60,9 +97,11 @@ Each process connects to SQL Server with its own login:
 | `attendance_worker` | `attendance_jobs` | Reads only what its jobs need (no personnel numbers, no stored answers) and deletes expired idempotency keys; it writes shifts only through `security.FlagMissingClockOut`, which decides the sweep's rule itself |
 | the owner | `dbo` | Only the migrations job: the schema, both logins and the demo accounts |
 
+Locally these are SQL logins with generated passwords. In Azure they are database users of each app's own managed identity, created by the migrations job, whose identity is a `db_owner` member rather than `dbo`; no database password exists.
+
 ### The AppHost
 
-[`src/Attendance.AppHost/Program.cs`](src/Attendance.AppHost/Program.cs) starts the whole system with `aspire run`: SQL Server and Redis as containers, the migrations job, the API, the gateway, the worker, Prometheus, and, unless switched off, Grafana and the web app's dev server. With `aspire publish` it writes the Azure setup instead: Container Apps with each app's CPU, memory and number of copies, the migrations as a job, Azure SQL, and Key Vault with the secrets and roles of the migrations job, the API and the worker (the gateway gets none) and the key that wraps the data protection keys; the provided Redis comes in through its connection string.
+[`src/Attendance.AppHost/Program.cs`](src/Attendance.AppHost/Program.cs) starts the whole system with `aspire run`: SQL Server and Redis as containers, the migrations job, the API, the gateway, the worker, Prometheus, and, unless switched off, Grafana and the web app's dev server. With `aspire publish` it writes the Azure setup instead: Container Apps with each app's CPU, memory and number of copies, the migrations as a job, Azure SQL, which the API and the worker sign in to with their own managed identities and no password, and Key Vault with the secrets of the migrations job and the worker, the API's key role (the gateway gets none) and the key that wraps the data protection keys; the provided Redis comes in through its connection string. `aspire deploy` also builds the web app into the API's image and runs the migrations job before the API and the worker start (see [Deploying](#deploying)).
 
 The sizes and copies in that setup (owner decisions 2026-12-03; the Phase 8 load test tunes them):
 
@@ -71,7 +110,7 @@ The sizes and copies in that setup (owner decisions 2026-12-03; the Phase 8 load
 | Gateway | Container App, public | 0.5 | 1 GiB | 1 to 3 | HTTP: 100 concurrent requests per copy |
 | API | Container App, internal | 1 | 2 GiB | 1 to 3 | HTTP: 50 concurrent requests per copy; CPU: 70% on average over the copies, of the CPU each one requests |
 | Worker | Container App | 0.25 | 0.5 GiB | 1 | None: the Redis lock lets only one copy run a job anyway, and the schedule must not stop |
-| Migrations | Job, started by hand (the deployment step is Phase 9) | 0.5 | 1 GiB | One run; a failed run is tried once more | None |
+| Migrations | Job, started by `aspire deploy` before the API and the worker | 0.5 | 1 GiB | One run; a failed run is tried once more | None |
 
 Azure counts concurrent requests as the requests of the past 15 seconds divided by 15. Each copy of the gateway and the API counts its rate limits on its own (see Rate limits).
 
@@ -81,10 +120,14 @@ Azure counts concurrent requests as the requests of the past 15 seconds divided 
 ```csharp
 using System.Globalization;
 using Aspire.Hosting.Azure;
+using Aspire.Hosting.Pipelines;
+using Azure.Core;
 using Attendance.AppHost;
 using Azure.Provisioning;
 using Azure.Provisioning.AppContainers;
+using Azure.Provisioning.Expressions;
 using Azure.Provisioning.KeyVault;
+using Azure.Provisioning.Sql;
 
 const string DatabaseName = "attendance";
 const string ApiConnectionName = "attendance-api";
@@ -94,6 +137,10 @@ const string WorkerLoginName = "attendance_worker";
 const string PrometheusSetting = "Observability__PrometheusOtlpEndpoint";
 const string OperatorActivationCodeSetting = "Platform__Operator__ActivationCode";
 const string KeyVaultKeyIdSetting = "DataProtection__KeyVaultKeyId";
+const string PasskeyServerDomainSetting = "Auth__PasskeyServerDomain";
+const string EnvironmentDomainOutput = "AZURE_CONTAINER_APPS_ENVIRONMENT_DEFAULT_DOMAIN";
+const string ContainerAppsDataProtection = "AutoConfigureDataProtection";
+const string DatabaseRegion = "italynorth";
 const int WebDevServerPort = 5173;
 const string WebAppDirectory = "../../web/attendance-web";
 const int GatewayAndApiMaxReplicas = 3;
@@ -105,18 +152,18 @@ IResourceBuilder<IResourceWithConnectionString> redis = builder.ExecutionContext
     : builder.AddRedis("redis");
 
 IResourceBuilder<SqlServerServerResource>? localSqlServer = null;
-var database = builder.AddAzureSqlServer("sql")
-    .RunAsContainer(container => localSqlServer = container)
-    .AddDatabase(DatabaseName);
+var sql = builder.AddAzureSqlServer("sql")
+    .RunAsContainer(container => localSqlServer = container);
+var database = sql.AddDatabase(DatabaseName);
 
-var operatorSignInName = builder.AddParameter("operator-sign-in-name", "operator@platform", publishValueAsDefault: true);
+var operatorSignInName = builder.AddParameter("operator-sign-in-name", new ConfigurableDefault("operator@platform"));
 var operatorActivationCode = builder.AddParameter(
     "operator-activation-code",
     new GenerateParameterDefault { MinLength = 20, Lower = false, Special = false, MinUpper = 1, MinNumeric = 1 },
     secret: true,
     persist: true);
 
-var demoAccounts = builder.AddParameter("demo-accounts", "true", publishValueAsDefault: true);
+var demoAccounts = builder.AddParameter("demo-accounts", new ConfigurableDefault("true"));
 
 var migrations = builder.AddDotnetProject("migrations", "../Attendance.MigrationService/Attendance.MigrationService.csproj")
     .WithReference(database)
@@ -124,11 +171,8 @@ var migrations = builder.AddDotnetProject("migrations", "../Attendance.Migration
     .WithEnvironment("Demo__Enabled", demoAccounts)
     .WaitFor(database);
 
-var passkeyServerDomain = builder.AddParameter("passkey-server-domain", "localhost");
-
 var api = builder.AddDotnetProject("api", "../Attendance.Api/Attendance.Api.csproj")
     .WaitForCompletion(migrations)
-    .WithEnvironment("Auth__PasskeyServerDomain", passkeyServerDomain)
     .WithEnvironment("Demo__Enabled", demoAccounts)
     .WithHttpHealthCheck("/health")
     .DisableForwardedHeaders();
@@ -148,7 +192,9 @@ if (localSqlServer is { Resource: var sqlServer })
     var loginPassword = new GenerateParameterDefault { MinLength = 24, Special = false, MinLower = 1, MinUpper = 1, MinNumeric = 1 };
     var apiPassword = builder.AddParameter("sql-api-password", loginPassword, secret: true, persist: true);
     var workerPassword = builder.AddParameter("sql-worker-password", loginPassword, secret: true, persist: true);
+    var passkeyServerDomain = builder.AddParameter("passkey-server-domain", new ConfigurableDefault("localhost"));
 
+    api.WithEnvironment(PasskeyServerDomainSetting, passkeyServerDomain);
     worker.WithReference(redis).WaitFor(redis);
     migrations
         .WithEnvironment(OperatorActivationCodeSetting, operatorActivationCode)
@@ -168,13 +214,20 @@ if (localSqlServer is { Resource: var sqlServer })
 }
 else
 {
-    builder.AddAzureContainerAppEnvironment("aca");
+    var aca = builder.AddAzureContainerAppEnvironment("aca");
+    sql.ConfigureInfrastructure(infra => PlaceDatabase(infra, new AzureLocation(DatabaseRegion)));
     var vault = builder.AddAzureKeyVault("vault");
     var dataProtectionKey = builder.AddBicepTemplate("data-protection-key", "data-protection-key.bicep")
         .WithParameter("keyVaultName", vault.Resource.NameOutputReference);
+    var apiIdentity = builder.AddAzureUserAssignedIdentity("api-identity");
+    var workerIdentity = builder.AddAzureUserAssignedIdentity("worker-identity");
 
     migrations
         .WithEnvironment(OperatorActivationCodeSetting, VaultSecret(vault, operatorActivationCode))
+        .WithEnvironment("Database__ApiLogin__Name", ApiLoginName)
+        .WithEnvironment("Database__ApiLogin__ClientId", apiIdentity.Resource.ClientId)
+        .WithEnvironment("Database__WorkerLogin__Name", WorkerLoginName)
+        .WithEnvironment("Database__WorkerLogin__ClientId", workerIdentity.Resource.ClientId)
         .WithRoleAssignments(vault, KeyVaultBuiltInRole.KeyVaultSecretsUser)
         .PublishAsAzureContainerAppJob((_, job) =>
         {
@@ -183,28 +236,50 @@ else
             job.Configuration.ReplicaRetryLimit = 1;
         });
     api
-        .WithEnvironment($"ConnectionStrings__{ApiConnectionName}", VaultConnectionString(vault, builder.AddConnectionString(ApiConnectionName)))
+        .WithAzureUserAssignedIdentity(apiIdentity)
         .WithEnvironment(KeyVaultKeyIdSetting, dataProtectionKey.GetOutput("keyId"))
-        .WithRoleAssignments(vault, KeyVaultBuiltInRole.KeyVaultSecretsUser, KeyVaultBuiltInRole.KeyVaultCryptoServiceEncryptionUser)
-        .PublishAsAzureContainerApp((_, app) =>
+        .WithEnvironment(PasskeyServerDomainSetting, ReferenceExpression.Create($"{gateway.Resource.Name}.{aca.GetOutput(EnvironmentDomainOutput)}"))
+        .TrustingContainerAppsProxies(ContainerAppsProxies.ApiSection, ContainerAppsProxies.ApiHops)
+        .WithRoleAssignments(vault, KeyVaultBuiltInRole.KeyVaultCryptoServiceEncryptionUser)
+        .PublishAsAzureContainerApp((infra, app) =>
         {
+            WithoutPlatformDataProtection(app);
+            ConnectWithManagedIdentity(infra, app, ApiConnectionName, sql, apiIdentity);
             Size(app.Template.Containers, cpu: 1, memory: "2Gi");
             Scale(app.Template.Scale, GatewayAndApiMaxReplicas, ConcurrentRequestsRule(perCopy: 50), CpuRule(percent: 70));
         });
-    gateway.PublishAsAzureContainerApp((_, app) =>
-    {
-        Size(app.Template.Containers, cpu: 0.5, memory: "1Gi");
-        Scale(app.Template.Scale, GatewayAndApiMaxReplicas, ConcurrentRequestsRule(perCopy: 100));
-    });
-    worker
-        .WithEnvironment($"ConnectionStrings__{WorkerConnectionName}", VaultConnectionString(vault, builder.AddConnectionString(WorkerConnectionName)))
-        .WithEnvironment($"ConnectionStrings__{redis.Resource.Name}", VaultConnectionString(vault, redis))
-        .WithRoleAssignments(vault, KeyVaultBuiltInRole.KeyVaultSecretsUser)
+    gateway
+        .TrustingContainerAppsProxies(ContainerAppsProxies.GatewaySection, ContainerAppsProxies.GatewayHops)
         .PublishAsAzureContainerApp((_, app) =>
         {
+            WithoutPlatformDataProtection(app);
+            Size(app.Template.Containers, cpu: 0.5, memory: "1Gi");
+            Scale(app.Template.Scale, GatewayAndApiMaxReplicas, ConcurrentRequestsRule(perCopy: 100));
+        });
+    worker
+        .WithAzureUserAssignedIdentity(workerIdentity)
+        .WithEnvironment($"ConnectionStrings__{redis.Resource.Name}", VaultConnectionString(vault, redis))
+        .WithRoleAssignments(vault, KeyVaultBuiltInRole.KeyVaultSecretsUser)
+        .PublishAsAzureContainerApp((infra, app) =>
+        {
+            WithoutPlatformDataProtection(app);
+            ConnectWithManagedIdentity(infra, app, WorkerConnectionName, sql, workerIdentity);
             Size(app.Template.Containers, cpu: 0.25, memory: "0.5Gi");
             Scale(app.Template.Scale, maxReplicas: 1);
         });
+
+    var webApp = Path.GetFullPath(Path.Combine(builder.AppHostDirectory, WebAppDirectory));
+    builder.Pipeline.AddStep(WebAppBuild.StepName, context => WebAppBuild.RunAsync(webApp, context.Logger, context.CancellationToken));
+    builder.Pipeline.AddStep(
+        MigrationsJob.StepName,
+        context => MigrationsJob.RunAsync(context, aca.GetOutput(MigrationsJob.EnvironmentIdOutput), migrations.Resource.Name),
+        requiredBy: WellKnownPipelineSteps.Deploy);
+    builder.Pipeline.AddPipelineConfiguration(context =>
+    {
+        context.GetSteps(api.Resource, WellKnownPipelineTags.BuildCompute).DependsOn(WebAppBuild.StepName);
+        MigrationsJob.OrderBefore(context, aca.Resource, migrations.Resource, api.Resource, worker.Resource);
+        return Task.CompletedTask;
+    });
 }
 
 if (!builder.ExecutionContext.IsPublishMode)
@@ -266,6 +341,42 @@ static IAzureKeyVaultSecretReference VaultSecret(IResourceBuilder<AzureKeyVaultR
 
 static IAzureKeyVaultSecretReference VaultConnectionString(IResourceBuilder<AzureKeyVaultResource> vault, IResourceBuilder<IResourceWithConnectionString> connection) =>
     vault.AddSecret($"{connection.Resource.Name}-secret", connection.Resource.Name, connection.Resource.ConnectionStringExpression).Resource;
+
+static void PlaceDatabase(AzureResourceInfrastructure infra, AzureLocation region)
+{
+    foreach (var resource in infra.GetProvisionableResources())
+    {
+        if (resource is SqlServer server)
+        {
+            server.Location = region;
+            server.Name = BicepFunction.Take(BicepFunction.Interpolate($"sql-{region.Name}-{BicepFunction.GetUniqueString(BicepFunction.GetResourceGroup().Id)}"), 63);
+        }
+        else if (resource is SqlDatabase database)
+        {
+            database.Location = region;
+        }
+    }
+}
+
+static void WithoutPlatformDataProtection(ContainerApp app) =>
+    app.Configuration.ProvisionableProperties.Remove(ContainerAppsDataProtection);
+
+static void ConnectWithManagedIdentity(
+    AzureResourceInfrastructure infra,
+    ContainerApp app,
+    string connectionName,
+    IResourceBuilder<AzureSqlServerResource> sql,
+    IResourceBuilder<AzureUserAssignedIdentityResource> identity)
+{
+    var server = sql.Resource.FullyQualifiedDomainName.AsProvisioningParameter(infra);
+    var clientId = identity.Resource.ClientId.AsProvisioningParameter(infra);
+    app.Template.Containers.Single().Value!.Env.Add(new ContainerAppEnvironmentVariable
+    {
+        Name = $"ConnectionStrings__{connectionName}",
+        Value = BicepFunction.Interpolate(
+            $"Server=tcp:{server},1433;Database={DatabaseName};Encrypt=True;Authentication=Active Directory Managed Identity;User Id={clientId}"),
+    });
+}
 
 static void Size(BicepList<ContainerAppContainer> containers, double cpu, string memory) =>
     containers.Single().Value!.Resources = new AppContainerResources { Cpu = cpu, Memory = memory };
@@ -372,42 +483,6 @@ The system is presented as a demo proof of concept, so `aspire run` and every de
 - **Anyone who opens a deployment's sign-in page, or reads this README, can sign in there while the demo is on**, also as a platform operator, with one click or the password alone. That operator sees every company in a list, can create, suspend and resume any company, and can invite an admin into any company whose own admin has not activated yet. Visitors can change or break the demo; running the migrations job again, or `aspire run` locally, puts the four accounts, Demo AG and its team back, and removes any authenticator, passkey or recovery codes visitors added to them.
 - **Real customers start on a fresh database with the demo off**: deploy them with the AppHost parameter `demo-accounts` set to `false`, and never switch the demo on where real companies live. Setting `false` on a demo deployment deactivates the four accounts, ends their sessions, and then suspends Demo AG and every company the platform audit records as created by the demo operator, on the next migrations run; every later run with the demo off suspends them again. Admins it invited into other companies are out of its reach. The real operator, `operator@platform`, is never a demo account. Setting it back to `true` restores the four.
 
-## Run locally
-
-1. **Install the prerequisites**:
-
-   | Tool | Version | Check |
-   | --- | --- | --- |
-   | .NET SDK | 11.0.100, pinned in `global.json` | `dotnet --version` |
-   | Aspire CLI | 17.0.0: `dotnet tool install -g Aspire.Cli --version 17.0.0`. The AppHost build takes the Aspire dashboard and DCP from it | `aspire --version` |
-   | Docker | Running. Aspire starts SQL Server 2022, Redis, Prometheus and Grafana as containers. SQL Server needs at least 2 GB of memory | `docker version` |
-   | Node | 24.22.3, pinned in `web/attendance-web/.nvmrc` (with nvm: `nvm install 24.22.3`, then `nvm use 24.22.3`). `aspire run` installs the app's packages with `npm ci` and starts its dev server with the Node on PATH. It checks that Node against `engines.node` in the app's `package.json` first, and a Node outside that range, or none, stops it at once with a message saying what it found. To keep another version as the machine-wide one, put 24.22.3 first on PATH in that terminal only, for example `$env:Path = "$env:NVM_HOME\v24.22.3;$env:Path"` in PowerShell with nvm for Windows | `node --version` |
-
-2. **Clone and start**:
-
-   ```
-   git clone https://github.com/MrZakos/attendance.git
-   cd attendance
-   aspire run
-   ```
-
-   The first start pulls the container images and takes a few minutes. The terminal prints the link to the Aspire dashboard.
-
-3. **What starts**: the dashboard shows `sql`, `redis`, `migrations`, `api`, `gateway`, `worker`, `web`, `prometheus` and `grafana`.
-   - The app opens at http://localhost:5173: `web` is the Vite dev server, and it forwards `/api` and `/auth` to the gateway. The gateway serves the built app too once `npm run build` has run in `web/attendance-web` before the API started (restart `api` after the first build); until then it answers `/` with 404 `web-app-not-built`. To start without the dev server, set the environment variable `Web__DevServer=false` first.
-   - `migrations` applies the schema, prepares the API's and the worker's database logins and the [demo accounts](#demo-accounts), then finishes. The API and the worker start after it, and the gateway after the API.
-   - Browsers and clients use the gateway, http://localhost:5080; the API itself is internal.
-   - The API's health check, which includes the database, is at http://localhost:5180/health; the gateway's own `/health` on port 5080 checks only the gateway.
-   - The Scalar page at http://localhost:5080/scalar lists the endpoints, and the published contract is [`docs/openapi/v1.json`](docs/openapi/v1.json).
-   - Grafana opens from its link on the dashboard, with the "Attendance core metrics" dashboard: requests, response times, rate-limit refusals, clock actions by outcome, time-source health, job runs and the shifts the sweep flagged.
-4. **Secrets**: the AppHost generates the SQL passwords, the operator's activation code (`operator-activation-code`) and Grafana's admin password (`grafana-admin-password`) as parameters. The dashboard shows them. Aspire keeps them in `%USERPROFILE%\.aspire\secrets\<UserSecretsId>\Development.json`, not in `dotnet user-secrets`.
-5. **Sign in**: the [demo accounts](#demo-accounts) work at once, in the app at http://localhost:5080 or through the API. The real first operator is created by `migrations` too:
-   1. Activate `operator@platform` on the app's activation page (`/activate`) with the `operator-activation-code`, or with `POST /auth/activate`.
-   2. Sign in; the app then sets up the second step, an authenticator app or a passkey. Through the API: `POST /auth/sign-in`, then `/auth/mfa/authenticator` or `/auth/passkeys`.
-
-   Every POST, PUT, PATCH and DELETE needs the token from `GET /auth/antiforgery` in the `X-XSRF-TOKEN` header, with the cookies kept between calls. The token belongs to the signed-in user, so fetch it again after signing in. An authenticator app can be enrolled with plain HTTP calls; a passkey needs a WebAuthn client, such as a browser.
-6. **Stop** with Ctrl+C.
-
 ## API
 
 Business endpoints are versioned under `/api/v1`; sign-in lives under `/auth`. The full contract is [`docs/openapi/v1.json`](docs/openapi/v1.json), and a test fails when the code and that file differ.
@@ -473,13 +548,52 @@ Pull requests are squash-merged once CI is green and an independent review finds
 
 ## Production
 
-Not deployed yet. These links are filled in after the first deployment (Phase 9):
+First deployed on 2026-12-05 with `aspire deploy` (owner decision "Fix, then deploy"). It runs the demo: the four [demo accounts](#demo-accounts) are on, so it must hold no customer data.
 
 | Environment | Link |
 | --- | --- |
-| Production app | _to be added after the first deployment_ |
-| Production API (`/api/v1`) | _to be added after the first deployment_ |
-| Staging | _to be added after the first deployment_ |
+| Production app | <https://gateway.yellowflower-4c5c8228.switzerlandnorth.azurecontainerapps.io> |
+| Production API (`/api/v1`) | <https://gateway.yellowflower-4c5c8228.switzerlandnorth.azurecontainerapps.io/api/v1>, through the gateway; the API itself is internal |
+| Staging | None yet |
+
+Where it runs:
+
+- **Switzerland North**, resource group `rg-attendance`: the Container Apps environment with the gateway, the API, the worker and the migrations job; Key Vault; the container registry; the log workspace.
+- **Italy North (Milan)**: Azure SQL, on Aspire's free serverless offer. Azure refuses SQL servers in Switzerland North for this subscription, and Switzerland West offers none (owner 2026-12-05, "Only SQL in Milan").
+- **Azure East US**: the provided Redis Cloud database, which holds only the worker's job locks.
+
+### Deploying
+
+From the repository root, on a machine with the Azure CLI signed in, Docker running, the Node of `.nvmrc` and the Aspire CLI 17.0.0:
+
+```powershell
+try {
+    $env:Azure__SubscriptionId = "<subscription id>"
+    $env:Azure__Location = "switzerlandnorth"
+    $env:Azure__ResourceGroup = "rg-attendance"
+    $env:ConnectionStrings__redis = "<the provided Redis connection string>"
+    ${env:Parameters__operator-sign-in-name} = "<a non-default name>@platform"
+    aspire deploy --apphost src/Attendance.AppHost/Attendance.AppHost.csproj --non-interactive
+}
+finally {
+    Remove-Item Env:Azure__SubscriptionId, Env:Azure__Location, Env:Azure__ResourceGroup, Env:ConnectionStrings__redis, Env:Parameters__operator-sign-in-name -ErrorAction SilentlyContinue
+}
+```
+
+The `finally` clears the values again, so a later `aspire run` or test run in the same shell does not pick up the production values.
+
+One run does everything:
+
+1. It builds the web app (`build-web`) and the four images.
+2. It provisions the identities, Key Vault, the environment, Azure SQL and the migrations job.
+3. It starts the migrations job and waits for it (`run-migrations`). A failed run stops the deploy, so the API and the worker keep their previous images. It refuses to start while an earlier run is still going, and stops its own run when the deploy stops waiting.
+4. It updates the API, the worker and the gateway.
+
+Things to know:
+
+- **Saved values.** The first run saves every value in `%USERPROFILE%\.aspire\deployments\<hash>\`. Later runs reuse them, and a saved value wins over environment variables and command-line arguments. To change one, edit the saved state (CLAUDE.md, Phase 9).
+- **The operator.** Keep the sign-in name out of the repository. It counts only on the run that creates the operator, and outside Development the migrator refuses the default `operator@platform`, so a forgotten name fails the deploy before the API and the worker update. The activation code is the Key Vault secret `operator-activation-code`. Sign in with the name and the code once, then set a password and a second step.
+- **The database pause.** The free database pauses for the rest of the month when its allowance runs out, an estimated two to three days into each month. Setting the database's `freeLimitExhaustionBehavior` to `BillOverUsage` keeps it running and bills the usage over the allowance.
 
 ## Production readiness
 
@@ -497,7 +611,7 @@ The system is **complete as a tested demo, and not ready for paying customers ye
 - **Payroll samples:** month status, lock, reopen and a CSV or XLSX export at their real paths, so the front end can be built against them; they store nothing (owner decision 2026-12-02).
 - **Data export:** one person's records as a JSON file for an access request: company admins only, audited, never a secret.
 - **Front door:** a YARP gateway as the only public endpoint, with [rate limits](#rate-limits) per client address, limits on requests in flight, body size and time, and trusted forwarded headers.
-- **Secrets:** in the deployment setup (`aspire publish`, not deployed yet) every secret sits in Key Vault and reaches its app as a reference read with that app's own managed identity; each app gets its own role assignment, but it covers the whole vault, so any app with access can read every secret (an owner decision), and the gateway has none; a Key Vault key wraps the data protection key ring. CI publishes the Bicep and checks it on every pull request.
+- **Secrets:** in the deployment every secret (the operator activation code and the Redis connection string) sits in Key Vault and reaches its app as a reference read with that app's own managed identity; each app gets its own role assignment, but it covers the whole vault, so any app with access can read every secret (an owner decision); the API only wraps keys, and the gateway has no access. The database needs no secret: the API and the worker sign in with their managed identities. A Key Vault key wraps the data protection key ring. CI publishes the Bicep and checks it on every pull request.
 - **Security headers:** a self-only Content Security Policy with a fresh nonce on every page and `frame-ancestors 'none'`, `X-Content-Type-Options: nosniff` on every answer, and HSTS outside Development.
 - **Web app (Phase 7):** the employee's clock (one tap, the time service's time, a running timer, missing clock-outs), timesheet (a month calendar by default, with each day's time and marks and the chosen day's shifts below, and day and week views) and each shift's history with every change, who made it and why; the manager's team pages: who is clocked in now, the team's shifts by team, person and mark, and adding, correcting and voiding shifts with a reason, asking which time is meant in the hour that repeats when the clocks go back; the admin's employee list by team and status, adding a person with the activation code shown once, editing the name and team, deactivating and reactivating, password and second-step resets, the data export download, and the CSV import with a template and a report of every refused line; the admin's teams with their managers, the company settings, the audit log with names, filters and links to the shifts and people, and the payroll samples with lock, reopen and both downloads; sign-in with an authenticator code, a recovery code or a passkey; activation; setting up the second step with the recovery codes shown once; the account page with passkeys and new recovery codes; a sign-in again before sensitive changes; the operator's companies with invitations, suspend and resume. In German and English, installable from the browser, with a client generated from the API contract.
 - **Accessibility:** every screen the browser tests capture, in both languages on a phone and a desktop, passes axe-core's WCAG 2.0, 2.1 and 2.2 A and AA rules.
@@ -542,7 +656,7 @@ The app is finished as a demo (owner decision 2026-12-03). What stands between i
 | Contract end | No export or deletion of a company's data when a customer leaves; it is done by hand in the database (owner decision 2026-12-02) | Not planned |
 | Hardening | Load test of the shift-change peak (shared time readings), which also tunes the apps' sizes and scale rules; security review and penetration test, outage drills, alerts, restore drill, runbooks | 8 |
 | Supply chain | Dependency, licence and container scanning and an OWASP ZAP baseline in CI. gitleaks and Dependabot already run; CodeQL needs paid GitHub Advanced Security on a private repository | 8 (proposed; the specification sets no phase) |
-| Hosting | The first deployment to Azure Switzerland North from the published Bicep (Container Apps, Azure SQL Database, Key Vault); staging and production; starting the migrations job on each deployment and waiting for it before the API and the worker update; trusted networks for forwarded headers; the production passkey domain and a non-default operator sign-in name; production monitoring; the worker's database identity in `attendance_jobs`, like the API's in `attendance_app` | 9 |
+| Hosting | Staging; deployments from GitHub Actions instead of a developer machine; production monitoring and alerts; a custom domain, which leaves passkeys made before it unusable; Azure SQL in Switzerland once the subscription may create servers there. The first deployment is done ([Production](#production)) | 9 |
 | Secrets and keys | Protected storage for users' authenticator keys (Key Vault already wraps the data protection key ring in the deployment setup); before that, purge protection on the vault (Aspire leaves it off), because a purged key would then make every second factor unrecoverable, while today it only ends sessions; TLS and a rotated password on the provided Redis (an owner action) | 9 |
 | Legal and launch | Signed data processing agreement; pilot and acceptance with the Zurich customer; how breaks of 30 min or more are recorded (D7, open with the owner); time.now's terms for commercial use (open with the owner) | 8, 9 |
 | Local walkthrough | One run of the whole system with `aspire run` on the developer machine, the UI included; CI starts the same AppHost for every test | When the machine has memory free |
@@ -642,7 +756,7 @@ npm test
 
 ## Status
 
-**Complete as a tested demo** (owner decision 2026-12-03). Phases 0 to 7 are merged. Phase 5 meets its gate in CI, and Phase 7 meets G2: every functional requirement passes in the browser ([G2 report](docs/g2-report.md)). Phase 6 was trimmed to the core (owner decisions 2026-12-02): the payroll endpoints answer with samples, and admins export one person's data as a JSON file; there is no retention purge and no contract-end export or deletion. Phases 8 (hardening) and 9 (Azure Switzerland North) are written up as [next steps](#next-steps), not built. The phases and their gates are in section 7 of the specification.
+**Complete as a tested demo** (owner decision 2026-12-03). Phases 0 to 7 are merged. Phase 5 meets its gate in CI, and Phase 7 meets G2: every functional requirement passes in the browser ([G2 report](docs/g2-report.md)). Phase 6 was trimmed to the core (owner decisions 2026-12-02): the payroll endpoints answer with samples, and admins export one person's data as a JSON file; there is no retention purge and no contract-end export or deletion. Phase 9 began with the first deployment on 2026-12-05: the demo runs in Azure Switzerland North, with its database in Italy North ([Production](#production)). Phase 8 (hardening) and the rest of Phase 9 are [next steps](#next-steps). The phases and their gates are in section 7 of the specification.
 
 | Phase | Delivered | Pull requests |
 | --- | --- | --- |
@@ -654,3 +768,4 @@ npm test
 | 5 Management | Gateway and metrics; employees, teams, managers, resets and the CSV import; demo accounts; corrections and manager views; the audit log; the worker's jobs | [#8](https://github.com/MrZakos/attendance/pull/8) to [#21](https://github.com/MrZakos/attendance/pull/21) |
 | 6 Payroll samples and data export | Payroll endpoints that answer with samples; one person's data as a JSON file | [#24](https://github.com/MrZakos/attendance/pull/24), [#25](https://github.com/MrZakos/attendance/pull/25) |
 | 7 Web app | 7a: the app served by the API under a strict CSP, the client generated from the contract, password sign-in, the overview and About in German and English. 7b: every second step, activation, enrolment, the account page, signing in again before sensitive changes, and the operator's companies. 7c-1: the employee's clock, timesheet and shift history. 7c-2: the manager's presence and team shifts, and adding, correcting and voiding shifts. 7d-1: the admin's employees, resets, data export and CSV import. 7d-2 and 7d-3: the admin's teams, settings, audit log and payroll; the accessibility sweep; the G2 report and the closing documents | [#26](https://github.com/MrZakos/attendance/pull/26), [#27](https://github.com/MrZakos/attendance/pull/27), [#32](https://github.com/MrZakos/attendance/pull/32), [#35](https://github.com/MrZakos/attendance/pull/35), [#36](https://github.com/MrZakos/attendance/pull/36), [#37](https://github.com/MrZakos/attendance/pull/37) |
+| 9 Hosting (first deployment) | The published setup made deployable: the database reached with managed identities and no password, forwarded headers behind Container Apps, the passkey domain from the gateway's address, the web build and the migrations run inside `aspire deploy`; Azure SQL in Italy North | [#47](https://github.com/MrZakos/attendance/pull/47) |

@@ -72,15 +72,15 @@ public sealed class DatabaseSecurityTests(AppHostFixture fixture)
             SELECT t.[name],
                 (SELECT COUNT(*) FROM sys.security_predicates p
                     JOIN sys.security_policies s ON s.[object_id] = p.[object_id]
-                    WHERE p.[target_object_id] = t.[object_id] AND s.[name] = N'TenantIsolation' AND s.[is_enabled] = 1
+                    WHERE p.[target_object_id] = t.[object_id] AND s.[name] = N'TenantIsolation' AND s.[is_enabled] = 1 AND s.[is_schema_bound] = 1
                         AND p.[predicate_type_desc] = N'FILTER'),
                 (SELECT COUNT(*) FROM sys.security_predicates p
                     JOIN sys.security_policies s ON s.[object_id] = p.[object_id]
-                    WHERE p.[target_object_id] = t.[object_id] AND s.[name] = N'TenantIsolation' AND s.[is_enabled] = 1
+                    WHERE p.[target_object_id] = t.[object_id] AND s.[name] = N'TenantIsolation' AND s.[is_enabled] = 1 AND s.[is_schema_bound] = 1
                         AND p.[predicate_type_desc] = N'BLOCK' AND p.[operation_desc] = N'AFTER INSERT'),
                 (SELECT COUNT(*) FROM sys.security_predicates p
                     JOIN sys.security_policies s ON s.[object_id] = p.[object_id]
-                    WHERE p.[target_object_id] = t.[object_id] AND s.[name] = N'TenantIsolation' AND s.[is_enabled] = 1
+                    WHERE p.[target_object_id] = t.[object_id] AND s.[name] = N'TenantIsolation' AND s.[is_enabled] = 1 AND s.[is_schema_bound] = 1
                         AND p.[predicate_type_desc] = N'BLOCK' AND p.[operation_desc] = N'AFTER UPDATE')
             FROM sys.tables t
             WHERE EXISTS (SELECT 1 FROM sys.columns c WHERE c.[object_id] = t.[object_id] AND c.[name] = N'TenantId');
@@ -119,7 +119,7 @@ public sealed class DatabaseSecurityTests(AppHostFixture fixture)
             """
             SELECT p.[predicate_type_desc] + ISNULL(N' ' + p.[operation_desc], N''), p.[predicate_definition] FROM sys.security_predicates p
                 JOIN sys.security_policies s ON s.[object_id] = p.[object_id]
-            WHERE p.[target_object_id] = OBJECT_ID(N'dbo.Tenants') AND s.[name] = N'TenantIsolation' AND s.[is_enabled] = 1;
+            WHERE p.[target_object_id] = OBJECT_ID(N'dbo.Tenants') AND s.[name] = N'TenantIsolation' AND s.[is_enabled] = 1 AND s.[is_schema_bound] = 1;
             """,
             cancellationToken);
 
