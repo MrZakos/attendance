@@ -63,6 +63,7 @@ public sealed partial class MigrationDataStatementsTests
     [InlineData("WHILE 1 = 1 BEGIN UPDATE TOP (500) [dbo].[Shifts] SET [Revision] = 1 WHERE [Revision] IS NULL; IF @@ROWCOUNT = 0 BREAK; END")]
     [InlineData("UPDATE TOP (10) PERCENT [dbo].[Shifts] SET [Revision] = 1;")]
     [InlineData("UPDATE [dbo].[Shifts] WITH (TABLOCK) SET [Revision] = 1;")]
+    [InlineData("UPDATE [dbo].[Shifts] WITH (TABLOCK, INDEX(IX_Shifts_Status)) SET [Revision] = 1;")]
     [InlineData("INSERT INTO [dbo].[Teams] ([Id]) VALUES (1);")]
     [InlineData("INSERT TOP (5) INTO [dbo].[Teams] ([Id]) SELECT 1;")]
     [InlineData("DELETE TOP (500) FROM dbo.IdempotencyKeys WHERE 1 = 1;")]
@@ -73,6 +74,30 @@ public sealed partial class MigrationDataStatementsTests
         using var attendance = new DesignTimeDbContextFactory().CreateDbContext([]);
 
         CompanyTablesChangedBy(sql, CompanyTables(attendance)).ShouldNotBeEmpty();
+    }
+
+    [Theory]
+    [InlineData(ReferentialAction.Cascade)]
+    [InlineData(ReferentialAction.Restrict)]
+    [InlineData(ReferentialAction.SetNull)]
+    public void AForeignKeyRuleIsNotADataChange(ReferentialAction action)
+    {
+        using var attendance = new DesignTimeDbContextFactory().CreateDbContext([]);
+        var operation = new AddForeignKeyOperation
+        {
+            Name = "FK_ShiftCorrections_Shifts_Probe",
+            Table = "ShiftCorrections",
+            Columns = ["TenantId", "ShiftId"],
+            PrincipalTable = "Shifts",
+            PrincipalColumns = ["TenantId", "Id"],
+            OnDelete = action,
+            OnUpdate = action,
+        };
+
+        var commands = attendance.GetService<IMigrationsSqlGenerator>().Generate([operation], attendance.GetService<IDesignTimeModel>().Model);
+
+        commands.ShouldContain(command => command.CommandText.Contains("ON DELETE", StringComparison.Ordinal));
+        commands.SelectMany(command => CompanyTablesChangedBy(command.CommandText, CompanyTables(attendance))).ShouldBeEmpty();
     }
 
     [Theory]
@@ -133,9 +158,9 @@ public sealed partial class MigrationDataStatementsTests
     private static partial Regex DefinesAModule();
 
     [GeneratedRegex(
-        @"(?<!\b(?:AFTER|BEFORE)\s+)\bUPDATE\s+(?:TOP\s*\([^)]*\)\s*(?:PERCENT\s+)?)?\S+(?:\s+WITH\s*\([^)]*\))?\s+SET\b"
+        @"(?<!\b(?:AFTER|BEFORE|ON)\s+)\bUPDATE\s+(?:TOP\s*\([^)]*\)\s*(?:PERCENT\s+)?)?\S+(?:\s+WITH\s*\((?:[^()]|\([^()]*\))*\))?\s+SET\b"
         + @"|(?<!\b(?:AFTER|BEFORE)\s+)\bINSERT\s+(?:TOP\s*\([^)]*\)\s*(?:PERCENT\s+)?)?(?:INTO\s+)?(?!ON\b)[\[\w]"
-        + @"|(?<!\b(?:AFTER|BEFORE)\s+)\bDELETE\s+(?:TOP\s*\([^)]*\)\s*(?:PERCENT\s+)?)?(?:FROM\s+)?(?!ON\b)[\[\w]"
+        + @"|(?<!\b(?:AFTER|BEFORE|ON)\s+)\bDELETE\s+(?:TOP\s*\([^)]*\)\s*(?:PERCENT\s+)?)?(?:FROM\s+)?(?!ON\b)[\[\w]"
         + @"|\bMERGE\s+|\bTRUNCATE\s+TABLE\b",
         RegexOptions.IgnoreCase,
         MatchTimeoutMilliseconds)]
