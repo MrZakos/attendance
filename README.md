@@ -4,6 +4,7 @@
 
 **A multi-tenant employee attendance system in which no clock time comes from a device.** Employees clock in and out from a browser; the server takes every clock time from an external Europe/Zurich time source and stores it with its UTC offset. Many companies share one deployment, and each company's data is isolated twice: in EF Core and in SQL Server row-level security.
 
+- **Production URL:** <https://gateway.yellowflower-4c5c8228.switzerlandnorth.azurecontainerapps.io>, the demo running in Azure ([Production](#production)). Sign in with one click as any of the [demo accounts](#demo-accounts).
 - **Built with** .NET 11, Aspire 17, Minimal APIs, EF Core 11 on SQL Server, a YARP gateway, and Redis for job locks only. The browser app is React 19 with Vite, TypeScript 7 and MUI, served by the API from the same origin.
 - **Where it stands:** complete as a tested demo. Phases 0 to 7 are merged, and every functional requirement passes in the browser ([G2 report](docs/g2-report.md)). About 900 .NET tests and 308 web app tests run on every pull request; 257 of the .NET tests run end to end against real SQL Server and Redis, 30 of those in Chromium, where every screen is also checked against the WCAG A and AA rules. It is a demo proof of concept, not ready for paying customers: hardening (Phase 8) and hosting (Phase 9) are the [next steps](#next-steps).
 - **Read more:**
@@ -11,6 +12,42 @@
   - [one-page summary](https://claude.ai/artifact/CeLc34fqBNeBV499VAE8mo);
   - [DECISIONS.md](DECISIONS.md): decisions, alternatives, edge cases and limitations;
   - [docs/claude-code.md](docs/claude-code.md): how Claude Code built it, with the evidence per pull request.
+
+## Run locally
+
+1. **Install the prerequisites**:
+
+   | Tool | Version | Check |
+   | --- | --- | --- |
+   | .NET SDK | 11.0.100, pinned in `global.json` | `dotnet --version` |
+   | Aspire CLI | 17.0.0: `dotnet tool install -g Aspire.Cli --version 17.0.0`. The AppHost build takes the Aspire dashboard and DCP from it | `aspire --version` |
+   | Docker | Running. Aspire starts SQL Server 2022, Redis, Prometheus and Grafana as containers. SQL Server needs at least 2 GB of memory | `docker version` |
+   | Node | 24.22.3, pinned in `web/attendance-web/.nvmrc` (with nvm: `nvm install 24.22.3`, then `nvm use 24.22.3`). `aspire run` installs the app's packages with `npm ci` and starts its dev server with the Node on PATH. It checks that Node against `engines.node` in the app's `package.json` first, and a Node outside that range, or none, stops it at once with a message saying what it found. To keep another version as the machine-wide one, put 24.22.3 first on PATH in that terminal only, for example `$env:Path = "$env:NVM_HOME\v24.22.3;$env:Path"` in PowerShell with nvm for Windows | `node --version` |
+
+2. **Clone and start**:
+
+   ```
+   git clone https://github.com/MrZakos/attendance.git
+   cd attendance
+   aspire run
+   ```
+
+   The first start pulls the container images and takes a few minutes. The terminal prints the link to the Aspire dashboard.
+
+3. **What starts**: the dashboard shows `sql`, `redis`, `migrations`, `api`, `gateway`, `worker`, `web`, `prometheus` and `grafana`.
+   - The app opens at http://localhost:5173: `web` is the Vite dev server, and it forwards `/api` and `/auth` to the gateway. The gateway serves the built app too once `npm run build` has run in `web/attendance-web` before the API started (restart `api` after the first build); until then it answers `/` with 404 `web-app-not-built`. To start without the dev server, set the environment variable `Web__DevServer=false` first.
+   - `migrations` applies the schema, prepares the API's and the worker's database logins and the [demo accounts](#demo-accounts), then finishes. The API and the worker start after it, and the gateway after the API.
+   - Browsers and clients use the gateway, http://localhost:5080; the API itself is internal.
+   - The API's health check, which includes the database, is at http://localhost:5180/health; the gateway's own `/health` on port 5080 checks only the gateway.
+   - The Scalar page at http://localhost:5080/scalar lists the endpoints, and the published contract is [`docs/openapi/v1.json`](docs/openapi/v1.json).
+   - Grafana opens from its link on the dashboard, with the "Attendance core metrics" dashboard: requests, response times, rate-limit refusals, clock actions by outcome, time-source health, job runs and the shifts the sweep flagged.
+4. **Secrets**: the AppHost generates the SQL passwords, the operator's activation code (`operator-activation-code`) and Grafana's admin password (`grafana-admin-password`) as parameters. The dashboard shows them. Aspire keeps them in `%USERPROFILE%\.aspire\secrets\<UserSecretsId>\Development.json`, not in `dotnet user-secrets`.
+5. **Sign in**: the [demo accounts](#demo-accounts) work at once, in the app at http://localhost:5080 or through the API. The real first operator is created by `migrations` too:
+   1. Activate `operator@platform` on the app's activation page (`/activate`) with the `operator-activation-code`, or with `POST /auth/activate`.
+   2. Sign in; the app then sets up the second step, an authenticator app or a passkey. Through the API: `POST /auth/sign-in`, then `/auth/mfa/authenticator` or `/auth/passkeys`.
+
+   Every POST, PUT, PATCH and DELETE needs the token from `GET /auth/antiforgery` in the `X-XSRF-TOKEN` header, with the cookies kept between calls. The token belongs to the signed-in user, so fetch it again after signing in. An authenticator app can be enrolled with plain HTTP calls; a passkey needs a WebAuthn client, such as a browser.
+6. **Stop** with Ctrl+C.
 
 ## Screens
 
@@ -445,42 +482,6 @@ The system is presented as a demo proof of concept, so `aspire run` and every de
 - **Shared accounts**: each visitor gets their own session, but a password or second step one visitor changes applies to everyone on that account until the next migrations run.
 - **Anyone who opens a deployment's sign-in page, or reads this README, can sign in there while the demo is on**, also as a platform operator, with one click or the password alone. That operator sees every company in a list, can create, suspend and resume any company, and can invite an admin into any company whose own admin has not activated yet. Visitors can change or break the demo; running the migrations job again, or `aspire run` locally, puts the four accounts, Demo AG and its team back, and removes any authenticator, passkey or recovery codes visitors added to them.
 - **Real customers start on a fresh database with the demo off**: deploy them with the AppHost parameter `demo-accounts` set to `false`, and never switch the demo on where real companies live. Setting `false` on a demo deployment deactivates the four accounts, ends their sessions, and then suspends Demo AG and every company the platform audit records as created by the demo operator, on the next migrations run; every later run with the demo off suspends them again. Admins it invited into other companies are out of its reach. The real operator, `operator@platform`, is never a demo account. Setting it back to `true` restores the four.
-
-## Run locally
-
-1. **Install the prerequisites**:
-
-   | Tool | Version | Check |
-   | --- | --- | --- |
-   | .NET SDK | 11.0.100, pinned in `global.json` | `dotnet --version` |
-   | Aspire CLI | 17.0.0: `dotnet tool install -g Aspire.Cli --version 17.0.0`. The AppHost build takes the Aspire dashboard and DCP from it | `aspire --version` |
-   | Docker | Running. Aspire starts SQL Server 2022, Redis, Prometheus and Grafana as containers. SQL Server needs at least 2 GB of memory | `docker version` |
-   | Node | 24.22.3, pinned in `web/attendance-web/.nvmrc` (with nvm: `nvm install 24.22.3`, then `nvm use 24.22.3`). `aspire run` installs the app's packages with `npm ci` and starts its dev server with the Node on PATH. It checks that Node against `engines.node` in the app's `package.json` first, and a Node outside that range, or none, stops it at once with a message saying what it found. To keep another version as the machine-wide one, put 24.22.3 first on PATH in that terminal only, for example `$env:Path = "$env:NVM_HOME\v24.22.3;$env:Path"` in PowerShell with nvm for Windows | `node --version` |
-
-2. **Clone and start**:
-
-   ```
-   git clone https://github.com/MrZakos/attendance.git
-   cd attendance
-   aspire run
-   ```
-
-   The first start pulls the container images and takes a few minutes. The terminal prints the link to the Aspire dashboard.
-
-3. **What starts**: the dashboard shows `sql`, `redis`, `migrations`, `api`, `gateway`, `worker`, `web`, `prometheus` and `grafana`.
-   - The app opens at http://localhost:5173: `web` is the Vite dev server, and it forwards `/api` and `/auth` to the gateway. The gateway serves the built app too once `npm run build` has run in `web/attendance-web` before the API started (restart `api` after the first build); until then it answers `/` with 404 `web-app-not-built`. To start without the dev server, set the environment variable `Web__DevServer=false` first.
-   - `migrations` applies the schema, prepares the API's and the worker's database logins and the [demo accounts](#demo-accounts), then finishes. The API and the worker start after it, and the gateway after the API.
-   - Browsers and clients use the gateway, http://localhost:5080; the API itself is internal.
-   - The API's health check, which includes the database, is at http://localhost:5180/health; the gateway's own `/health` on port 5080 checks only the gateway.
-   - The Scalar page at http://localhost:5080/scalar lists the endpoints, and the published contract is [`docs/openapi/v1.json`](docs/openapi/v1.json).
-   - Grafana opens from its link on the dashboard, with the "Attendance core metrics" dashboard: requests, response times, rate-limit refusals, clock actions by outcome, time-source health, job runs and the shifts the sweep flagged.
-4. **Secrets**: the AppHost generates the SQL passwords, the operator's activation code (`operator-activation-code`) and Grafana's admin password (`grafana-admin-password`) as parameters. The dashboard shows them. Aspire keeps them in `%USERPROFILE%\.aspire\secrets\<UserSecretsId>\Development.json`, not in `dotnet user-secrets`.
-5. **Sign in**: the [demo accounts](#demo-accounts) work at once, in the app at http://localhost:5080 or through the API. The real first operator is created by `migrations` too:
-   1. Activate `operator@platform` on the app's activation page (`/activate`) with the `operator-activation-code`, or with `POST /auth/activate`.
-   2. Sign in; the app then sets up the second step, an authenticator app or a passkey. Through the API: `POST /auth/sign-in`, then `/auth/mfa/authenticator` or `/auth/passkeys`.
-
-   Every POST, PUT, PATCH and DELETE needs the token from `GET /auth/antiforgery` in the `X-XSRF-TOKEN` header, with the cookies kept between calls. The token belongs to the signed-in user, so fetch it again after signing in. An authenticator app can be enrolled with plain HTTP calls; a passkey needs a WebAuthn client, such as a browser.
-6. **Stop** with Ctrl+C.
 
 ## API
 
