@@ -64,6 +64,9 @@ public sealed partial class MigrationDataStatementsTests
     [InlineData("UPDATE TOP (10) PERCENT [dbo].[Shifts] SET [Revision] = 1;")]
     [InlineData("UPDATE [dbo].[Shifts] WITH (TABLOCK) SET [Revision] = 1;")]
     [InlineData("UPDATE [dbo].[Shifts] WITH (TABLOCK, INDEX(IX_Shifts_Status)) SET [Revision] = 1;")]
+    [InlineData("SET XACT_ABORT ON\nUPDATE [dbo].[Shifts] SET [Revision] = 1;")]
+    [InlineData("SET NOCOUNT ON\nUPDATE TOP (500) [dbo].[Shifts] SET [Revision] = 0 WHERE [Revision] IS NULL;")]
+    [InlineData("SET NOCOUNT ON\nDELETE FROM [dbo].[IdempotencyKeys] WHERE 1 = 1;")]
     [InlineData("INSERT INTO [dbo].[Teams] ([Id]) VALUES (1);")]
     [InlineData("INSERT TOP (5) INTO [dbo].[Teams] ([Id]) SELECT 1;")]
     [InlineData("DELETE TOP (500) FROM dbo.IdempotencyKeys WHERE 1 = 1;")]
@@ -80,6 +83,7 @@ public sealed partial class MigrationDataStatementsTests
     [InlineData(ReferentialAction.Cascade)]
     [InlineData(ReferentialAction.Restrict)]
     [InlineData(ReferentialAction.SetNull)]
+    [InlineData(ReferentialAction.SetDefault)]
     public void AForeignKeyRuleIsNotADataChange(ReferentialAction action)
     {
         using var attendance = new DesignTimeDbContextFactory().CreateDbContext([]);
@@ -158,9 +162,9 @@ public sealed partial class MigrationDataStatementsTests
     private static partial Regex DefinesAModule();
 
     [GeneratedRegex(
-        @"(?<!\b(?:AFTER|BEFORE|ON)\s+)\bUPDATE\s+(?:TOP\s*\([^)]*\)\s*(?:PERCENT\s+)?)?\S+(?:\s+WITH\s*\((?:[^()]|\([^()]*\))*\))?\s+SET\b"
+        @"(?<!\b(?:AFTER|BEFORE)\s+)\bUPDATE\s+(?:TOP\s*\([^)]*\)\s*(?:PERCENT\s+)?)?\S+(?:\s+WITH\s*\((?:[^()]|\([^()]*\))*\))?\s+SET\b"
         + @"|(?<!\b(?:AFTER|BEFORE)\s+)\bINSERT\s+(?:TOP\s*\([^)]*\)\s*(?:PERCENT\s+)?)?(?:INTO\s+)?(?!ON\b)[\[\w]"
-        + @"|(?<!\b(?:AFTER|BEFORE|ON)\s+)\bDELETE\s+(?:TOP\s*\([^)]*\)\s*(?:PERCENT\s+)?)?(?:FROM\s+)?(?!ON\b)[\[\w]"
+        + @"|(?<!\b(?:AFTER|BEFORE)\s+)\bDELETE\s+(?!CASCADE\b|NO\s+ACTION\b|SET\s+(?:NULL|DEFAULT)\b)(?:TOP\s*\([^)]*\)\s*(?:PERCENT\s+)?)?(?:FROM\s+)?(?!ON\b)[\[\w]"
         + @"|\bMERGE\s+|\bTRUNCATE\s+TABLE\b",
         RegexOptions.IgnoreCase,
         MatchTimeoutMilliseconds)]
