@@ -15,6 +15,7 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
 - No comments in code; names carry the intent.
 - Clock-in and clock-out times come only from the external time sources (section 3), never from the browser or the server clock.
 - Correctness lives in SQL Server: constraints, row versions, row-level security. Redis holds only scheduled-job locks and is never on the clocking path (`ClockingWorksWhileRedisIsStopped`).
+- The repository is public (owner 2026-12-05). Everything pushed is published: every commit ever pushed (a force-push or a squash merge leaves the old commits reachable by id), pull request text and comments, Actions logs and artifacts. Besides secrets, none of these may carry a deployment's subscription or tenant id, its directory domain or its operator sign-in name, so crop portal screenshots and scrub pasted deploy output; resource names and the public URL may appear. Commits here use the owner's GitHub noreply address (this repository's git config). A squash merge on GitHub authors its commit with the account's primary address, and GitHub refuses the noreply one as `--author-email` until "Keep my email addresses private" is on. So a pull request is squashed locally into one noreply-authored commit titled `<title> (#N)` and merged with `gh pr merge N --rebase`, which keeps the author.
 - Secrets live only in user secrets locally and in Key Vault in a deployment: never in the repository, the specification, logs or commits. The production Redis connection string is one of them. In publish mode a secret goes into the vault with `AddSecret` and reaches its app as a Key Vault reference, never as a parameter or connection string passed to the app (`AppHostModelTests` and the CI Bicep check fail on it).
 - Package versions live in `Directory.Packages.props`. Check a version on NuGet before adding it. No packages with commercial licences (MediatR 13 and later, FluentAssertions 8 and later).
 - npm packages in `web/attendance-web` are exact versions: the newest release at least 14 days old on the day it is added, checked on the registry; `package-lock.json` is committed and CI installs with `npm ci`.
@@ -80,7 +81,7 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
     Azure counts concurrent requests as the requests of the past 15 s divided by 15. The CPU rule has the shape of Microsoft's Container Apps scaling tutorial (`custom.type: cpu`, metadata `type: Utilization`, `value: 70`): the average over all copies, as a share of the CPU each one requests; Azure cannot scale to zero on it. No deployment has run it yet.
 
     What more copies change:
-    - Rate limits count per copy, so up to 3 times the README's numbers.
+    - Rate limits count per copy, so up to 3 times the numbers in `docs/production.md`.
     - Every API copy reaches the time sources from the environment's outbound addresses, so time.foo's 120 a minute is shared, while each copy learns provider health on its own (`TimeSourceHealth`).
     - A copy that Azure stops (scaling in, a new revision, maintenance) ends an employee import still running when its shutdown window runs out (.NET's 30 s, or Azure's termination grace period if shorter); a stopped gateway copy loses the import's answer and its codes (DECISIONS.md, known limitations).
 
@@ -387,6 +388,7 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
 
 ## Layout
 
+- `README.md` is the short overview (owner 2026-12-05): the production URL and a few summary bullets first, then Run locally as the first section, the demo accounts, screens, the architecture with the AppHost fold, production, and a short production readiness section (what is built, what paying customers still need; owner 2026-12-05). The details live in `docs/architecture.md`, `docs/api.md`, `docs/development.md`, `docs/production.md` and `docs/status.md`. The README must keep the demo accounts' names and passwords (`DemoAccountTests`) and the AppHost fold (`ReadmeTests`).
 - `src/Attendance.AppHost`: Aspire orchestration. The README's "The AppHost" section holds the README's only copy of its `Program.cs`, whole: a pull request that changes that file also copies the whole file into that section (`ReadmeTests` fails otherwise).
 - `src/Attendance.ServiceDefaults`: telemetry, health, resilience.
 - `src/Attendance.Domain`, `src/Attendance.Application`, `src/Attendance.Infrastructure`: the layers.
