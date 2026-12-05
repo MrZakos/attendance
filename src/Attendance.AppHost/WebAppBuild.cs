@@ -17,7 +17,7 @@ internal static partial class WebAppBuild
 
     private static async Task NpmAsync(string appDirectory, string arguments, ILogger logger, CancellationToken cancellationToken)
     {
-        var start = new ProcessStartInfo(OperatingSystem.IsWindows() ? "npm.cmd" : "npm", arguments)
+        var start = new ProcessStartInfo(NpmOnPath(), arguments)
         {
             WorkingDirectory = appDirectory,
             RedirectStandardOutput = true,
@@ -44,6 +44,14 @@ internal static partial class WebAppBuild
             process.Kill(entireProcessTree: true);
             throw;
         }
+    }
+
+    private static string NpmOnPath()
+    {
+        var npm = OperatingSystem.IsWindows() ? "npm.cmd" : "npm";
+        var directories = (Environment.GetEnvironmentVariable("PATH") ?? string.Empty).Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return directories.Select(directory => Path.Combine(directory, npm)).FirstOrDefault(File.Exists)
+            ?? throw new InvalidOperationException($"No {npm} was found on PATH; the web app cannot be built.");
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "npm {Arguments} finished for the web app")]
