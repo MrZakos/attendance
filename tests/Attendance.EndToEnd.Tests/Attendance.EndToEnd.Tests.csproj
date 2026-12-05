@@ -30,6 +30,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Attendance.AppHost\Attendance.AppHost.csproj" />
     <ProjectReference Include="..\..\src\Attendance.Infrastructure\Attendance.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\Attendance.MigrationService\Attendance.MigrationService.csproj" />
     <ProjectReference Include="..\..\src\Attendance.Worker\Attendance.Worker.csproj" />
   </ItemGroup>
 </Project>

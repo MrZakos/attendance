@@ -4,7 +4,7 @@ using Attendance.ServiceDefaults;
 var builder = Host.CreateApplicationBuilder(args);
 
 builder.AddServiceDefaults();
-builder.Services.AddDatabaseMigration(builder.Configuration);
+builder.Services.AddDatabaseMigration(builder.Configuration, builder.Environment);
 
 using var host = builder.Build();
 await host.StartAsync();

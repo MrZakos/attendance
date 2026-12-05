@@ -16,7 +16,8 @@ public static class GatewayRegistration
     private const string AssetsPartition = "assets";
     private static readonly TimeSpan HstsMaxAge = TimeSpan.FromDays(365);
     public const string ApiAddressKey = "Gateway:ApiAddress";
-    public const string TrustedNetworksKey = "Ingress:TrustedNetworks";
+    public const string TrustedProxySection = "Ingress";
+    public const string TrustedNetworksKey = $"{TrustedProxySection}:{TrustedForwarding.NetworksKey}";
     public const string BodyTooLargeCode = "request-too-large";
     public const string UnsupportedMediaTypeCode = "unsupported-media-type";
     public const string TimeoutCode = "gateway-timeout";
@@ -53,7 +54,7 @@ public static class GatewayRegistration
             options.AddPolicy(TimeoutPolicy, TimeoutAfter(limits.RequestTimeout));
             options.AddPolicy(ImportTimeoutPolicy, TimeoutAfter(limits.ImportRequestTimeout));
         });
-        builder.Services.AddTrustedForwarding(builder.Configuration, TrustedNetworksKey, builder.Environment.IsDevelopment());
+        builder.Services.AddTrustedForwarding(builder.Configuration, TrustedProxySection, builder.Environment.IsDevelopment());
         builder.Services.AddHsts(options => options.MaxAge = HstsMaxAge);
         builder.Services.AddRateLimiter(options =>
         {

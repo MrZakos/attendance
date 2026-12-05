@@ -7,4 +7,8 @@
     <ProjectReference Include="..\Attendance.ServiceDefaults\Attendance.ServiceDefaults.csproj" />
     <ProjectReference Include="..\Attendance.Infrastructure\Attendance.Infrastructure.csproj" />
   </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Attendance.EndToEnd.Tests" />
+  </ItemGroup>
 </Project>

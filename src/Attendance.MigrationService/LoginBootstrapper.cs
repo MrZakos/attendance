@@ -14,13 +14,20 @@ internal sealed partial class LoginBootstrapper(
     public async Task EnsureAsync(string login, string role, CancellationToken cancellationToken)
     {
         var options = logins.Get(login);
-        if (string.IsNullOrEmpty(options.Password) || string.IsNullOrWhiteSpace(options.Name))
+        if (string.IsNullOrWhiteSpace(options.Name) || (string.IsNullOrEmpty(options.Password) && options.ClientId is null))
         {
             LogManagedElsewhere(login);
             return;
         }
 
         await using var context = contexts.CreateFor(default);
+        if (options.ClientId is { } clientId)
+        {
+            await context.Database.ExecuteSqlAsync(EntraDatabaseUsers.Ensure(options.Name, clientId, role), cancellationToken);
+            LogEntraUserEnsured(options.Name, clientId, role);
+            return;
+        }
+
         await context.Database.ExecuteSqlAsync($"""
             DECLARE @login sysname = {options.Name};
             DECLARE @role sysname = {role};
@@ -44,6 +51,9 @@ internal sealed partial class LoginBootstrapper(
     [LoggerMessage(Level = LogLevel.Information, Message = "Login {Login} is ready as a member of {Role}")]
     private partial void LogEnsured(string login, string role);
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "No password is configured for {Login}; that identity is managed outside the migrator")]
+    [LoggerMessage(Level = LogLevel.Information, Message = "Database user {User} for the managed identity {ClientId} is ready as a member of {Role}")]
+    private partial void LogEntraUserEnsured(string user, Guid clientId, string role);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "No password or client id is configured for {Login}; that identity is managed outside the migrator")]
     private partial void LogManagedElsewhere(string login);
 }

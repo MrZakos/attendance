@@ -38,7 +38,7 @@ builder.AddAttendanceAuth(identity);
 builder.Services.AddSingleton<IClockAnswers, JsonClockAnswers>();
 builder.Services.AddWebApp();
 builder.Services.AddApiRateLimits(builder.Configuration);
-builder.Services.AddTrustedForwarding(builder.Configuration, "Gateway:TrustedNetworks", builder.Environment.IsDevelopment());
+builder.Services.AddTrustedForwarding(builder.Configuration, "Gateway", builder.Environment.IsDevelopment());
 builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = ProblemCodes.AddDefault);
 builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = false);
 builder.Services.ConfigureHttpJsonOptions(options =>

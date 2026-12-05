@@ -8,10 +8,11 @@ namespace Attendance.EndToEnd.Tests;
 
 public sealed class AppHostModelTests
 {
-    private static readonly string[] PublishArguments = ["--operation", "publish"];
+    private static readonly string[] PublishArguments = ["--operation", "publish", "Pipeline:ClearCache=true"];
     private static readonly string[] Apps = ["migrations", "api", "gateway", "worker"];
     private static readonly string SecretsUser = KeyVaultBuiltInRole.KeyVaultSecretsUser.ToString();
     private static readonly string CryptoServiceEncryptionUser = KeyVaultBuiltInRole.KeyVaultCryptoServiceEncryptionUser.ToString();
+    private static readonly string[] PrivateNetworks = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10"];
 
     [Fact]
     public async Task TheWebDevServerRunsFromTheAppFolderOnItsPortUnlessSwitchedOff()
@@ -39,11 +40,9 @@ public sealed class AppHostModelTests
         var environments = await EnvironmentsAsync(builder, cancellationToken);
 
         VaultSecretName(environments["migrations"], "Platform__Operator__ActivationCode", vault).ShouldBe("operator-activation-code");
-        VaultSecretName(environments["api"], "ConnectionStrings__attendance-api", vault).ShouldBe("attendance-api");
-        VaultSecretName(environments["worker"], "ConnectionStrings__attendance-worker", vault).ShouldBe("attendance-worker");
         VaultSecretName(environments["worker"], "ConnectionStrings__redis", vault).ShouldBe("redis");
         builder.Resources.OfType<AzureKeyVaultSecretResource>().Select(secret => secret.SecretName)
-            .ShouldBe(["operator-activation-code", "attendance-api", "attendance-worker", "redis"], ignoreOrder: true);
+            .ShouldBe(["operator-activation-code", "redis"], ignoreOrder: true);
         var secretValues = environments
             .SelectMany(app => app.Value.Where(variable => SecretParametersIn(variable.Value).Any()).Select(variable => $"{app.Key}: {variable.Key}"));
         secretValues.ShouldBeEmpty();
@@ -58,7 +57,7 @@ public sealed class AppHostModelTests
         var environments = await EnvironmentsAsync(builder, cancellationToken);
 
         RolesOn(builder, "migrations", vault).ShouldBe([SecretsUser]);
-        RolesOn(builder, "api", vault).ShouldBe([SecretsUser, CryptoServiceEncryptionUser], ignoreOrder: true);
+        RolesOn(builder, "api", vault).ShouldBe([CryptoServiceEncryptionUser]);
         RolesOn(builder, "worker", vault).ShouldBe([SecretsUser]);
         builder.Resources.Where(resource => resource.Annotations.OfType<RoleAssignmentAnnotation>().Any(roles => roles.Target == vault))
             .Select(resource => resource.Name)
@@ -85,6 +84,62 @@ public sealed class AppHostModelTests
     }
 
     [Fact]
+    public async Task PublishedDatabaseUsersBelongToTheAppsOwnIdentitiesWithNoPassword()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var builder = await DistributedApplicationTestingBuilder.CreateAsync<Projects.Attendance_AppHost>(PublishArguments, cancellationToken);
+        var environments = await EnvironmentsAsync(builder, cancellationToken);
+        var migrations = environments["migrations"];
+
+        foreach (var (app, login, user) in new[] { ("api", "ApiLogin", "attendance_api"), ("worker", "WorkerLogin", "attendance_worker") })
+        {
+            var identity = builder.Resources.Single(resource => string.Equals(resource.Name, app, StringComparison.Ordinal))
+                .Annotations.OfType<AppIdentityAnnotation>().ShouldHaveSingleItem().IdentityResource
+                .ShouldBeOfType<AzureUserAssignedIdentityResource>();
+            identity.Name.ShouldBe($"{app}-identity");
+            migrations[$"Database__{login}__Name"].ShouldBe(user);
+            var clientId = migrations[$"Database__{login}__ClientId"].ShouldBeOfType<BicepOutputReference>();
+            clientId.Name.ShouldBe("clientId");
+            clientId.Resource.ShouldBeSameAs(identity);
+        }
+
+        migrations.Keys.ShouldNotContain(key => key.EndsWith("__Password", StringComparison.Ordinal));
+        builder.Resources.OfType<ParameterResource>().Select(parameter => parameter.Name)
+            .ShouldNotContain(name => name.StartsWith("sql-", StringComparison.Ordinal) || name.StartsWith("attendance-", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task PublishedAppsTrustOnlyContainerAppsPrivateHopsAndTheApiKnowsTheGatewayHost()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var builder = await DistributedApplicationTestingBuilder.CreateAsync<Projects.Attendance_AppHost>(PublishArguments, cancellationToken);
+        var environments = await EnvironmentsAsync(builder, cancellationToken);
+
+        TrustedNetworks(environments["gateway"], "Ingress").ShouldBe(PrivateNetworks);
+        environments["gateway"]["Ingress__ForwardLimit"].ShouldBe("1");
+        TrustedNetworks(environments["api"], "Gateway").ShouldBe(PrivateNetworks);
+        environments["api"]["Gateway__ForwardLimit"].ShouldBe("2");
+        var domain = environments["api"]["Auth__PasskeyServerDomain"].ShouldBeOfType<ReferenceExpression>();
+        domain.Format.ShouldBe("gateway.{0}");
+        var defaultDomain = domain.ValueProviders.ShouldHaveSingleItem().ShouldBeOfType<BicepOutputReference>();
+        defaultDomain.Name.ShouldBe("AZURE_CONTAINER_APPS_ENVIRONMENT_DEFAULT_DOMAIN");
+        defaultDomain.Resource.Name.ShouldBe("aca");
+        builder.Resources.OfType<ParameterResource>().ShouldNotContain(parameter => parameter.Name == "passkey-server-domain");
+    }
+
+    [Fact]
+    public async Task LocalRunsTakeThePasskeyDomainFromItsParameter()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var builder = await DistributedApplicationTestingBuilder.CreateAsync<Projects.Attendance_AppHost>([], cancellationToken);
+        var environments = await EnvironmentsAsync(builder, cancellationToken);
+
+        environments["api"]["Auth__PasskeyServerDomain"].ShouldBeOfType<ParameterResource>().Name.ShouldBe("passkey-server-domain");
+        environments["api"].Keys.ShouldNotContain(key => key.StartsWith("Gateway__", StringComparison.Ordinal));
+        environments["gateway"].Keys.ShouldNotContain(key => key.StartsWith("Ingress__", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task TheApiAndMigrationsReadTheSameDemoSwitch()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
@@ -99,6 +154,33 @@ public sealed class AppHostModelTests
             environments.Where(app => app.Value.ContainsKey("Demo__Enabled")).Select(app => app.Key).ShouldBe(["migrations", "api"], ignoreOrder: true);
         }
     }
+
+    [Fact]
+    public async Task ParametersWithADefaultTakeTheirConfiguredValue()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        string[] configured = ["Parameters:operator-sign-in-name=ops-configured@platform", "Parameters:demo-accounts=false"];
+
+        await using (var unset = await DistributedApplicationTestingBuilder.CreateAsync<Projects.Attendance_AppHost>([], cancellationToken))
+        {
+            var environments = await EnvironmentsAsync(unset, cancellationToken);
+            (await ValueOfAsync(environments["migrations"]["Platform__Operator__SignInName"], cancellationToken)).ShouldBe("operator@platform");
+            (await ValueOfAsync(environments["migrations"]["Demo__Enabled"], cancellationToken)).ShouldBe("true");
+            (await ValueOfAsync(environments["api"]["Auth__PasskeyServerDomain"], cancellationToken)).ShouldBe("localhost");
+        }
+
+        foreach (var arguments in new[] { configured, [.. PublishArguments, .. configured] })
+        {
+            await using var builder = await DistributedApplicationTestingBuilder.CreateAsync<Projects.Attendance_AppHost>(arguments, cancellationToken);
+            var environments = await EnvironmentsAsync(builder, cancellationToken);
+            (await ValueOfAsync(environments["migrations"]["Platform__Operator__SignInName"], cancellationToken)).ShouldBe("ops-configured@platform", string.Join(' ', arguments));
+            (await ValueOfAsync(environments["migrations"]["Demo__Enabled"], cancellationToken)).ShouldBe("false");
+            (await ValueOfAsync(environments["api"]["Demo__Enabled"], cancellationToken)).ShouldBe("false");
+        }
+    }
+
+    private static async Task<string?> ValueOfAsync(object value, CancellationToken cancellationToken) =>
+        await value.ShouldBeOfType<ParameterResource>().GetValueAsync(cancellationToken);
 
     private static async Task<Dictionary<string, Dictionary<string, object>>> EnvironmentsAsync(IDistributedApplicationTestingBuilder builder, CancellationToken cancellationToken)
     {
@@ -118,6 +200,11 @@ public sealed class AppHostModelTests
 
         return environments;
     }
+
+    private static string[] TrustedNetworks(Dictionary<string, object> environment, string section) =>
+        [.. environment.Where(variable => variable.Key.StartsWith($"{section}__TrustedNetworks__", StringComparison.Ordinal))
+            .OrderBy(variable => variable.Key, StringComparer.Ordinal)
+            .Select(variable => variable.Value.ShouldBeOfType<string>())];
 
     private static string VaultSecretName(Dictionary<string, object> environment, string variable, AzureKeyVaultResource vault)
     {
