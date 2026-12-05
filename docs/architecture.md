@@ -91,7 +91,7 @@ Monitoring during a local `aspire run`, in the dark theme:
 
 | Aspire dashboard: the app's parts | Aspire dashboard: one clock-out, traced through the gateway, the API and the time service |
 | --- | --- |
-| ![The Aspire dashboard's resources: SQL Server, Redis, the API, gateway, worker, migrations job, web app, Prometheus and Grafana, and the run's parameter names without their values](screens/aspire-resources.png) | ![A clock-out traced from the gateway through the API's ClockOutCommand to the time service](screens/aspire-trace.png) |
+| ![The Aspire dashboard's resources: SQL Server, Redis, the API, gateway, worker, the migrator (a project that has finished), web app, Prometheus and Grafana, and the run's parameter names without their values](screens/aspire-resources.png) | ![A clock-out traced from the gateway through the API's ClockOutCommand to the time service](screens/aspire-trace.png) |
 | **Aspire dashboard: the API's response times** | **Grafana: the "Attendance core metrics" dashboard** |
 | ![The API's request duration chart with P50, P90 and P99](screens/aspire-metrics.png) | ![Grafana with requests per second, API response times by route, an empty rate-limit refusals panel, clock actions and time sources](screens/grafana.png) |
 
