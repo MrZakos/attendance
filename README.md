@@ -391,6 +391,10 @@ static ContainerAppScaleRule CpuRule(int percent) => new()
 - **Italy North (Milan):** Azure SQL, because Azure refuses SQL servers in Switzerland North for this subscription.
 - **Azure East US:** the provided Redis Cloud database, which holds only the worker's job locks.
 
+All 15 resources of the resource group `rg-attendance` in the Azure portal. The five managed identities are the environment's (it pulls the images), one each for the API, the worker and migrations, and the SQL server's Entra admin.
+
+![The rg-attendance resource group in the Azure portal: the container apps api, gateway and worker, the container app job migrations, the Container Apps environment, the container registry, the key vault, the Log Analytics workspace, five managed identities, and the SQL server in Italy North with its attendance database](docs/screens/azure-resources.png)
+
 How to deploy, what each run does, and the rate limits: [docs/production.md](docs/production.md).
 
 ## Production readiness
