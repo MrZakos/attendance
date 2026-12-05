@@ -93,7 +93,7 @@ The settings are environment variables of the one `aspire deploy --non-interacti
 - `Azure__SubscriptionId`: the signed-in default subscription;
 - `Azure__Location=switzerlandnorth` and `Azure__ResourceGroup=rg-attendance` (that group does not exist yet);
 - `ConnectionStrings__redis`: the given Redis string (`AddConnectionString` reads `ConnectionStrings:redis`);
-- `Parameters__operator-sign-in-name`: a generated non-default `ops-<random>@platform`, told to the owner in chat only;
+- `Parameters__operator-sign-in-name`: a generated non-default name, told to the owner in chat only;
 - `demo-accounts`: stays `true`.
 
 Aspire generates the operator activation code itself and keeps it in Key Vault and in its deployment state file (`%USERPROFILE%\.aspire\deployments\...`), as documented. Every needed resource provider is already registered, and the subscription has no SQL server yet, so the free offer is available.

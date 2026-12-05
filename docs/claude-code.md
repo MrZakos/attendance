@@ -104,7 +104,7 @@ flowchart LR
 **Decided or done by a person (the owner).**
 - Every product decision (D1-D12 and the later ones in `DECISIONS.md`), including the two changes to Claude Code's recommendations: D1 and D7.
 - Plan approval before every phase.
-- Secrets: the production Redis connection string is kept out of the repository and every document, and goes into Key Vault in the deployment setup (in code, not deployed yet). Enabling TLS on Redis and rotating its password is an owner action, still open.
+- Secrets: the production Redis connection string is kept out of the repository and every document, and goes into Key Vault in the deployment (deployed since 2026-12-05). Enabling TLS on Redis and rotating its password is an owner action, still open.
 - The environment: when the machine ran critically low on memory during a local `aspire run` in Phase 5b, Claude Code stopped it, and the owner chose to run heavy tests in CI.
 
 **Limits to keep in mind.**

@@ -77,11 +77,20 @@ public sealed class TrustedForwardingTests
     }
 
     [Fact]
-    public async Task TwoHopsStopAtTheFirstPublicAddress()
+    public async Task TwoHopsReadNoMoreThanTwoAddresses()
     {
         var context = await ForwardAsync(Options(PrivateNetworks, development: false, "2"), Ingress, $"{Spoofed}, {Client}, {GatewayCopy}", "https");
 
         context.Connection.RemoteIpAddress.ShouldBe(IPAddress.Parse(Client));
+    }
+
+    [Fact]
+    public async Task TwoHopsStopAtTheFirstPublicAddress()
+    {
+        var context = await ForwardAsync(Options(PrivateNetworks, development: false, "2"), Ingress, $"{Spoofed}, {Client}", "https");
+
+        context.Connection.RemoteIpAddress.ShouldBe(IPAddress.Parse(Client));
+        context.Request.Headers["X-Forwarded-For"].ToString().ShouldBe(Spoofed);
     }
 
     [Fact]

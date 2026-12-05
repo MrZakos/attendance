@@ -58,23 +58,45 @@ internal static partial class MigrationsJob
         var job = arm.GetContainerAppJobResource(
             ContainerAppJobResource.CreateResourceIdentifier(environment.SubscriptionId, environment.ResourceGroupName, jobName));
 
+        await foreach (var earlier in job.GetContainerAppJobExecutions().GetAllAsync(cancellationToken: cancellationToken))
+        {
+            if (IsUnderWay(earlier.Data.Status))
+            {
+                throw new InvalidOperationException(
+                    $"The {jobName} job's execution {earlier.Data.Name} is still {earlier.Data.Status}; wait for it to end, or stop it, before deploying again.");
+            }
+        }
+
         var started = await job.StartAsync(WaitUntil.Completed, cancellationToken: cancellationToken);
         var execution = started.Value.Name;
         LogStarted(context.Logger, jobName, execution);
 
+        try
+        {
+            await WaitForAsync(context.Logger, job, jobName, execution, cancellationToken);
+        }
+        catch (Exception exception) when (exception is OperationCanceledException or TimeoutException)
+        {
+            await StopAsync(context.Logger, job, jobName, execution);
+            throw;
+        }
+    }
+
+    private static async Task WaitForAsync(ILogger logger, ContainerAppJobResource job, string jobName, string execution, CancellationToken cancellationToken)
+    {
         var waited = Stopwatch.StartNew();
         while (true)
         {
             var status = (await job.GetContainerAppJobExecutionAsync(execution, cancellationToken)).Value.Data.Status;
             if (status == JobExecutionRunningState.Succeeded)
             {
-                LogSucceeded(context.Logger, jobName, execution);
+                LogSucceeded(logger, jobName, execution);
                 return;
             }
 
             if (status == JobExecutionRunningState.Failed || status == JobExecutionRunningState.Stopped || status == JobExecutionRunningState.Degraded)
             {
-                throw new InvalidOperationException($"The {jobName} job's execution {execution} ended {status}; the apps keep their previous images.");
+                throw new InvalidOperationException($"The {jobName} job's execution {execution} ended {status}; the API and the worker keep their previous images.");
             }
 
             if (waited.Elapsed > LongestWait)
@@ -86,6 +108,23 @@ internal static partial class MigrationsJob
         }
     }
 
+    private static async Task StopAsync(ILogger logger, ContainerAppJobResource job, string jobName, string execution)
+    {
+        try
+        {
+            var running = (await job.GetContainerAppJobExecutionAsync(execution, CancellationToken.None)).Value;
+            await running.StopExecutionJobAsync(WaitUntil.Started, CancellationToken.None);
+            LogStopped(logger, jobName, execution);
+        }
+        catch (RequestFailedException exception)
+        {
+            LogStopFailed(logger, exception, jobName, execution);
+        }
+    }
+
+    private static bool IsUnderWay(JobExecutionRunningState? status) =>
+        status == JobExecutionRunningState.Running || status == JobExecutionRunningState.Processing;
+
     private static List<PipelineStep> ProvisionStepsOf(PipelineConfigurationContext context, IComputeEnvironmentResource environment, IResource resource) =>
         resource.GetDeploymentTargetAnnotation(environment)?.DeploymentTarget is { } target
             ? [.. context.GetSteps(target, WellKnownPipelineTags.ProvisionInfrastructure)]
@@ -96,4 +135,10 @@ internal static partial class MigrationsJob
 
     [LoggerMessage(Level = LogLevel.Information, Message = "The {Job} job's execution {Execution} succeeded")]
     private static partial void LogSucceeded(ILogger logger, string job, string execution);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Stopped the {Job} job's execution {Execution}, because the deploy stopped waiting for it")]
+    private static partial void LogStopped(ILogger logger, string job, string execution);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Could not stop the {Job} job's execution {Execution}; stop it before deploying again")]
+    private static partial void LogStopFailed(ILogger logger, Exception exception, string job, string execution);
 }

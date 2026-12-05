@@ -7,8 +7,11 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Hosting.Internal;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Testing;
+using Microsoft.Extensions.Options;
 
 namespace Attendance.EndToEnd.Tests;
 
@@ -39,7 +42,7 @@ public sealed class MigratorAsOwnerMemberTests(AppHostFixture fixture)
             await ExecuteAsync(adminConnection, $"CREATE USER [{owner}] FOR LOGIN [{owner}]; ALTER ROLE [db_owner] ADD MEMBER [{owner}];", cancellationToken);
 
             var logs = new FakeLogCollector();
-            await using var services = MigratorServices(ownerConnection, logs);
+            await using var services = MigratorServices(ownerConnection, logs, RehearsalOperator, Environments.Production);
             await using (var scope = services.CreateAsyncScope())
             {
                 var migrated = await scope.ServiceProvider.GetRequiredService<DatabaseMigrator>().RunAsync(cancellationToken);
@@ -75,6 +78,20 @@ public sealed class MigratorAsOwnerMemberTests(AppHostFixture fixture)
         }
     }
 
+    [Fact]
+    public async Task TheDefaultOperatorNameIsRefusedOutsideDevelopment()
+    {
+        var logs = new FakeLogCollector();
+        await using (var production = MigratorServices(fixture.AdminConnectionString, logs, " Operator@Platform ", Environments.Production))
+        {
+            Should.Throw<OptionsValidationException>(() => production.GetRequiredService<IOptions<OperatorOptions>>().Value)
+                .Message.ShouldContain(OperatorOptions.DefaultSignInName);
+        }
+
+        await using var development = MigratorServices(fixture.AdminConnectionString, logs, OperatorOptions.DefaultSignInName, Environments.Development);
+        development.GetRequiredService<IOptions<OperatorOptions>>().Value.SignInName.ShouldBe(OperatorOptions.DefaultSignInName);
+    }
+
     private async Task EntraUsersArePlannedAsync(ServiceProvider services, string adminConnection, string currentLogin, CancellationToken cancellationToken)
     {
         await ExecuteAsync(adminConnection, $"CREATE USER [{StaleUser}] WITHOUT LOGIN;", cancellationToken);
@@ -90,15 +107,18 @@ public sealed class MigratorAsOwnerMemberTests(AppHostFixture fixture)
         (await PlanAsync(context, StaleUser, cancellationToken))
             .ShouldBe($"DROP USER [{StaleUser}]; CREATE USER [{StaleUser}] WITH SID = {sid}, TYPE = E; ALTER ROLE [{DatabasePrincipals.AppRole}] ADD MEMBER [{StaleUser}];");
         (await PlanAsync(context, CurrentUser, cancellationToken)).ShouldBeEmpty();
+        await context.Database.ExecuteSqlAsync(EntraDatabaseUsers.Ensure(CurrentUser, ProbeClientId, DatabasePrincipals.AppRole), cancellationToken);
+        (await QueryAsync(adminConnection, $"SELECT [type], IS_ROLEMEMBER(N'{DatabasePrincipals.AppRole}', N'{CurrentUser}') FROM sys.database_principals WHERE [name] = N'{CurrentUser}';", cancellationToken))
+            .Single().ShouldBe(["S", 1]);
     }
 
-    private static ServiceProvider MigratorServices(string connectionString, FakeLogCollector logs)
+    private static ServiceProvider MigratorServices(string connectionString, FakeLogCollector logs, string operatorSignInName, string environmentName)
     {
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>(StringComparer.Ordinal)
             {
                 ["ConnectionStrings:attendance"] = connectionString,
-                ["Platform:Operator:SignInName"] = RehearsalOperator,
+                ["Platform:Operator:SignInName"] = operatorSignInName,
                 ["Platform:Operator:ActivationCode"] = Convert.ToHexString(RandomNumberGenerator.GetBytes(10)),
                 ["Demo:Enabled"] = "true",
             })
@@ -106,7 +126,7 @@ public sealed class MigratorAsOwnerMemberTests(AppHostFixture fixture)
         var services = new ServiceCollection()
             .AddSingleton<IConfiguration>(configuration)
             .AddLogging(logging => logging.AddProvider(new FakeLoggerProvider(logs)));
-        services.AddDatabaseMigration(configuration);
+        services.AddDatabaseMigration(configuration, new HostingEnvironment { EnvironmentName = environmentName });
         return services.BuildServiceProvider(validateScopes: true);
     }
 

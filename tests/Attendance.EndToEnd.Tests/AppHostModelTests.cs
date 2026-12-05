@@ -8,7 +8,7 @@ namespace Attendance.EndToEnd.Tests;
 
 public sealed class AppHostModelTests
 {
-    private static readonly string[] PublishArguments = ["--operation", "publish"];
+    private static readonly string[] PublishArguments = ["--operation", "publish", "Pipeline:ClearCache=true"];
     private static readonly string[] Apps = ["migrations", "api", "gateway", "worker"];
     private static readonly string SecretsUser = KeyVaultBuiltInRole.KeyVaultSecretsUser.ToString();
     private static readonly string CryptoServiceEncryptionUser = KeyVaultBuiltInRole.KeyVaultCryptoServiceEncryptionUser.ToString();
@@ -173,7 +173,7 @@ public sealed class AppHostModelTests
         {
             await using var builder = await DistributedApplicationTestingBuilder.CreateAsync<Projects.Attendance_AppHost>(arguments, cancellationToken);
             var environments = await EnvironmentsAsync(builder, cancellationToken);
-            (await ValueOfAsync(environments["migrations"]["Platform__Operator__SignInName"], cancellationToken)).ShouldBe("ops-configured@platform");
+            (await ValueOfAsync(environments["migrations"]["Platform__Operator__SignInName"], cancellationToken)).ShouldBe("ops-configured@platform", string.Join(' ', arguments));
             (await ValueOfAsync(environments["migrations"]["Demo__Enabled"], cancellationToken)).ShouldBe("false");
             (await ValueOfAsync(environments["api"]["Demo__Enabled"], cancellationToken)).ShouldBe("false");
         }

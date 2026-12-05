@@ -566,25 +566,32 @@ Where it runs:
 From the repository root, on a machine with the Azure CLI signed in, Docker running, the Node of `.nvmrc` and the Aspire CLI 17.0.0:
 
 ```powershell
-$env:Azure__SubscriptionId = "<subscription id>"
-$env:Azure__Location = "switzerlandnorth"
-$env:Azure__ResourceGroup = "rg-attendance"
-$env:ConnectionStrings__redis = "<the provided Redis connection string>"
-${env:Parameters__operator-sign-in-name} = "<a non-default name>@platform"
-aspire deploy --apphost src/Attendance.AppHost/Attendance.AppHost.csproj --non-interactive
+try {
+    $env:Azure__SubscriptionId = "<subscription id>"
+    $env:Azure__Location = "switzerlandnorth"
+    $env:Azure__ResourceGroup = "rg-attendance"
+    $env:ConnectionStrings__redis = "<the provided Redis connection string>"
+    ${env:Parameters__operator-sign-in-name} = "<a non-default name>@platform"
+    aspire deploy --apphost src/Attendance.AppHost/Attendance.AppHost.csproj --non-interactive
+}
+finally {
+    Remove-Item Env:Azure__SubscriptionId, Env:Azure__Location, Env:Azure__ResourceGroup, Env:ConnectionStrings__redis, Env:Parameters__operator-sign-in-name -ErrorAction SilentlyContinue
+}
 ```
+
+The `finally` clears the values again, so a later `aspire run` or test run in the same shell does not pick up the production values.
 
 One run does everything:
 
 1. It builds the web app (`build-web`) and the four images.
 2. It provisions the identities, Key Vault, the environment, Azure SQL and the migrations job.
-3. It starts the migrations job and waits for it (`run-migrations`). A failed run stops the deploy, so the apps keep their previous images.
+3. It starts the migrations job and waits for it (`run-migrations`). A failed run stops the deploy, so the API and the worker keep their previous images. It refuses to start while an earlier run is still going, and stops its own run when the deploy stops waiting.
 4. It updates the API, the worker and the gateway.
 
 Things to know:
 
-- **Saved values.** The first run saves every value in `%USERPROFILE%\.aspire\deployments\<hash>\`. Later runs reuse them, and a saved value wins over an environment variable. To change one, edit the saved state (CLAUDE.md, Phase 9).
-- **The operator.** Keep the sign-in name out of the repository. It counts only on the run that creates the operator. The activation code is the Key Vault secret `operator-activation-code`. Sign in with the name and the code once, then set a password and a second step.
+- **Saved values.** The first run saves every value in `%USERPROFILE%\.aspire\deployments\<hash>\`. Later runs reuse them, and a saved value wins over environment variables and command-line arguments. To change one, edit the saved state (CLAUDE.md, Phase 9).
+- **The operator.** Keep the sign-in name out of the repository. It counts only on the run that creates the operator, and outside Development the migrator refuses the default `operator@platform`, so a forgotten name fails the deploy before the API and the worker update. The activation code is the Key Vault secret `operator-activation-code`. Sign in with the name and the code once, then set a password and a second step.
 - **The database pause.** The free database pauses for the rest of the month when its allowance runs out, an estimated two to three days into each month. Setting the database's `freeLimitExhaustionBehavior` to `BillOverUsage` keeps it running and bills the usage over the allowance.
 
 ## Production readiness

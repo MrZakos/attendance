@@ -80,6 +80,11 @@ def own_identity(module):
 def check_database_connection(path, module, container, problems, found):
     for variable in container.get("env", []):
         name, value = variable.get("name", ""), json.dumps(variable)
+        if name == "AZURE_CLIENT_ID" and module in DATABASE_CONNECTIONS:
+            if variable.get("value") == f"[parameters('{module}_identity_outputs_clientid')]":
+                found["client-ids"].append(module)
+            else:
+                problems.append(f"{path}: {module} AZURE_CLIENT_ID must be its own identity's client id, found {value}")
         if name.startswith("ConnectionStrings__") and "password" in value.lower():
             problems.append(f"{path}: {module} {name} carries a password")
         if name != DATABASE_CONNECTIONS.get(module):
@@ -252,7 +257,7 @@ def check_template(path, problems, found):
 def main(folder):
     templates = sorted(Path(folder).rglob("*.json"))
     problems = []
-    found = {"references": [], "key": [], "key-module": [], "key-setting": [], "apps": [], "jobs": [], "sql-role-modules": [], "database-connections": [], "sql": []}
+    found = {"references": [], "key": [], "key-module": [], "key-setting": [], "apps": [], "jobs": [], "sql-role-modules": [], "database-connections": [], "client-ids": [], "sql": []}
     if not any(module_of(path) == MAIN for path in templates):
         problems.append(f"{folder}: no compiled main.json; run az bicep build on every .bicep file first")
     for path in templates:
@@ -270,6 +275,8 @@ def main(folder):
         problems.append(f"expected one SQL server and one database, found {sorted(set(found['sql']))}")
     if sorted(found["sql-role-modules"]) != SQL_ROLE_MODULES:
         problems.append(f"only {SQL_ROLE_MODULES} may grant database roles (Aspire's db_owner script), found {sorted(found['sql-role-modules'])}")
+    if sorted(found["client-ids"]) != sorted(DATABASE_CONNECTIONS):
+        problems.append(f"{sorted(DATABASE_CONNECTIONS)} must each set AZURE_CLIENT_ID to their own identity's client id, found {sorted(found['client-ids'])}")
     if sorted(found["database-connections"]) != sorted(DATABASE_CONNECTIONS):
         problems.append(f"{sorted(DATABASE_CONNECTIONS)} must each sign in to the database with a managed identity, found {sorted(found['database-connections'])}")
     if sorted(found["apps"]) != CONTAINER_APPS:
