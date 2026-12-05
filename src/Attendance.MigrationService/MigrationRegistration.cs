@@ -18,8 +18,11 @@ internal static class MigrationRegistration
             services.AddOptions<DatabaseLoginOptions>(login)
                 .Bind(configuration.GetSection(DatabaseLoginOptions.SectionPrefix + login))
                 .Validate(
-                    options => string.IsNullOrEmpty(options.Password) || !string.IsNullOrWhiteSpace(options.Name),
-                    $"{DatabaseLoginOptions.SectionPrefix}{login}:Name is required when a password is set.")
+                    options => (string.IsNullOrEmpty(options.Password) && options.ClientId is null) || !string.IsNullOrWhiteSpace(options.Name),
+                    $"{DatabaseLoginOptions.SectionPrefix}{login}:Name is required when a password or a client id is set.")
+                .Validate(
+                    options => string.IsNullOrEmpty(options.Password) || options.ClientId is null,
+                    $"{DatabaseLoginOptions.SectionPrefix}{login} takes a password or a client id, not both.")
                 .ValidateOnStart();
         }
 

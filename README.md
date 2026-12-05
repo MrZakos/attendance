@@ -60,9 +60,11 @@ Each process connects to SQL Server with its own login:
 | `attendance_worker` | `attendance_jobs` | Reads only what its jobs need (no personnel numbers, no stored answers) and deletes expired idempotency keys; it writes shifts only through `security.FlagMissingClockOut`, which decides the sweep's rule itself |
 | the owner | `dbo` | Only the migrations job: the schema, both logins and the demo accounts |
 
+Locally these are SQL logins with generated passwords. In Azure they are database users of each app's own managed identity, created by the migrations job, whose identity is a `db_owner` member rather than `dbo`; no database password exists.
+
 ### The AppHost
 
-[`src/Attendance.AppHost/Program.cs`](src/Attendance.AppHost/Program.cs) starts the whole system with `aspire run`: SQL Server and Redis as containers, the migrations job, the API, the gateway, the worker, Prometheus, and, unless switched off, Grafana and the web app's dev server. With `aspire publish` it writes the Azure setup instead: Container Apps with each app's CPU, memory and number of copies, the migrations as a job, Azure SQL, and Key Vault with the secrets and roles of the migrations job, the API and the worker (the gateway gets none) and the key that wraps the data protection keys; the provided Redis comes in through its connection string.
+[`src/Attendance.AppHost/Program.cs`](src/Attendance.AppHost/Program.cs) starts the whole system with `aspire run`: SQL Server and Redis as containers, the migrations job, the API, the gateway, the worker, Prometheus, and, unless switched off, Grafana and the web app's dev server. With `aspire publish` it writes the Azure setup instead: Container Apps with each app's CPU, memory and number of copies, the migrations as a job, Azure SQL, which the API and the worker sign in to with their own managed identities and no password, and Key Vault with the secrets of the migrations job and the worker, the API's key role (the gateway gets none) and the key that wraps the data protection keys; the provided Redis comes in through its connection string. `aspire deploy` also builds the web app into the API's image and runs the migrations job before the API and the worker start (see [Deploying](#deploying)).
 
 The sizes and copies in that setup (owner decisions 2026-12-03; the Phase 8 load test tunes them):
 
@@ -71,7 +73,7 @@ The sizes and copies in that setup (owner decisions 2026-12-03; the Phase 8 load
 | Gateway | Container App, public | 0.5 | 1 GiB | 1 to 3 | HTTP: 100 concurrent requests per copy |
 | API | Container App, internal | 1 | 2 GiB | 1 to 3 | HTTP: 50 concurrent requests per copy; CPU: 70% on average over the copies, of the CPU each one requests |
 | Worker | Container App | 0.25 | 0.5 GiB | 1 | None: the Redis lock lets only one copy run a job anyway, and the schedule must not stop |
-| Migrations | Job, started by hand (the deployment step is Phase 9) | 0.5 | 1 GiB | One run; a failed run is tried once more | None |
+| Migrations | Job, started by `aspire deploy` before the API and the worker | 0.5 | 1 GiB | One run; a failed run is tried once more | None |
 
 Azure counts concurrent requests as the requests of the past 15 seconds divided by 15. Each copy of the gateway and the API counts its rate limits on its own (see Rate limits).
 
@@ -81,9 +83,11 @@ Azure counts concurrent requests as the requests of the past 15 seconds divided 
 ```csharp
 using System.Globalization;
 using Aspire.Hosting.Azure;
+using Aspire.Hosting.Pipelines;
 using Attendance.AppHost;
 using Azure.Provisioning;
 using Azure.Provisioning.AppContainers;
+using Azure.Provisioning.Expressions;
 using Azure.Provisioning.KeyVault;
 
 const string DatabaseName = "attendance";
@@ -94,6 +98,9 @@ const string WorkerLoginName = "attendance_worker";
 const string PrometheusSetting = "Observability__PrometheusOtlpEndpoint";
 const string OperatorActivationCodeSetting = "Platform__Operator__ActivationCode";
 const string KeyVaultKeyIdSetting = "DataProtection__KeyVaultKeyId";
+const string PasskeyServerDomainSetting = "Auth__PasskeyServerDomain";
+const string EnvironmentDomainOutput = "AZURE_CONTAINER_APPS_ENVIRONMENT_DEFAULT_DOMAIN";
+const string ContainerAppsDataProtection = "AutoConfigureDataProtection";
 const int WebDevServerPort = 5173;
 const string WebAppDirectory = "../../web/attendance-web";
 const int GatewayAndApiMaxReplicas = 3;
@@ -105,9 +112,9 @@ IResourceBuilder<IResourceWithConnectionString> redis = builder.ExecutionContext
     : builder.AddRedis("redis");
 
 IResourceBuilder<SqlServerServerResource>? localSqlServer = null;
-var database = builder.AddAzureSqlServer("sql")
-    .RunAsContainer(container => localSqlServer = container)
-    .AddDatabase(DatabaseName);
+var sql = builder.AddAzureSqlServer("sql")
+    .RunAsContainer(container => localSqlServer = container);
+var database = sql.AddDatabase(DatabaseName);
 
 var operatorSignInName = builder.AddParameter("operator-sign-in-name", "operator@platform", publishValueAsDefault: true);
 var operatorActivationCode = builder.AddParameter(
@@ -124,11 +131,8 @@ var migrations = builder.AddDotnetProject("migrations", "../Attendance.Migration
     .WithEnvironment("Demo__Enabled", demoAccounts)
     .WaitFor(database);
 
-var passkeyServerDomain = builder.AddParameter("passkey-server-domain", "localhost");
-
 var api = builder.AddDotnetProject("api", "../Attendance.Api/Attendance.Api.csproj")
     .WaitForCompletion(migrations)
-    .WithEnvironment("Auth__PasskeyServerDomain", passkeyServerDomain)
     .WithEnvironment("Demo__Enabled", demoAccounts)
     .WithHttpHealthCheck("/health")
     .DisableForwardedHeaders();
@@ -148,7 +152,9 @@ if (localSqlServer is { Resource: var sqlServer })
     var loginPassword = new GenerateParameterDefault { MinLength = 24, Special = false, MinLower = 1, MinUpper = 1, MinNumeric = 1 };
     var apiPassword = builder.AddParameter("sql-api-password", loginPassword, secret: true, persist: true);
     var workerPassword = builder.AddParameter("sql-worker-password", loginPassword, secret: true, persist: true);
+    var passkeyServerDomain = builder.AddParameter("passkey-server-domain", "localhost");
 
+    api.WithEnvironment(PasskeyServerDomainSetting, passkeyServerDomain);
     worker.WithReference(redis).WaitFor(redis);
     migrations
         .WithEnvironment(OperatorActivationCodeSetting, operatorActivationCode)
@@ -168,13 +174,19 @@ if (localSqlServer is { Resource: var sqlServer })
 }
 else
 {
-    builder.AddAzureContainerAppEnvironment("aca");
+    var aca = builder.AddAzureContainerAppEnvironment("aca");
     var vault = builder.AddAzureKeyVault("vault");
     var dataProtectionKey = builder.AddBicepTemplate("data-protection-key", "data-protection-key.bicep")
         .WithParameter("keyVaultName", vault.Resource.NameOutputReference);
+    var apiIdentity = builder.AddAzureUserAssignedIdentity("api-identity");
+    var workerIdentity = builder.AddAzureUserAssignedIdentity("worker-identity");
 
     migrations
         .WithEnvironment(OperatorActivationCodeSetting, VaultSecret(vault, operatorActivationCode))
+        .WithEnvironment("Database__ApiLogin__Name", ApiLoginName)
+        .WithEnvironment("Database__ApiLogin__ClientId", apiIdentity.Resource.ClientId)
+        .WithEnvironment("Database__WorkerLogin__Name", WorkerLoginName)
+        .WithEnvironment("Database__WorkerLogin__ClientId", workerIdentity.Resource.ClientId)
         .WithRoleAssignments(vault, KeyVaultBuiltInRole.KeyVaultSecretsUser)
         .PublishAsAzureContainerAppJob((_, job) =>
         {
@@ -183,28 +195,50 @@ else
             job.Configuration.ReplicaRetryLimit = 1;
         });
     api
-        .WithEnvironment($"ConnectionStrings__{ApiConnectionName}", VaultConnectionString(vault, builder.AddConnectionString(ApiConnectionName)))
+        .WithAzureUserAssignedIdentity(apiIdentity)
         .WithEnvironment(KeyVaultKeyIdSetting, dataProtectionKey.GetOutput("keyId"))
-        .WithRoleAssignments(vault, KeyVaultBuiltInRole.KeyVaultSecretsUser, KeyVaultBuiltInRole.KeyVaultCryptoServiceEncryptionUser)
-        .PublishAsAzureContainerApp((_, app) =>
+        .WithEnvironment(PasskeyServerDomainSetting, ReferenceExpression.Create($"{gateway.Resource.Name}.{aca.GetOutput(EnvironmentDomainOutput)}"))
+        .TrustingContainerAppsProxies(ContainerAppsProxies.ApiSection, ContainerAppsProxies.ApiHops)
+        .WithRoleAssignments(vault, KeyVaultBuiltInRole.KeyVaultCryptoServiceEncryptionUser)
+        .PublishAsAzureContainerApp((infra, app) =>
         {
+            WithoutPlatformDataProtection(app);
+            ConnectWithManagedIdentity(infra, app, ApiConnectionName, sql, apiIdentity);
             Size(app.Template.Containers, cpu: 1, memory: "2Gi");
             Scale(app.Template.Scale, GatewayAndApiMaxReplicas, ConcurrentRequestsRule(perCopy: 50), CpuRule(percent: 70));
         });
-    gateway.PublishAsAzureContainerApp((_, app) =>
-    {
-        Size(app.Template.Containers, cpu: 0.5, memory: "1Gi");
-        Scale(app.Template.Scale, GatewayAndApiMaxReplicas, ConcurrentRequestsRule(perCopy: 100));
-    });
-    worker
-        .WithEnvironment($"ConnectionStrings__{WorkerConnectionName}", VaultConnectionString(vault, builder.AddConnectionString(WorkerConnectionName)))
-        .WithEnvironment($"ConnectionStrings__{redis.Resource.Name}", VaultConnectionString(vault, redis))
-        .WithRoleAssignments(vault, KeyVaultBuiltInRole.KeyVaultSecretsUser)
+    gateway
+        .TrustingContainerAppsProxies(ContainerAppsProxies.GatewaySection, ContainerAppsProxies.GatewayHops)
         .PublishAsAzureContainerApp((_, app) =>
         {
+            WithoutPlatformDataProtection(app);
+            Size(app.Template.Containers, cpu: 0.5, memory: "1Gi");
+            Scale(app.Template.Scale, GatewayAndApiMaxReplicas, ConcurrentRequestsRule(perCopy: 100));
+        });
+    worker
+        .WithAzureUserAssignedIdentity(workerIdentity)
+        .WithEnvironment($"ConnectionStrings__{redis.Resource.Name}", VaultConnectionString(vault, redis))
+        .WithRoleAssignments(vault, KeyVaultBuiltInRole.KeyVaultSecretsUser)
+        .PublishAsAzureContainerApp((infra, app) =>
+        {
+            WithoutPlatformDataProtection(app);
+            ConnectWithManagedIdentity(infra, app, WorkerConnectionName, sql, workerIdentity);
             Size(app.Template.Containers, cpu: 0.25, memory: "0.5Gi");
             Scale(app.Template.Scale, maxReplicas: 1);
         });
+
+    var webApp = Path.GetFullPath(Path.Combine(builder.AppHostDirectory, WebAppDirectory));
+    builder.Pipeline.AddStep(WebAppBuild.StepName, context => WebAppBuild.RunAsync(webApp, context.Logger, context.CancellationToken));
+    builder.Pipeline.AddStep(
+        MigrationsJob.StepName,
+        context => MigrationsJob.RunAsync(context, aca.GetOutput(MigrationsJob.EnvironmentIdOutput), migrations.Resource.Name),
+        requiredBy: WellKnownPipelineSteps.Deploy);
+    builder.Pipeline.AddPipelineConfiguration(context =>
+    {
+        context.GetSteps(api.Resource, WellKnownPipelineTags.BuildCompute).DependsOn(WebAppBuild.StepName);
+        MigrationsJob.OrderBefore(context, aca.Resource, migrations.Resource, api.Resource, worker.Resource);
+        return Task.CompletedTask;
+    });
 }
 
 if (!builder.ExecutionContext.IsPublishMode)
@@ -266,6 +300,26 @@ static IAzureKeyVaultSecretReference VaultSecret(IResourceBuilder<AzureKeyVaultR
 
 static IAzureKeyVaultSecretReference VaultConnectionString(IResourceBuilder<AzureKeyVaultResource> vault, IResourceBuilder<IResourceWithConnectionString> connection) =>
     vault.AddSecret($"{connection.Resource.Name}-secret", connection.Resource.Name, connection.Resource.ConnectionStringExpression).Resource;
+
+static void WithoutPlatformDataProtection(ContainerApp app) =>
+    app.Configuration.ProvisionableProperties.Remove(ContainerAppsDataProtection);
+
+static void ConnectWithManagedIdentity(
+    AzureResourceInfrastructure infra,
+    ContainerApp app,
+    string connectionName,
+    IResourceBuilder<AzureSqlServerResource> sql,
+    IResourceBuilder<AzureUserAssignedIdentityResource> identity)
+{
+    var server = sql.Resource.FullyQualifiedDomainName.AsProvisioningParameter(infra);
+    var clientId = identity.Resource.ClientId.AsProvisioningParameter(infra);
+    app.Template.Containers.Single().Value!.Env.Add(new ContainerAppEnvironmentVariable
+    {
+        Name = $"ConnectionStrings__{connectionName}",
+        Value = BicepFunction.Interpolate(
+            $"Server=tcp:{server},1433;Database={DatabaseName};Encrypt=True;Authentication=Active Directory Managed Identity;User Id={clientId}"),
+    });
+}
 
 static void Size(BicepList<ContainerAppContainer> containers, double cpu, string memory) =>
     containers.Single().Value!.Resources = new AppContainerResources { Cpu = cpu, Memory = memory };
@@ -497,7 +551,7 @@ The system is **complete as a tested demo, and not ready for paying customers ye
 - **Payroll samples:** month status, lock, reopen and a CSV or XLSX export at their real paths, so the front end can be built against them; they store nothing (owner decision 2026-12-02).
 - **Data export:** one person's records as a JSON file for an access request: company admins only, audited, never a secret.
 - **Front door:** a YARP gateway as the only public endpoint, with [rate limits](#rate-limits) per client address, limits on requests in flight, body size and time, and trusted forwarded headers.
-- **Secrets:** in the deployment setup (`aspire publish`, not deployed yet) every secret sits in Key Vault and reaches its app as a reference read with that app's own managed identity; each app gets its own role assignment, but it covers the whole vault, so any app with access can read every secret (an owner decision), and the gateway has none; a Key Vault key wraps the data protection key ring. CI publishes the Bicep and checks it on every pull request.
+- **Secrets:** in the deployment every secret (the operator activation code and the Redis connection string) sits in Key Vault and reaches its app as a reference read with that app's own managed identity; each app gets its own role assignment, but it covers the whole vault, so any app with access can read every secret (an owner decision); the API only wraps keys, and the gateway has no access. The database needs no secret: the API and the worker sign in with their managed identities. A Key Vault key wraps the data protection key ring. CI publishes the Bicep and checks it on every pull request.
 - **Security headers:** a self-only Content Security Policy with a fresh nonce on every page and `frame-ancestors 'none'`, `X-Content-Type-Options: nosniff` on every answer, and HSTS outside Development.
 - **Web app (Phase 7):** the employee's clock (one tap, the time service's time, a running timer, missing clock-outs), timesheet (a month calendar by default, with each day's time and marks and the chosen day's shifts below, and day and week views) and each shift's history with every change, who made it and why; the manager's team pages: who is clocked in now, the team's shifts by team, person and mark, and adding, correcting and voiding shifts with a reason, asking which time is meant in the hour that repeats when the clocks go back; the admin's employee list by team and status, adding a person with the activation code shown once, editing the name and team, deactivating and reactivating, password and second-step resets, the data export download, and the CSV import with a template and a report of every refused line; the admin's teams with their managers, the company settings, the audit log with names, filters and links to the shifts and people, and the payroll samples with lock, reopen and both downloads; sign-in with an authenticator code, a recovery code or a passkey; activation; setting up the second step with the recovery codes shown once; the account page with passkeys and new recovery codes; a sign-in again before sensitive changes; the operator's companies with invitations, suspend and resume. In German and English, installable from the browser, with a client generated from the API contract.
 - **Accessibility:** every screen the browser tests capture, in both languages on a phone and a desktop, passes axe-core's WCAG 2.0, 2.1 and 2.2 A and AA rules.

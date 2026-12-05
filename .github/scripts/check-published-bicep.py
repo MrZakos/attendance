@@ -21,15 +21,19 @@ UTILIZATION_SCALERS = ("cpu", "memory")
 MAX_REPLICAS = 1000
 CPU_STEP = 0.25
 MAX_CPU = 4
-VAULT_APPS = ["api", "migrations", "worker"]
+VAULT_APPS = ["migrations", "worker"]
 VAULT_ROLE_MODULE_SUFFIX = "-roles-vault"
+SQL_ROLE_MODULE_SUFFIX = "-roles-sql"
+SQL_ROLE_MODULES = ["migrations-roles-sql"]
+DATABASE_CONNECTIONS = {"api": "ConnectionStrings__attendance-api", "worker": "ConnectionStrings__attendance-worker"}
+MANAGED_IDENTITY_SIGN_IN = "Authentication=Active Directory Managed Identity;User Id="
 REGISTRY_PULL_ROLE = "7f951dda-4ed3-4680-a7ca-43fe172d538d"
 VAULT_READ_ROLE = "4633458b-17de-408a-b874-0445c86b69e6"
 VAULT_WRAP_ROLE = "e147488a-f6f5-4113-8e2d-b22465e65bf6"
 EXPECTED_ROLES = {
     "aca": sorted([(REGISTRY_PULL_ROLE, REGISTRY_TYPE)]),
     "migrations-roles-vault": sorted([(VAULT_READ_ROLE, VAULT_TYPE)]),
-    "api-roles-vault": sorted([(VAULT_READ_ROLE, VAULT_TYPE), (VAULT_WRAP_ROLE, VAULT_TYPE)]),
+    "api-roles-vault": sorted([(VAULT_WRAP_ROLE, VAULT_TYPE)]),
     "worker-roles-vault": sorted([(VAULT_READ_ROLE, VAULT_TYPE)]),
 }
 ROLE_ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.IGNORECASE)
@@ -71,8 +75,23 @@ def own_identity(module):
     return f"[parameters('{module.replace('-', '_')}_identity_outputs_id')]"
 
 
+def check_database_connection(path, module, container, problems, found):
+    for variable in container.get("env", []):
+        name, value = variable.get("name", ""), json.dumps(variable)
+        if name.startswith("ConnectionStrings__") and "password" in value.lower():
+            problems.append(f"{path}: {module} {name} carries a password")
+        if name != DATABASE_CONNECTIONS.get(module):
+            continue
+        if "secretRef" in variable or MANAGED_IDENTITY_SIGN_IN not in value or f"parameters('{module}_identity_outputs_clientid')" not in value:
+            problems.append(f"{path}: {module} must sign in to the database with its own managed identity, found {value}")
+        else:
+            found["database-connections"].append(module)
+
+
 def check_app(path, module, resource, problems, found):
     configuration = resource.get("properties", {}).get("configuration", {})
+    if ((configuration.get("runtime") or {}).get("dotnet") or {}).get("autoConfigureDataProtection"):
+        problems.append(f"{path}: {module} must not turn on Container Apps' autoConfigureDataProtection; the API keeps its own key ring")
     for secret in configuration.get("secrets", []):
         if "value" in secret or not secret.get("keyVaultUrl") or not secret.get("identity"):
             problems.append(f"{path}: {module} secret {secret.get('name')} is not a Key Vault reference with an identity")
@@ -83,6 +102,7 @@ def check_app(path, module, resource, problems, found):
     for container in resource.get("properties", {}).get("template", {}).get("containers", []):
         if any(variable.get("name") == KEY_SETTING for variable in container.get("env", [])):
             found["key-setting"].append(module)
+        check_database_connection(path, module, container, problems, found)
 
 
 def number_of(value):
@@ -215,6 +235,8 @@ def check_template(path, problems, found):
             granted.setdefault(module, []).append(grant_of(resource))
         elif kind == DEPLOYMENT and resource.get("name") == KEY_MODULE:
             found["key-module"].append(str(path))
+        elif kind == DEPLOYMENT and str(resource.get("name")).endswith(SQL_ROLE_MODULE_SUFFIX):
+            found["sql-role-modules"].append(resource.get("name"))
         elif kind == DEPLOYMENT and str(resource.get("name")).endswith(VAULT_ROLE_MODULE_SUFFIX):
             role_modules.add(resource.get("name"))
             check_role_principal(path, resource, problems)
@@ -224,7 +246,7 @@ def check_template(path, problems, found):
 def main(folder):
     templates = sorted(Path(folder).rglob("*.json"))
     problems = []
-    found = {"references": [], "key": [], "key-module": [], "key-setting": [], "apps": [], "jobs": []}
+    found = {"references": [], "key": [], "key-module": [], "key-setting": [], "apps": [], "jobs": [], "sql-role-modules": [], "database-connections": []}
     if not any(module_of(path) == MAIN for path in templates):
         problems.append(f"{folder}: no compiled main.json; run az bicep build on every .bicep file first")
     for path in templates:
@@ -238,6 +260,10 @@ def main(folder):
         problems.append(f"{KEY_SETTING} must reach the api only, found {found['key-setting']}")
     if sorted(found["jobs"]) != MANUAL_JOBS:
         problems.append(f"the container app jobs must be exactly {MANUAL_JOBS}, found {sorted(found['jobs'])}")
+    if sorted(found["sql-role-modules"]) != SQL_ROLE_MODULES:
+        problems.append(f"only {SQL_ROLE_MODULES} may grant database roles (Aspire's db_owner script), found {sorted(found['sql-role-modules'])}")
+    if sorted(found["database-connections"]) != sorted(DATABASE_CONNECTIONS):
+        problems.append(f"{sorted(DATABASE_CONNECTIONS)} must each sign in to the database with a managed identity, found {sorted(found['database-connections'])}")
     if sorted(found["apps"]) != CONTAINER_APPS:
         problems.append(f"the container apps must be exactly {CONTAINER_APPS}, found {sorted(found['apps'])}")
     for module, secret in found["references"]:

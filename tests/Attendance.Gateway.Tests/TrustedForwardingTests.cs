@@ -1,16 +1,23 @@
 using System.Net;
 using Attendance.ServiceDefaults;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 namespace Attendance.Gateway.Tests;
 
 public sealed class TrustedForwardingTests
 {
-    private const string Key = "Gateway:TrustedNetworks";
+    private const string Section = "Gateway";
+    private const string Client = "203.0.113.9";
+    private const string Spoofed = "198.51.100.7";
+    private const string Ingress = "100.100.0.5";
+    private const string GatewayCopy = "10.1.2.3";
+    private static readonly string[] PrivateNetworks = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10"];
 
     [Fact]
     public void InDevelopmentOnlyLoopbackIsTrusted()
@@ -37,11 +44,74 @@ public sealed class TrustedForwardingTests
     public void OutsideDevelopmentTheNetworksMustBeNamed() =>
         Should.Throw<InvalidOperationException>(() => Options([], development: false));
 
-    private static ForwardedHeadersOptions Options(string[] networks, bool development)
+    [Theory]
+    [InlineData("0")]
+    [InlineData("3")]
+    public void AForwardLimitOutsideOneOrTwoIsRefused(string limit) =>
+        Should.Throw<InvalidOperationException>(() => Options(PrivateNetworks, development: false, limit));
+
+    [Fact]
+    public async Task OneHopTakesTheAddressTheIngressSawAndIgnoresWhatTheClientSent()
     {
-        var settings = networks.Select((network, index) => new KeyValuePair<string, string?>($"{Key}:{index}", network));
+        var context = await ForwardAsync(Options(PrivateNetworks, development: false), Ingress, $"{Spoofed}, {Client}", "https");
+
+        context.Connection.RemoteIpAddress.ShouldBe(IPAddress.Parse(Client));
+        context.Request.Scheme.ShouldBe("https");
+    }
+
+    [Fact]
+    public async Task TwoHopsReachTheClientBehindTheGatewayAndTheIngress()
+    {
+        var context = await ForwardAsync(Options(PrivateNetworks, development: false, "2"), Ingress, $"{Client}, {GatewayCopy}", "https");
+
+        context.Connection.RemoteIpAddress.ShouldBe(IPAddress.Parse(Client));
+        context.Request.Scheme.ShouldBe("https");
+    }
+
+    [Fact]
+    public async Task TwoHopsStillReachTheClientWhenTheIngressAddsNothing()
+    {
+        var context = await ForwardAsync(Options(PrivateNetworks, development: false, "2"), Ingress, Client, "https");
+
+        context.Connection.RemoteIpAddress.ShouldBe(IPAddress.Parse(Client));
+    }
+
+    [Fact]
+    public async Task TwoHopsStopAtTheFirstPublicAddress()
+    {
+        var context = await ForwardAsync(Options(PrivateNetworks, development: false, "2"), Ingress, $"{Spoofed}, {Client}, {GatewayCopy}", "https");
+
+        context.Connection.RemoteIpAddress.ShouldBe(IPAddress.Parse(Client));
+    }
+
+    [Fact]
+    public async Task APublicCallerIsNeverTrustedAsAProxy()
+    {
+        var context = await ForwardAsync(Options(PrivateNetworks, development: false, "2"), Client, Spoofed, "https");
+
+        context.Connection.RemoteIpAddress.ShouldBe(IPAddress.Parse(Client));
+        context.Request.Scheme.ShouldBe("http");
+    }
+
+    private static async Task<HttpContext> ForwardAsync(ForwardedHeadersOptions options, string peer, string forwardedFor, string forwardedProto)
+    {
+        var context = new DefaultHttpContext();
+        context.Connection.RemoteIpAddress = IPAddress.Parse(peer);
+        context.Request.Scheme = "http";
+        context.Request.Headers["X-Forwarded-For"] = forwardedFor;
+        context.Request.Headers["X-Forwarded-Proto"] = forwardedProto;
+        var middleware = new ForwardedHeadersMiddleware(_ => Task.CompletedTask, NullLoggerFactory.Instance, Microsoft.Extensions.Options.Options.Create(options));
+        await middleware.Invoke(context);
+        return context;
+    }
+
+    private static ForwardedHeadersOptions Options(string[] networks, bool development, string? forwardLimit = null)
+    {
+        var settings = networks
+            .Select((network, index) => new KeyValuePair<string, string?>($"{Section}:{TrustedForwarding.NetworksKey}:{index}", network))
+            .Concat(forwardLimit is null ? [] : [new KeyValuePair<string, string?>($"{Section}:{TrustedForwarding.ForwardLimitKey}", forwardLimit)]);
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
-        using var services = new ServiceCollection().AddTrustedForwarding(configuration, Key, development).BuildServiceProvider();
+        using var services = new ServiceCollection().AddTrustedForwarding(configuration, Section, development).BuildServiceProvider();
         return services.GetRequiredService<IOptions<ForwardedHeadersOptions>>().Value;
     }
 }

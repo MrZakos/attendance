@@ -1,8 +1,10 @@
 using System.Globalization;
 using Aspire.Hosting.Azure;
+using Aspire.Hosting.Pipelines;
 using Attendance.AppHost;
 using Azure.Provisioning;
 using Azure.Provisioning.AppContainers;
+using Azure.Provisioning.Expressions;
 using Azure.Provisioning.KeyVault;
 
 const string DatabaseName = "attendance";
@@ -13,6 +15,9 @@ const string WorkerLoginName = "attendance_worker";
 const string PrometheusSetting = "Observability__PrometheusOtlpEndpoint";
 const string OperatorActivationCodeSetting = "Platform__Operator__ActivationCode";
 const string KeyVaultKeyIdSetting = "DataProtection__KeyVaultKeyId";
+const string PasskeyServerDomainSetting = "Auth__PasskeyServerDomain";
+const string EnvironmentDomainOutput = "AZURE_CONTAINER_APPS_ENVIRONMENT_DEFAULT_DOMAIN";
+const string ContainerAppsDataProtection = "AutoConfigureDataProtection";
 const int WebDevServerPort = 5173;
 const string WebAppDirectory = "../../web/attendance-web";
 const int GatewayAndApiMaxReplicas = 3;
@@ -24,9 +29,9 @@ IResourceBuilder<IResourceWithConnectionString> redis = builder.ExecutionContext
     : builder.AddRedis("redis");
 
 IResourceBuilder<SqlServerServerResource>? localSqlServer = null;
-var database = builder.AddAzureSqlServer("sql")
-    .RunAsContainer(container => localSqlServer = container)
-    .AddDatabase(DatabaseName);
+var sql = builder.AddAzureSqlServer("sql")
+    .RunAsContainer(container => localSqlServer = container);
+var database = sql.AddDatabase(DatabaseName);
 
 var operatorSignInName = builder.AddParameter("operator-sign-in-name", "operator@platform", publishValueAsDefault: true);
 var operatorActivationCode = builder.AddParameter(
@@ -43,11 +48,8 @@ var migrations = builder.AddDotnetProject("migrations", "../Attendance.Migration
     .WithEnvironment("Demo__Enabled", demoAccounts)
     .WaitFor(database);
 
-var passkeyServerDomain = builder.AddParameter("passkey-server-domain", "localhost");
-
 var api = builder.AddDotnetProject("api", "../Attendance.Api/Attendance.Api.csproj")
     .WaitForCompletion(migrations)
-    .WithEnvironment("Auth__PasskeyServerDomain", passkeyServerDomain)
     .WithEnvironment("Demo__Enabled", demoAccounts)
     .WithHttpHealthCheck("/health")
     .DisableForwardedHeaders();
@@ -67,7 +69,9 @@ if (localSqlServer is { Resource: var sqlServer })
     var loginPassword = new GenerateParameterDefault { MinLength = 24, Special = false, MinLower = 1, MinUpper = 1, MinNumeric = 1 };
     var apiPassword = builder.AddParameter("sql-api-password", loginPassword, secret: true, persist: true);
     var workerPassword = builder.AddParameter("sql-worker-password", loginPassword, secret: true, persist: true);
+    var passkeyServerDomain = builder.AddParameter("passkey-server-domain", "localhost");
 
+    api.WithEnvironment(PasskeyServerDomainSetting, passkeyServerDomain);
     worker.WithReference(redis).WaitFor(redis);
     migrations
         .WithEnvironment(OperatorActivationCodeSetting, operatorActivationCode)
@@ -87,13 +91,19 @@ if (localSqlServer is { Resource: var sqlServer })
 }
 else
 {
-    builder.AddAzureContainerAppEnvironment("aca");
+    var aca = builder.AddAzureContainerAppEnvironment("aca");
     var vault = builder.AddAzureKeyVault("vault");
     var dataProtectionKey = builder.AddBicepTemplate("data-protection-key", "data-protection-key.bicep")
         .WithParameter("keyVaultName", vault.Resource.NameOutputReference);
+    var apiIdentity = builder.AddAzureUserAssignedIdentity("api-identity");
+    var workerIdentity = builder.AddAzureUserAssignedIdentity("worker-identity");
 
     migrations
         .WithEnvironment(OperatorActivationCodeSetting, VaultSecret(vault, operatorActivationCode))
+        .WithEnvironment("Database__ApiLogin__Name", ApiLoginName)
+        .WithEnvironment("Database__ApiLogin__ClientId", apiIdentity.Resource.ClientId)
+        .WithEnvironment("Database__WorkerLogin__Name", WorkerLoginName)
+        .WithEnvironment("Database__WorkerLogin__ClientId", workerIdentity.Resource.ClientId)
         .WithRoleAssignments(vault, KeyVaultBuiltInRole.KeyVaultSecretsUser)
         .PublishAsAzureContainerAppJob((_, job) =>
         {
@@ -102,28 +112,50 @@ else
             job.Configuration.ReplicaRetryLimit = 1;
         });
     api
-        .WithEnvironment($"ConnectionStrings__{ApiConnectionName}", VaultConnectionString(vault, builder.AddConnectionString(ApiConnectionName)))
+        .WithAzureUserAssignedIdentity(apiIdentity)
         .WithEnvironment(KeyVaultKeyIdSetting, dataProtectionKey.GetOutput("keyId"))
-        .WithRoleAssignments(vault, KeyVaultBuiltInRole.KeyVaultSecretsUser, KeyVaultBuiltInRole.KeyVaultCryptoServiceEncryptionUser)
-        .PublishAsAzureContainerApp((_, app) =>
+        .WithEnvironment(PasskeyServerDomainSetting, ReferenceExpression.Create($"{gateway.Resource.Name}.{aca.GetOutput(EnvironmentDomainOutput)}"))
+        .TrustingContainerAppsProxies(ContainerAppsProxies.ApiSection, ContainerAppsProxies.ApiHops)
+        .WithRoleAssignments(vault, KeyVaultBuiltInRole.KeyVaultCryptoServiceEncryptionUser)
+        .PublishAsAzureContainerApp((infra, app) =>
         {
+            WithoutPlatformDataProtection(app);
+            ConnectWithManagedIdentity(infra, app, ApiConnectionName, sql, apiIdentity);
             Size(app.Template.Containers, cpu: 1, memory: "2Gi");
             Scale(app.Template.Scale, GatewayAndApiMaxReplicas, ConcurrentRequestsRule(perCopy: 50), CpuRule(percent: 70));
         });
-    gateway.PublishAsAzureContainerApp((_, app) =>
-    {
-        Size(app.Template.Containers, cpu: 0.5, memory: "1Gi");
-        Scale(app.Template.Scale, GatewayAndApiMaxReplicas, ConcurrentRequestsRule(perCopy: 100));
-    });
-    worker
-        .WithEnvironment($"ConnectionStrings__{WorkerConnectionName}", VaultConnectionString(vault, builder.AddConnectionString(WorkerConnectionName)))
-        .WithEnvironment($"ConnectionStrings__{redis.Resource.Name}", VaultConnectionString(vault, redis))
-        .WithRoleAssignments(vault, KeyVaultBuiltInRole.KeyVaultSecretsUser)
+    gateway
+        .TrustingContainerAppsProxies(ContainerAppsProxies.GatewaySection, ContainerAppsProxies.GatewayHops)
         .PublishAsAzureContainerApp((_, app) =>
         {
+            WithoutPlatformDataProtection(app);
+            Size(app.Template.Containers, cpu: 0.5, memory: "1Gi");
+            Scale(app.Template.Scale, GatewayAndApiMaxReplicas, ConcurrentRequestsRule(perCopy: 100));
+        });
+    worker
+        .WithAzureUserAssignedIdentity(workerIdentity)
+        .WithEnvironment($"ConnectionStrings__{redis.Resource.Name}", VaultConnectionString(vault, redis))
+        .WithRoleAssignments(vault, KeyVaultBuiltInRole.KeyVaultSecretsUser)
+        .PublishAsAzureContainerApp((infra, app) =>
+        {
+            WithoutPlatformDataProtection(app);
+            ConnectWithManagedIdentity(infra, app, WorkerConnectionName, sql, workerIdentity);
             Size(app.Template.Containers, cpu: 0.25, memory: "0.5Gi");
             Scale(app.Template.Scale, maxReplicas: 1);
         });
+
+    var webApp = Path.GetFullPath(Path.Combine(builder.AppHostDirectory, WebAppDirectory));
+    builder.Pipeline.AddStep(WebAppBuild.StepName, context => WebAppBuild.RunAsync(webApp, context.Logger, context.CancellationToken));
+    builder.Pipeline.AddStep(
+        MigrationsJob.StepName,
+        context => MigrationsJob.RunAsync(context, aca.GetOutput(MigrationsJob.EnvironmentIdOutput), migrations.Resource.Name),
+        requiredBy: WellKnownPipelineSteps.Deploy);
+    builder.Pipeline.AddPipelineConfiguration(context =>
+    {
+        context.GetSteps(api.Resource, WellKnownPipelineTags.BuildCompute).DependsOn(WebAppBuild.StepName);
+        MigrationsJob.OrderBefore(context, aca.Resource, migrations.Resource, api.Resource, worker.Resource);
+        return Task.CompletedTask;
+    });
 }
 
 if (!builder.ExecutionContext.IsPublishMode)
@@ -185,6 +217,26 @@ static IAzureKeyVaultSecretReference VaultSecret(IResourceBuilder<AzureKeyVaultR
 
 static IAzureKeyVaultSecretReference VaultConnectionString(IResourceBuilder<AzureKeyVaultResource> vault, IResourceBuilder<IResourceWithConnectionString> connection) =>
     vault.AddSecret($"{connection.Resource.Name}-secret", connection.Resource.Name, connection.Resource.ConnectionStringExpression).Resource;
+
+static void WithoutPlatformDataProtection(ContainerApp app) =>
+    app.Configuration.ProvisionableProperties.Remove(ContainerAppsDataProtection);
+
+static void ConnectWithManagedIdentity(
+    AzureResourceInfrastructure infra,
+    ContainerApp app,
+    string connectionName,
+    IResourceBuilder<AzureSqlServerResource> sql,
+    IResourceBuilder<AzureUserAssignedIdentityResource> identity)
+{
+    var server = sql.Resource.FullyQualifiedDomainName.AsProvisioningParameter(infra);
+    var clientId = identity.Resource.ClientId.AsProvisioningParameter(infra);
+    app.Template.Containers.Single().Value!.Env.Add(new ContainerAppEnvironmentVariable
+    {
+        Name = $"ConnectionStrings__{connectionName}",
+        Value = BicepFunction.Interpolate(
+            $"Server=tcp:{server},1433;Database={DatabaseName};Encrypt=True;Authentication=Active Directory Managed Identity;User Id={clientId}"),
+    });
+}
 
 static void Size(BicepList<ContainerAppContainer> containers, double cpu, string memory) =>
     containers.Single().Value!.Resources = new AppContainerResources { Cpu = cpu, Memory = memory };
