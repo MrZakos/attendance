@@ -119,14 +119,14 @@ var sql = builder.AddAzureSqlServer("sql")
     .RunAsContainer(container => localSqlServer = container);
 var database = sql.AddDatabase(DatabaseName);
 
-var operatorSignInName = builder.AddParameter("operator-sign-in-name", "operator@platform", publishValueAsDefault: true);
+var operatorSignInName = builder.AddParameter("operator-sign-in-name", new ConfigurableDefault("operator@platform"));
 var operatorActivationCode = builder.AddParameter(
     "operator-activation-code",
     new GenerateParameterDefault { MinLength = 20, Lower = false, Special = false, MinUpper = 1, MinNumeric = 1 },
     secret: true,
     persist: true);
 
-var demoAccounts = builder.AddParameter("demo-accounts", "true", publishValueAsDefault: true);
+var demoAccounts = builder.AddParameter("demo-accounts", new ConfigurableDefault("true"));
 
 var migrations = builder.AddDotnetProject("migrations", "../Attendance.MigrationService/Attendance.MigrationService.csproj")
     .WithReference(database)
@@ -155,7 +155,7 @@ if (localSqlServer is { Resource: var sqlServer })
     var loginPassword = new GenerateParameterDefault { MinLength = 24, Special = false, MinLower = 1, MinUpper = 1, MinNumeric = 1 };
     var apiPassword = builder.AddParameter("sql-api-password", loginPassword, secret: true, persist: true);
     var workerPassword = builder.AddParameter("sql-worker-password", loginPassword, secret: true, persist: true);
-    var passkeyServerDomain = builder.AddParameter("passkey-server-domain", "localhost");
+    var passkeyServerDomain = builder.AddParameter("passkey-server-domain", new ConfigurableDefault("localhost"));
 
     api.WithEnvironment(PasskeyServerDomainSetting, passkeyServerDomain);
     worker.WithReference(redis).WaitFor(redis);
@@ -547,13 +547,45 @@ Pull requests are squash-merged once CI is green and an independent review finds
 
 ## Production
 
-Not deployed yet. These links are filled in after the first deployment (Phase 9):
+First deployed on 2026-12-05 with `aspire deploy` (owner decision "Fix, then deploy"). It runs the demo: the four [demo accounts](#demo-accounts) are on, so it must hold no customer data.
 
 | Environment | Link |
 | --- | --- |
-| Production app | _to be added after the first deployment_ |
-| Production API (`/api/v1`) | _to be added after the first deployment_ |
-| Staging | _to be added after the first deployment_ |
+| Production app | <https://gateway.yellowflower-4c5c8228.switzerlandnorth.azurecontainerapps.io> |
+| Production API (`/api/v1`) | <https://gateway.yellowflower-4c5c8228.switzerlandnorth.azurecontainerapps.io/api/v1>, through the gateway; the API itself is internal |
+| Staging | None yet |
+
+Where it runs:
+
+- **Switzerland North**, resource group `rg-attendance`: the Container Apps environment with the gateway, the API, the worker and the migrations job; Key Vault; the container registry; the log workspace.
+- **Italy North (Milan)**: Azure SQL, on Aspire's free serverless offer. Azure refuses SQL servers in Switzerland North for this subscription, and Switzerland West offers none (owner 2026-12-05, "Only SQL in Milan").
+- **Azure East US**: the provided Redis Cloud database, which holds only the worker's job locks.
+
+### Deploying
+
+From the repository root, on a machine with the Azure CLI signed in, Docker running, the Node of `.nvmrc` and the Aspire CLI 17.0.0:
+
+```powershell
+$env:Azure__SubscriptionId = "<subscription id>"
+$env:Azure__Location = "switzerlandnorth"
+$env:Azure__ResourceGroup = "rg-attendance"
+$env:ConnectionStrings__redis = "<the provided Redis connection string>"
+${env:Parameters__operator-sign-in-name} = "<a non-default name>@platform"
+aspire deploy --apphost src/Attendance.AppHost/Attendance.AppHost.csproj --non-interactive
+```
+
+One run does everything:
+
+1. It builds the web app (`build-web`) and the four images.
+2. It provisions the identities, Key Vault, the environment, Azure SQL and the migrations job.
+3. It starts the migrations job and waits for it (`run-migrations`). A failed run stops the deploy, so the apps keep their previous images.
+4. It updates the API, the worker and the gateway.
+
+Things to know:
+
+- **Saved values.** The first run saves every value in `%USERPROFILE%\.aspire\deployments\<hash>\`. Later runs reuse them, and a saved value wins over an environment variable. To change one, edit the saved state (CLAUDE.md, Phase 9).
+- **The operator.** Keep the sign-in name out of the repository. It counts only on the run that creates the operator. The activation code is the Key Vault secret `operator-activation-code`. Sign in with the name and the code once, then set a password and a second step.
+- **The database pause.** The free database pauses for the rest of the month when its allowance runs out, an estimated two to three days into each month. Setting the database's `freeLimitExhaustionBehavior` to `BillOverUsage` keeps it running and bills the usage over the allowance.
 
 ## Production readiness
 
@@ -616,7 +648,7 @@ The app is finished as a demo (owner decision 2026-12-03). What stands between i
 | Contract end | No export or deletion of a company's data when a customer leaves; it is done by hand in the database (owner decision 2026-12-02) | Not planned |
 | Hardening | Load test of the shift-change peak (shared time readings), which also tunes the apps' sizes and scale rules; security review and penetration test, outage drills, alerts, restore drill, runbooks | 8 |
 | Supply chain | Dependency, licence and container scanning and an OWASP ZAP baseline in CI. gitleaks and Dependabot already run; CodeQL needs paid GitHub Advanced Security on a private repository | 8 (proposed; the specification sets no phase) |
-| Hosting | The first deployment to Azure Switzerland North from the published Bicep (Container Apps, Azure SQL Database, Key Vault); staging and production; starting the migrations job on each deployment and waiting for it before the API and the worker update; trusted networks for forwarded headers; the production passkey domain and a non-default operator sign-in name; production monitoring; the worker's database identity in `attendance_jobs`, like the API's in `attendance_app` | 9 |
+| Hosting | Staging; deployments from GitHub Actions instead of a developer machine; production monitoring and alerts; a custom domain, which leaves passkeys made before it unusable; Azure SQL in Switzerland once the subscription may create servers there. The first deployment is done ([Production](#production)) | 9 |
 | Secrets and keys | Protected storage for users' authenticator keys (Key Vault already wraps the data protection key ring in the deployment setup); before that, purge protection on the vault (Aspire leaves it off), because a purged key would then make every second factor unrecoverable, while today it only ends sessions; TLS and a rotated password on the provided Redis (an owner action) | 9 |
 | Legal and launch | Signed data processing agreement; pilot and acceptance with the Zurich customer; how breaks of 30 min or more are recorded (D7, open with the owner); time.now's terms for commercial use (open with the owner) | 8, 9 |
 | Local walkthrough | One run of the whole system with `aspire run` on the developer machine, the UI included; CI starts the same AppHost for every test | When the machine has memory free |
@@ -716,7 +748,7 @@ npm test
 
 ## Status
 
-**Complete as a tested demo** (owner decision 2026-12-03). Phases 0 to 7 are merged. Phase 5 meets its gate in CI, and Phase 7 meets G2: every functional requirement passes in the browser ([G2 report](docs/g2-report.md)). Phase 6 was trimmed to the core (owner decisions 2026-12-02): the payroll endpoints answer with samples, and admins export one person's data as a JSON file; there is no retention purge and no contract-end export or deletion. Phases 8 (hardening) and 9 (Azure Switzerland North) are written up as [next steps](#next-steps), not built. The phases and their gates are in section 7 of the specification.
+**Complete as a tested demo** (owner decision 2026-12-03). Phases 0 to 7 are merged. Phase 5 meets its gate in CI, and Phase 7 meets G2: every functional requirement passes in the browser ([G2 report](docs/g2-report.md)). Phase 6 was trimmed to the core (owner decisions 2026-12-02): the payroll endpoints answer with samples, and admins export one person's data as a JSON file; there is no retention purge and no contract-end export or deletion. Phase 9 began with the first deployment on 2026-12-05: the demo runs in Azure Switzerland North, with its database in Italy North ([Production](#production)). Phase 8 (hardening) and the rest of Phase 9 are [next steps](#next-steps). The phases and their gates are in section 7 of the specification.
 
 | Phase | Delivered | Pull requests |
 | --- | --- | --- |
@@ -728,3 +760,4 @@ npm test
 | 5 Management | Gateway and metrics; employees, teams, managers, resets and the CSV import; demo accounts; corrections and manager views; the audit log; the worker's jobs | [#8](https://github.com/MrZakos/attendance/pull/8) to [#21](https://github.com/MrZakos/attendance/pull/21) |
 | 6 Payroll samples and data export | Payroll endpoints that answer with samples; one person's data as a JSON file | [#24](https://github.com/MrZakos/attendance/pull/24), [#25](https://github.com/MrZakos/attendance/pull/25) |
 | 7 Web app | 7a: the app served by the API under a strict CSP, the client generated from the contract, password sign-in, the overview and About in German and English. 7b: every second step, activation, enrolment, the account page, signing in again before sensitive changes, and the operator's companies. 7c-1: the employee's clock, timesheet and shift history. 7c-2: the manager's presence and team shifts, and adding, correcting and voiding shifts. 7d-1: the admin's employees, resets, data export and CSV import. 7d-2 and 7d-3: the admin's teams, settings, audit log and payroll; the accessibility sweep; the G2 report and the closing documents | [#26](https://github.com/MrZakos/attendance/pull/26), [#27](https://github.com/MrZakos/attendance/pull/27), [#32](https://github.com/MrZakos/attendance/pull/32), [#35](https://github.com/MrZakos/attendance/pull/35), [#36](https://github.com/MrZakos/attendance/pull/36), [#37](https://github.com/MrZakos/attendance/pull/37) |
+| 9 Hosting (first deployment) | The published setup made deployable: the database reached with managed identities and no password, forwarded headers behind Container Apps, the passkey domain from the gateway's address, the web build and the migrations run inside `aspire deploy`; Azure SQL in Italy North | [#47](https://github.com/MrZakos/attendance/pull/47) |

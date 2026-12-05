@@ -155,6 +155,33 @@ public sealed class AppHostModelTests
         }
     }
 
+    [Fact]
+    public async Task ParametersWithADefaultTakeTheirConfiguredValue()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        string[] configured = ["Parameters:operator-sign-in-name=ops-configured@platform", "Parameters:demo-accounts=false"];
+
+        await using (var unset = await DistributedApplicationTestingBuilder.CreateAsync<Projects.Attendance_AppHost>([], cancellationToken))
+        {
+            var environments = await EnvironmentsAsync(unset, cancellationToken);
+            (await ValueOfAsync(environments["migrations"]["Platform__Operator__SignInName"], cancellationToken)).ShouldBe("operator@platform");
+            (await ValueOfAsync(environments["migrations"]["Demo__Enabled"], cancellationToken)).ShouldBe("true");
+            (await ValueOfAsync(environments["api"]["Auth__PasskeyServerDomain"], cancellationToken)).ShouldBe("localhost");
+        }
+
+        foreach (var arguments in new[] { configured, [.. PublishArguments, .. configured] })
+        {
+            await using var builder = await DistributedApplicationTestingBuilder.CreateAsync<Projects.Attendance_AppHost>(arguments, cancellationToken);
+            var environments = await EnvironmentsAsync(builder, cancellationToken);
+            (await ValueOfAsync(environments["migrations"]["Platform__Operator__SignInName"], cancellationToken)).ShouldBe("ops-configured@platform");
+            (await ValueOfAsync(environments["migrations"]["Demo__Enabled"], cancellationToken)).ShouldBe("false");
+            (await ValueOfAsync(environments["api"]["Demo__Enabled"], cancellationToken)).ShouldBe("false");
+        }
+    }
+
+    private static async Task<string?> ValueOfAsync(object value, CancellationToken cancellationToken) =>
+        await value.ShouldBeOfType<ParameterResource>().GetValueAsync(cancellationToken);
+
     private static async Task<Dictionary<string, Dictionary<string, object>>> EnvironmentsAsync(IDistributedApplicationTestingBuilder builder, CancellationToken cancellationToken)
     {
         var environments = new Dictionary<string, Dictionary<string, object>>(StringComparer.Ordinal);

@@ -36,14 +36,14 @@ var sql = builder.AddAzureSqlServer("sql")
     .RunAsContainer(container => localSqlServer = container);
 var database = sql.AddDatabase(DatabaseName);
 
-var operatorSignInName = builder.AddParameter("operator-sign-in-name", "operator@platform", publishValueAsDefault: true);
+var operatorSignInName = builder.AddParameter("operator-sign-in-name", new ConfigurableDefault("operator@platform"));
 var operatorActivationCode = builder.AddParameter(
     "operator-activation-code",
     new GenerateParameterDefault { MinLength = 20, Lower = false, Special = false, MinUpper = 1, MinNumeric = 1 },
     secret: true,
     persist: true);
 
-var demoAccounts = builder.AddParameter("demo-accounts", "true", publishValueAsDefault: true);
+var demoAccounts = builder.AddParameter("demo-accounts", new ConfigurableDefault("true"));
 
 var migrations = builder.AddDotnetProject("migrations", "../Attendance.MigrationService/Attendance.MigrationService.csproj")
     .WithReference(database)
@@ -72,7 +72,7 @@ if (localSqlServer is { Resource: var sqlServer })
     var loginPassword = new GenerateParameterDefault { MinLength = 24, Special = false, MinLower = 1, MinUpper = 1, MinNumeric = 1 };
     var apiPassword = builder.AddParameter("sql-api-password", loginPassword, secret: true, persist: true);
     var workerPassword = builder.AddParameter("sql-worker-password", loginPassword, secret: true, persist: true);
-    var passkeyServerDomain = builder.AddParameter("passkey-server-domain", "localhost");
+    var passkeyServerDomain = builder.AddParameter("passkey-server-domain", new ConfigurableDefault("localhost"));
 
     api.WithEnvironment(PasskeyServerDomainSetting, passkeyServerDomain);
     worker.WithReference(redis).WaitFor(redis);
