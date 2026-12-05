@@ -84,11 +84,13 @@ Azure counts concurrent requests as the requests of the past 15 seconds divided 
 using System.Globalization;
 using Aspire.Hosting.Azure;
 using Aspire.Hosting.Pipelines;
+using Azure.Core;
 using Attendance.AppHost;
 using Azure.Provisioning;
 using Azure.Provisioning.AppContainers;
 using Azure.Provisioning.Expressions;
 using Azure.Provisioning.KeyVault;
+using Azure.Provisioning.Sql;
 
 const string DatabaseName = "attendance";
 const string ApiConnectionName = "attendance-api";
@@ -101,6 +103,7 @@ const string KeyVaultKeyIdSetting = "DataProtection__KeyVaultKeyId";
 const string PasskeyServerDomainSetting = "Auth__PasskeyServerDomain";
 const string EnvironmentDomainOutput = "AZURE_CONTAINER_APPS_ENVIRONMENT_DEFAULT_DOMAIN";
 const string ContainerAppsDataProtection = "AutoConfigureDataProtection";
+const string DatabaseRegion = "italynorth";
 const int WebDevServerPort = 5173;
 const string WebAppDirectory = "../../web/attendance-web";
 const int GatewayAndApiMaxReplicas = 3;
@@ -175,6 +178,7 @@ if (localSqlServer is { Resource: var sqlServer })
 else
 {
     var aca = builder.AddAzureContainerAppEnvironment("aca");
+    sql.ConfigureInfrastructure(infra => PlaceDatabase(infra, new AzureLocation(DatabaseRegion)));
     var vault = builder.AddAzureKeyVault("vault");
     var dataProtectionKey = builder.AddBicepTemplate("data-protection-key", "data-protection-key.bicep")
         .WithParameter("keyVaultName", vault.Resource.NameOutputReference);
@@ -300,6 +304,22 @@ static IAzureKeyVaultSecretReference VaultSecret(IResourceBuilder<AzureKeyVaultR
 
 static IAzureKeyVaultSecretReference VaultConnectionString(IResourceBuilder<AzureKeyVaultResource> vault, IResourceBuilder<IResourceWithConnectionString> connection) =>
     vault.AddSecret($"{connection.Resource.Name}-secret", connection.Resource.Name, connection.Resource.ConnectionStringExpression).Resource;
+
+static void PlaceDatabase(AzureResourceInfrastructure infra, AzureLocation region)
+{
+    foreach (var resource in infra.GetProvisionableResources())
+    {
+        if (resource is SqlServer server)
+        {
+            server.Location = region;
+            server.Name = BicepFunction.Take(BicepFunction.Interpolate($"sql-{region.Name}-{BicepFunction.GetUniqueString(BicepFunction.GetResourceGroup().Id)}"), 63);
+        }
+        else if (resource is SqlDatabase database)
+        {
+            database.Location = region;
+        }
+    }
+}
 
 static void WithoutPlatformDataProtection(ContainerApp app) =>
     app.Configuration.ProvisionableProperties.Remove(ContainerAppsDataProtection);

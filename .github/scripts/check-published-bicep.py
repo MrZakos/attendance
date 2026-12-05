@@ -27,6 +27,8 @@ SQL_ROLE_MODULE_SUFFIX = "-roles-sql"
 SQL_ROLE_MODULES = ["migrations-roles-sql"]
 DATABASE_CONNECTIONS = {"api": "ConnectionStrings__attendance-api", "worker": "ConnectionStrings__attendance-worker"}
 MANAGED_IDENTITY_SIGN_IN = "Authentication=Active Directory Managed Identity;User Id="
+SQL_TYPES = ("Microsoft.Sql/servers", "Microsoft.Sql/servers/databases")
+DATABASE_REGION = "italynorth"
 REGISTRY_PULL_ROLE = "7f951dda-4ed3-4680-a7ca-43fe172d538d"
 VAULT_READ_ROLE = "4633458b-17de-408a-b874-0445c86b69e6"
 VAULT_WRAP_ROLE = "e147488a-f6f5-4113-8e2d-b22465e65bf6"
@@ -225,6 +227,10 @@ def check_template(path, problems, found):
             else:
                 check_scale(path, module, resource, problems)
                 found["apps"].append(module)
+        elif kind in SQL_TYPES and not resource.get("existing"):
+            found["sql"].append((kind, str(resource.get("name"))))
+            if resource.get("location") != DATABASE_REGION:
+                problems.append(f"{path}: {kind} {resource.get('name')} must be in {DATABASE_REGION}, where the subscription may create Azure SQL, found {resource.get('location')}")
         elif kind == VAULT_TYPE:
             check_vault(path, resource, problems)
         elif kind == f"{VAULT_TYPE}/accessPolicies":
@@ -246,7 +252,7 @@ def check_template(path, problems, found):
 def main(folder):
     templates = sorted(Path(folder).rglob("*.json"))
     problems = []
-    found = {"references": [], "key": [], "key-module": [], "key-setting": [], "apps": [], "jobs": [], "sql-role-modules": [], "database-connections": []}
+    found = {"references": [], "key": [], "key-module": [], "key-setting": [], "apps": [], "jobs": [], "sql-role-modules": [], "database-connections": [], "sql": []}
     if not any(module_of(path) == MAIN for path in templates):
         problems.append(f"{folder}: no compiled main.json; run az bicep build on every .bicep file first")
     for path in templates:
@@ -260,6 +266,8 @@ def main(folder):
         problems.append(f"{KEY_SETTING} must reach the api only, found {found['key-setting']}")
     if sorted(found["jobs"]) != MANUAL_JOBS:
         problems.append(f"the container app jobs must be exactly {MANUAL_JOBS}, found {sorted(found['jobs'])}")
+    if sorted(kind for kind, _ in set(found["sql"])) != sorted(SQL_TYPES):
+        problems.append(f"expected one SQL server and one database, found {sorted(set(found['sql']))}")
     if sorted(found["sql-role-modules"]) != SQL_ROLE_MODULES:
         problems.append(f"only {SQL_ROLE_MODULES} may grant database roles (Aspire's db_owner script), found {sorted(found['sql-role-modules'])}")
     if sorted(found["database-connections"]) != sorted(DATABASE_CONNECTIONS):
