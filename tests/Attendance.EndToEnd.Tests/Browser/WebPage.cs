@@ -35,6 +35,26 @@ public sealed class WebPage : IAsyncDisposable
         })();
         """;
 
+    private const string AnimationsFinished = """
+        async () => {
+            const deadline = performance.now() + 5000;
+            const twoFrames = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+            while (performance.now() < deadline) {
+                await twoFrames();
+                const running = document.getAnimations()
+                    .filter((animation) => animation.playState === "running" && animation.effect?.getComputedTiming().endTime !== Infinity);
+                if (running.length === 0) {
+                    return;
+                }
+
+                await Promise.race([
+                    Promise.all(running.map((animation) => animation.finished.catch(() => undefined))),
+                    new Promise((resolve) => setTimeout(resolve, Math.max(0, deadline - performance.now()))),
+                ]);
+            }
+        }
+        """;
+
     private static readonly string[] AccessibilityRules = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
     private static readonly Dictionary<string, ViewportSize> Viewports = new(StringComparer.Ordinal)
@@ -195,6 +215,7 @@ public sealed class WebPage : IAsyncDisposable
 
     private async Task CheckAccessibilityAsync(string folder, string file)
     {
+        await Page.EvaluateAsync(AnimationsFinished);
         var result = await Page.RunAxe(new AxeRunOptions
         {
             RunOnly = new RunOnlyOptions { Type = "tag", Values = [.. AccessibilityRules] },
