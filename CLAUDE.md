@@ -358,7 +358,7 @@ Multi-tenant employee attendance system for Swiss companies; the first customer 
 - Order: time.now, then time.foo (owner choice 2026-11-30, replacing Azure Maps). Both are free and need no key; time.foo allows 120 requests a minute per IP.
 - `TrustedClock` (Application) accepts a reading only if the zone, the IANA offset, local against UTC, no cache and the 2-minute server check all hold; two providers that agree outvote a drifting server clock.
 - Provider health replaces circuit breakers: 3 failures in a row rest a provider for 30 s, a 429 rests it for its Retry-After, and resting providers are still asked last.
-- Live contract tests run with `ATTENDANCE_LIVE_TESTS=1` (`.github/workflows/live-time-sources.yml`, nightly); the time.now attribution link belongs on the app's About screen.
+- Live contract tests run only by hand, with `ATTENDANCE_LIVE_TESTS=1` (the nightly workflow was removed 2026-12-12); the time.now attribution link belongs on the app's About screen.
 
 ## Web app
 

@@ -36,7 +36,7 @@ The system is **complete as a tested demo, and not ready for paying customers ye
 - **Accessibility:** every screen the browser tests capture, in both languages on a phone and a desktop, passes axe-core's WCAG 2.0, 2.1 and 2.2 A and AA rules.
 - **Demo:** one documented account per role, put back into its documented state by every migrations run, and switched off with one parameter.
 - **Observability:** health checks, OpenTelemetry to the Aspire dashboard, and a local Prometheus and Grafana dashboard.
-- **CI on every pull request:** a build with analyzers and warnings as errors; 940 .NET tests, 263 of them end to end against real SQL Server and Redis, and 308 web app tests (CI on #47); a secret scan. The live time-source contract tests run nightly and on demand.
+- **CI on every pull request:** a build with analyzers and warnings as errors; 940 .NET tests, 263 of them end to end against real SQL Server and Redis, and 308 web app tests (CI on #47); a secret scan. The live time-source contract tests run only by hand, with `ATTENDANCE_LIVE_TESTS=1`.
 - **Security documentation:** a [STRIDE threat model](threat-model.md) and a [decision record](../DECISIONS.md).
 
 ## Next steps

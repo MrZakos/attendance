@@ -109,7 +109,6 @@ npm test
 | Workflow | When | What |
 | --- | --- | --- |
 | [CI](../.github/workflows/ci.yml) | Every pull request, and pushes to `main` | The web app first: `npm ci`, Prettier, oxlint, the type check, Vitest, the check that the generated client matches the contract, and the build into the API. Then restore and build with analyzers and warnings as errors, and every test: the unit suites and the end-to-end suite against real SQL Server and Redis containers through Aspire, with the browser tests in Chromium; the screenshots are uploaded as an artifact. `aspire publish` writes the deployment Bicep, which is compiled with `az bicep build`, checked by `.github/scripts/check-published-bicep.py` and uploaded as an artifact. A gitleaks secret scan of every commit in the branch |
-| [Live time sources](../.github/workflows/live-time-sources.yml) | Nightly at 03:17 UTC, and on demand | The contract tests against the real time.now and time.foo |
 | Dependabot | Weekly | NuGet, npm (each release at least 14 days old; no major updates of TypeScript or of `@types/node`, which follows the Node 24 runtime) and GitHub Actions updates |
 
 Pull requests are merged as one commit once CI is green and an independent review finds nothing above minor. Up to #47 GitHub squash-merged them; #48 was squashed locally and rebase-merged by GitHub, which wrote the owner's personal address as its committer; since #49 the commit is squashed locally and `main` fast-forwarded to it, which keeps the owner's personal email out of the commit (CLAUDE.md, Rules).
