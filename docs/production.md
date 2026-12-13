@@ -1,14 +1,14 @@
 # Production
 
-First deployed on 2026-12-05 with `aspire deploy` (owner decision "Fix, then deploy"). It runs the demo: the four [demo accounts](#demo-accounts) are on, so it must hold no customer data.
+First deployed on 2026-12-05 with `aspire deploy` (owner decision "Fix, then deploy"). That deployment has since been taken down: on 2026-12-13 its address no longer resolved and the resource group `rg-attendance` no longer existed. The owner wants no new deployment for now (2026-12-13). A deployment runs the demo: the four [demo accounts](#demo-accounts) are on, so it must hold no customer data.
 
 | Environment | Link |
 | --- | --- |
-| Production app | <https://gateway.yellowflower-4c5c8228.switzerlandnorth.azurecontainerapps.io> |
-| Production API (`/api/v1`) | <https://gateway.yellowflower-4c5c8228.switzerlandnorth.azurecontainerapps.io/api/v1>, through the gateway; the API itself is internal |
+| Production app | None. A new deployment gets a new address, because the Container Apps environment's domain carries a generated name |
+| Production API (`/api/v1`) | None. When deployed it goes through the gateway; the API itself is internal |
 | Staging | None yet |
 
-Where it runs:
+Where a deployment runs:
 
 - **Switzerland North**, resource group `rg-attendance`: the Container Apps environment with the gateway, the API, the worker and the migrations job; Key Vault; the container registry; the log workspace.
 - **Italy North (Milan)**: Azure SQL, on Aspire's free serverless offer. Azure refuses SQL servers in Switzerland North for this subscription, and Switzerland West offers none (owner 2026-12-05, "Only SQL in Milan").

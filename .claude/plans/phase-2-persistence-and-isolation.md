@@ -5,8 +5,8 @@
 ## Context
 
 Phases 0 and 1 are merged:
-- Phase 0: https://github.com/MrZakos/attendance/pull/1
-- Phase 1: https://github.com/MrZakos/attendance/pull/2 (commit `cb4af4a`)
+- Phase 0: #1
+- Phase 1: #2 (commit `cb4af4a`)
 
 You approved starting Phase 2 on 2026-11-30.
 

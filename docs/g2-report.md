@@ -4,7 +4,7 @@ Gate G2 of the [specification](https://claude.ai/artifact/2Bn8VRswC8dcU11gqaxbWB
 
 **Result: met.** All 21 requirements still in scope pass in Chromium; FR-19 was dropped by the owner on 2026-12-02, and its page states what happens instead.
 
-- **Where:** CI run [47109851792](https://github.com/MrZakos/attendance/actions/runs/47109851792) on commit [`988d6cf`](https://github.com/MrZakos/attendance/commit/988d6cfa4526b3702569ccefbcbd2e257ae39f9e) of [#37](https://github.com/MrZakos/attendance/pull/37), the last pull request of Phase 7.
+- **Where:** CI run [47109851792](https://github.com/MrZakos/attendance/actions/runs/47109851792) on commit [`988d6cf`](https://github.com/MrZakos/attendance/commit/988d6cfa4526b3702569ccefbcbd2e257ae39f9e) of #37, the last pull request of Phase 7.
 - **How:** the browser tests run in Chromium through Playwright for .NET against the whole system started once by Aspire: real SQL Server and Redis containers, the gateway, the API serving the built app, and scripted time providers in place of time.now and time.foo. Each test signs in as a real account through the app's own pages.
 - **Every page is also checked for:**
   - a Content Security Policy violation or a script error, which fails the test;

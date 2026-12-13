@@ -4,7 +4,7 @@
 
 ## Context
 
-Phase 0 is merged (https://github.com/MrZakos/attendance/pull/1, commit `4033729`), and you approved starting Phase 1 on 2026-11-30.
+Phase 0 is merged (#1, commit `4033729`), and you approved starting Phase 1 on 2026-11-30.
 
 Phase 1 is defined in section 7 of the spec (https://claude.ai/artifact/2Bn8VRswC8dcU11gqaxbWB). It covers:
 - the shift and employee rules, with strongly typed ids;

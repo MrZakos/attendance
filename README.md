@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/MrZakos/attendance/actions/workflows/ci.yml/badge.svg)](https://github.com/MrZakos/attendance/actions/workflows/ci.yml)
 
-**Production URL:** <https://gateway.yellowflower-4c5c8228.switzerlandnorth.azurecontainerapps.io>, the live demo. Sign in with one click as any of the [demo accounts](#demo-accounts).
+**Not deployed right now:** the Azure demo has been taken down. [Run it locally](#run-locally) and sign in with one click as any of the [demo accounts](#demo-accounts); `aspire deploy` builds the [production](#production) setup again.
 
 **A multi-tenant time clock for Swiss companies in which no clock time comes from a device.** Employees clock in and out from a browser; the server takes every clock-in and clock-out time from an external Europe/Zurich time source and stores it with its UTC offset, so a clock change never moves an hour.
 
@@ -391,17 +391,13 @@ static ContainerAppScaleRule CpuRule(int percent) => new()
 
 ## Production
 
-| Environment | Link |
-| --- | --- |
-| Production app | <https://gateway.yellowflower-4c5c8228.switzerlandnorth.azurecontainerapps.io> |
-| Production API (`/api/v1`) | <https://gateway.yellowflower-4c5c8228.switzerlandnorth.azurecontainerapps.io/api/v1>, through the gateway; the API itself is internal |
-| Staging | None yet |
+Not deployed right now. The demo ran in Azure from 2026-12-05 until that deployment was taken down; `aspire deploy` builds the same setup again. Where it ran:
 
 - **Switzerland North:** the Container Apps environment with the public gateway, the internal API (which also serves the web app), the worker and the migrations job; Key Vault; the container registry.
 - **Italy North (Milan):** Azure SQL, because Azure refuses SQL servers in Switzerland North for this subscription.
 - **Azure East US:** the provided Redis Cloud database, which holds only the worker's job locks.
 
-All 15 resources of the resource group `rg-attendance` in the Azure portal. The five managed identities are the environment's (it pulls the images), one each for the API, the worker and migrations, and the SQL server's Entra admin.
+All 15 resources of the resource group `rg-attendance` in the Azure portal, while it ran. The five managed identities are the environment's (it pulls the images), one each for the API, the worker and migrations, and the SQL server's Entra admin.
 
 ![The rg-attendance resource group in the Azure portal: the container apps api, gateway and worker, the container app job migrations, the Container Apps environment, the container registry, the key vault, the Log Analytics workspace, five managed identities, and the SQL server in Italy North with its attendance database](docs/screens/azure-resources.png)
 
@@ -409,7 +405,7 @@ How to deploy, what each run does, and the rate limits: [docs/production.md](doc
 
 ## Production readiness
 
-The system is complete as a tested demo and runs in Azure, but it is **not ready for paying customers yet**. The full lists, with the go-live test cases, are in [docs/status.md](docs/status.md#production-readiness).
+The system is complete as a tested demo and has run in Azure, but it is **not ready for paying customers yet**. The full lists, with the go-live test cases, are in [docs/status.md](docs/status.md#production-readiness).
 
 **Already in the code, and tested:**
 

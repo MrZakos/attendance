@@ -5,9 +5,9 @@
 ## Context
 
 Phases 0 to 2 are merged:
-- Phase 0: https://github.com/MrZakos/attendance/pull/1
-- Phase 1: https://github.com/MrZakos/attendance/pull/2
-- Phase 2: https://github.com/MrZakos/attendance/pull/3 (commit `d2b3211`)
+- Phase 0: #1
+- Phase 1: #2
+- Phase 2: #3 (commit `d2b3211`)
 
 You chose to plan Phase 3 on 2026-11-30. Phase 3 in spec section 7 covers:
 - ASP.NET Core Identity;
